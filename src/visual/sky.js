@@ -34,10 +34,15 @@ export function createSky(shared, random = Math.random) {
     color.lerp(grey.setRGB(l * 0.94, l, l * 1.07), amount);
   }
 
-  function aim(target, t, from, to, height) {
-    const k = (t - from) / (to - from);
-    const elevation = Math.sin(Math.PI * k) * height;
-    const azimuth = DAY.rise + (DAY.set - DAY.rise) * clamp01(k); // siempre delante: se ve salir y ponerse
+  /** Coloca un astro que sale en `from` y se pone en `to`; el resto del ciclo vuelve por debajo del horizonte. */
+  function aim(target, t, [from, to], height) {
+    const passed = (t - from + 1) % 1;
+    const up = to - from;
+    const hidden = passed > up;
+    const k = hidden ? (passed - up) / (1 - up) : passed / up;
+    const elevation = Math.sin(Math.PI * k) * height * (hidden ? -1 : 1);
+    const way = hidden ? 1 - smooth(0.25, 0.75, k) : k;
+    const azimuth = DAY.rise + (DAY.set - DAY.rise) * way; // siempre delante: se ve salir y ponerse
     target.set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), -Math.cos(azimuth) * Math.cos(elevation));
     return elevation;
   }
@@ -75,10 +80,9 @@ export function createSky(shared, random = Math.random) {
     overcast(now.ambient, cloud * 0.8, 0.8);
     overcast(now.water, cloud * 0.6, 0.75);
 
-    const sunUp = aim(shared.uSunPos.value, time, DAY.sun[0], DAY.sun[1], DAY.sunHeight);
-    const moonTime = time < 0.5 ? time + 1 : time;
+    const sunUp = aim(shared.uSunPos.value, time, DAY.sun, DAY.sunHeight);
     const moon = shared.uMoon.value;
-    const moonUp = aim(moon, moonTime, DAY.moon[0], DAY.moon[1], DAY.moonHeight);
+    const moonUp = aim(moon, time, DAY.moon, DAY.moonHeight);
     moon.w = smooth(-0.02, 0.1, moonUp) * smooth(-0.02, -0.12, sunUp) * (1 - cloud);
 
     // Una sola luz proyecta sombras y brillos: de día el sol, de noche la luna. Se relevan a oscuras.

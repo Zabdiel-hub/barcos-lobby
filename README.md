@@ -143,7 +143,7 @@ Para ver una hora concreta sin esperar, abre el juego con `?hora=0.55` (0 a 1; e
 | `PALETTE` | Todos los colores, en sRGB |
 | `DAY.length`, `.start` | Segundos que dura un día (300) y hora a la que empieza la partida |
 | `DAY.keys` | Colores, luz y exposición a cada hora |
-| `DAY.rainChance` | Probabilidad de lluvia por tarde (0.125 = 12,5 %) |
+| `DAY.rainChance` | Probabilidad de lluvia por tarde (0.7 = 70 %) |
 | `QUALITY.*.rain` | Cantidad de lluvia en cada calidad |
 | `CAMERA_VIEW` | Distancia, altura y campo de visión |
 | `WAVES` | Olas largas; mueven a la vez el agua y la panga |

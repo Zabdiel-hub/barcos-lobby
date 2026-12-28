@@ -24,7 +24,7 @@ export const DAY = {
   rise: 0.62,        // rad: por dónde salen (0 = de frente, + = derecha)
   set: -0.5,
   afternoon: 0.32,   // hora a la que se decide si hoy llueve
-  rainChance: 0.125,
+  rainChance: 0.7,   // de 0 a 1, por tarde
   keys: [
     { at: 0.0, high: 0x141d3d, haze: 0x4a4468, glow: 0xa04f74, light: 0x9fb6e6, ambient: 0x4a5684, water: 0x4d5a80, power: 0.5, warmth: 0.6, exposure: 1.75 },
     { at: 0.035, high: 0x2f4272, haze: 0xa3728c, glow: 0xff8f8c, light: 0xff7f66, ambient: 0x7d6f92, water: 0x84788c, power: 1.6, warmth: 1, exposure: 1.4 },
