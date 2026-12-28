@@ -1,0 +1,205 @@
+// Máquina de estados de la pesca. Lógica pura: recibe la punta de la caña y el
+// botón, y emite eventos que cámara, sonido y efectos interpretan.
+//
+// ready -> charge -> swing -> flight -> wait -> bite -> hooked -> landed | broken -> ready
+import { FishAI } from './FishAI.js';
+import { FishingLinePhysics } from './FishingLinePhysics.js';
+import { BITE, CAST, LINE } from './settings.js';
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+export class FishingSystem {
+  /** water(x, z): altura del agua · inside(x, z, margen): dentro de la zona de pesca. */
+  constructor({ water, inside, emit, random = Math.random }) {
+    this.water = water;
+    this.inside = inside;
+    this.emit = emit;
+    this.random = random;
+    this.line = new FishingLinePhysics();
+    this.fish = new FishAI(random);
+    this.lure = { x: 0, y: 0, z: 0 };
+    this.velocity = { x: 0, y: 0, z: 0 };
+    this.phase = 'off';
+    this.clock = 0;       // s dentro del estado actual
+    this.charge = 0;
+    this.reeling = false;
+    this.held = false;
+  }
+
+  get tension() { return this.phase === 'hooked' || this.phase === 'bite' ? clamp(this.line.tension, 0, 1) : 0; }
+
+  /** Hay algo en el agua al otro lado del sedal. */
+  get lineOut() { return ['flight', 'wait', 'bite', 'hooked'].includes(this.phase); }
+
+  enter(phase) {
+    this.phase = phase;
+    this.clock = 0;
+    this.emit('phase', { phase });
+  }
+
+  begin(tip) {
+    this.line.reset(tip, LINE.dangle);
+    this.held = this.reeling = false;
+    this.enter('ready');
+  }
+
+  end() {
+    this.held = this.reeling = false;
+    this.charge = 0;
+    this.enter('off');
+  }
+
+  press() {
+    this.held = true;
+    if (this.phase === 'ready') {
+      this.charge = 0;
+      this.enter('charge');
+    }
+  }
+
+  /** aim: dirección horizontal unitaria { x, z } hacia la que mira el pescador. */
+  release(aim) {
+    this.held = false;
+    if (this.phase !== 'charge') return;
+    this.aim = { ...aim };
+    this.power = Math.max(0.08, this.charge);
+    this.enter('swing');
+  }
+
+  launch(tip) {
+    let distance = CAST.minDistance + (CAST.maxDistance - CAST.minDistance) * this.power;
+    // Acorta el lance si se sale de la zona, en vez de rechazarlo.
+    while (distance > 1.4 && !this.inside(tip.x + this.aim.x * distance, tip.z + this.aim.z * distance, CAST.overshoot)) distance -= 0.25;
+    const x = tip.x + this.aim.x * distance;
+    const z = tip.z + this.aim.z * distance;
+    const time = 0.72 + distance * 0.095;
+    this.line.end(this.lure);
+    this.velocity.x = (x - this.lure.x) / time;
+    this.velocity.z = (z - this.lure.z) / time;
+    this.velocity.y = (this.water(x, z) - this.lure.y) / time + 0.5 * CAST.gravity * time;
+    this.bearing = Math.atan2(this.aim.x, this.aim.z);
+    this.emit('cast', { power: this.power });
+    this.enter('flight');
+  }
+
+  update(dt, tip) {
+    this.clock += dt;
+    this.reeling = false;
+    const { line, lure, fish } = this;
+    const step = (to, options) => line.step(dt, tip, to, { water: this.water, ...options });
+
+    switch (this.phase) {
+      case 'ready':
+        step(null);
+        line.end(lure);
+        break;
+
+      case 'charge':
+        this.charge = clamp(this.clock / CAST.chargeTime, 0, 1);
+        step(null);
+        line.end(lure);
+        break;
+
+      case 'swing':
+        step(null);
+        line.end(lure);
+        if (this.clock >= CAST.swingTime) this.launch(tip);
+        break;
+
+      case 'flight': {
+        this.velocity.y -= CAST.gravity * dt;
+        lure.x += this.velocity.x * dt;
+        lure.y += this.velocity.y * dt;
+        lure.z += this.velocity.z * dt;
+        step(lure, { slack: 0.02 });
+        if (lure.y <= this.water(lure.x, lure.z) && this.velocity.y < 0) {
+          this.biteIn = BITE.minWait + this.random() * (BITE.maxWait - BITE.minWait);
+          this.emit('splash', { x: lure.x, z: lure.z, strength: 0.7 });
+          this.enter('wait');
+        }
+        break;
+      }
+
+      case 'wait': {
+        const dx = tip.x - lure.x;
+        const dz = tip.z - lure.z;
+        const distance = Math.hypot(dx, dz);
+        this.reeling = this.held;
+        if (this.held) {
+          lure.x += (dx / distance) * LINE.lureReelSpeed * dt;
+          lure.z += (dz / distance) * LINE.lureReelSpeed * dt;
+        }
+        lure.y = this.water(lure.x, lure.z) + 0.004;
+        step(lure, { slack: this.held ? 0.004 : 0.05, taut: this.held ? 0.15 : 0 });
+        this.biteIn -= dt;
+        if (distance < 0.75) {
+          line.reset(tip, LINE.dangle);
+          this.enter('ready');
+        } else if (this.biteIn <= 0 && distance > 1.6) {
+          fish.hook(lure.x, lure.z, tip, this.bearing);
+          line.tension = 0.45;
+          this.emit('bite', { x: lure.x, z: lure.z });
+          this.emit('splash', { x: lure.x, z: lure.z, strength: 1 });
+          this.enter('bite');
+        }
+        break;
+      }
+
+      case 'bite': // el tirón: el señuelo desaparece bajo el agua
+        fish.update(dt, tip, 0, (x, z) => this.inside(x, z, CAST.overshoot));
+        this.follow(dt);
+        step(lure, { slack: 0, taut: 0.9 });
+        if (this.clock >= BITE.hookTime) this.enter('hooked');
+        break;
+
+      case 'hooked': {
+        this.reeling = this.held;
+        fish.update(dt, tip, this.held ? line.reelSpeed(fish.pull) : 0, (x, z) => this.inside(x, z, CAST.overshoot));
+        this.follow(dt);
+        const snapped = line.strain(dt, fish.pull, this.held);
+        const loose = 1 - clamp(line.tension / 0.45, 0, 1);
+        step(lure, { slack: 0.07 * loose * loose, taut: clamp((line.tension - 0.25) / 0.4, 0, 1) });
+        if (snapped) {
+          line.recoil(tip);
+          this.emit('snap', { x: lure.x, z: lure.z });
+          this.enter('broken');
+        } else if (Math.hypot(fish.x - tip.x, fish.z - tip.z) < LINE.landDistance) {
+          this.emit('splash', { x: fish.x, z: fish.z, strength: 1 });
+          this.emit('landed', {});
+          line.length = 0.16;
+          this.enter('landed');
+        }
+        break;
+      }
+
+      case 'broken': // el pez huye
+        fish.update(dt, tip, 0, (x, z) => this.inside(x, z, CAST.overshoot));
+        step(null);
+        if (this.clock > 2) {
+          line.reset(tip, LINE.dangle);
+          this.enter('ready');
+        }
+        break;
+
+      case 'landed':
+        line.length = 0.1;
+        step(null);
+        line.end(lure);
+        if (this.clock > 3) {
+          line.reset(tip, LINE.dangle);
+          this.enter('ready');
+        }
+        break;
+    }
+  }
+
+  /** El extremo del sedal va en la boca del pez, más cerca de la superficie al esprintar. */
+  follow(dt) {
+    const { fish, lure } = this;
+    const depth = 0.085 - 0.07 * fish.pull;
+    lure.x = fish.x + Math.sin(fish.heading) * 0.2;
+    lure.z = fish.z + Math.cos(fish.heading) * 0.2;
+    const y = this.water(lure.x, lure.z) - depth;
+    lure.y += (y - lure.y) * (1 - Math.exp(-12 * dt));
+  }
+}

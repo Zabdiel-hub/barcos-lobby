@@ -1,0 +1,33 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; }
+#game { display: block; width: 100vw; height: 100vh; }
+#stats, #quality, #help, #error {
+  position: fixed; padding: 6px 10px; border-radius: 3px;
+  font: 13px/1.5 Georgia, 'Times New Roman', serif; color: #e8dcc0; background: rgb(12 20 26 / .6);
+}
+#stats, #help { left: 12px; pointer-events: none; }
+#stats { top: 12px; white-space: pre; font-variant-numeric: tabular-nums; }
+#game.fishing { cursor: crosshair; touch-action: none; }
+#help { bottom: 12px; }
+#tension {
+  position: fixed; left: 50%; bottom: 64px; width: 190px; height: 5px; margin-left: -95px; overflow: hidden;
+  border-radius: 3px; background: rgb(12 20 26 / .55); opacity: 0; transition: opacity .25s; pointer-events: none;
+}
+#tension.on { opacity: .95; }
+#tension i { display: block; height: 100%; transform-origin: left; }
+#tension.danger { animation: danger .16s linear infinite alternate; }
+@keyframes danger { to { box-shadow: 0 0 0 2px rgb(208 70 52 / .7); } }
+@media (prefers-reduced-motion: reduce) { #tension.danger { animation: none; } }
+#notice {
+  position: fixed; left: 0; right: 0; bottom: 84px; text-align: center; pointer-events: none; opacity: 0;
+  font: 19px/1.4 Georgia, 'Times New Roman', serif; color: #f1e6cb; text-shadow: 0 1px 6px rgb(8 14 18 / .9);
+  transition: opacity .3s;
+}
+#notice.on { opacity: 1; }
+#quality { top: 12px; right: 12px; display: flex; gap: 4px; }
+#quality button {
+  padding: 2px 8px; border: 0; border-radius: 2px; font: inherit; color: inherit; background: none; cursor: pointer;
+}
+#quality button:hover { background: rgb(232 220 192 / .14); }
+#quality button[aria-pressed='true'] { color: #0c1a24; background: #d6b26c; }
+#quality button:focus-visible { outline: 2px solid #e8dcc0; }
+#error { top: 40%; left: 12px; right: 12px; text-align: center; }

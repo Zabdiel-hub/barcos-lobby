@@ -1,0 +1,191 @@
+// Panga pesquera artesanal de Golfito con toldo. Proa en -Z, línea de flotación en y = 0.
+// Todo cabe dentro del contorno de colisión de la beta, salvo la pala del timón.
+import * as THREE from 'three';
+import { CANOPY } from './canopy.js';
+import { DECAL, createDecalTexture } from './decals.js';
+import { box, createBuilder, rod, rope, surface } from './geometry.js';
+import { LENGTH, hullHalf } from './hull.js';
+import { KIND, createSolidMaterial } from './solidMaterial.js';
+import { PALETTE as C } from './settings.js';
+
+const BAND = 0.64; // altura relativa del casco donde el azul pasa a crema
+const FLOOR = 0.05;
+const POSTS = [-0.44, -0.03, 0.38, 0.78]; // 4 pares
+
+const keelY = (s) => -0.13 + 0.2 * s ** 7;
+const sheerY = (s) => 0.2 + 0.025 * (1 - s) ** 2 + 0.17 * s ** 2.8;
+const flare = (t) => 0.12 * t + 0.88 * t ** 0.2;
+const zAt = (s, t = 1) => LENGTH / 2 - LENGTH * s + 0.13 * (1 - t) * s ** 6; // proa lanzada
+const sAt = (z) => 0.5 - z / LENGTH;
+
+/** Punto del casco. t: 0 = quilla, 1 = borda. */
+function hullPoint(s, t, side, inset = 0) {
+  const y = keelY(s) + (sheerY(s) - keelY(s)) * t;
+  return [side * Math.max(0, hullHalf(s) - inset) * flare(t), y, zAt(s, t)];
+}
+
+function buildGeometry(detailed) {
+  const { add, build } = createBuilder();
+  const stations = detailed ? 32 : 14;
+  const ribs = detailed ? 16 : 8;
+  const inside = (x, y) => 0.32 + 0.6 * Math.min(1, Math.max(0, (y - FLOOR) / 0.17));
+
+  // Casco exterior y espejo de popa: azul bajo la franja crema.
+  const band = (v) => Math.abs(2 * v - 1) - BAND;
+  add(surface(stations, ribs, (s, v) => hullPoint(s, Math.abs(2 * v - 1), Math.sign(2 * v - 1) || 1)), {
+    color: C.hullBlue, glow: 0.12, band: (x, y, z, u, v) => band(v), ao: (x, y) => (y < 0 ? 0.65 : 0.95),
+  });
+  add(surface(6, 6, (u, t) => {
+    const [x, y, z] = hullPoint(0, t, 1);
+    return [x * (2 * u - 1), y, z];
+  }), { color: C.hullBlue, band: (x, y, z, u, v) => v - BAND });
+
+  // Interior hueco: pared y fondo.
+  add(surface(stations, ribs, (s, v) => {
+    const [x, y, z] = hullPoint(s * 0.985 + 0.014, Math.abs(2 * v - 1), Math.sign(2 * v - 1) || 1, 0.026);
+    return [x, Math.max(y, FLOOR), z];
+  }), { color: C.interior, ao: inside });
+  add(surface(4, 4, (u, t) => {
+    const [x, y] = hullPoint(0.014, t, 1, 0.026);
+    return [x * (2 * u - 1), Math.max(y, FLOOR), zAt(0.014)];
+  }), { color: C.interior, ao: inside });
+
+  // Borda gruesa.
+  const ring = [[-0.034, -0.012], [-0.034, 0.02], [0.01, 0.02], [0.01, -0.012]];
+  for (const side of [-1, 1]) {
+    ring.forEach((corner, i) => { // una tira por cara, para que las aristas queden vivas
+      const face = [corner, ring[(i + 1) % 4]];
+      add(surface(stations, 1, (s, v) => {
+        const [dx, dy] = face[v];
+        return [side * Math.max(0, hullHalf(s) + dx), sheerY(s) + dy, zAt(s)];
+      }), { color: C.gunwale, glow: 0.05 });
+    });
+  }
+  add(box(hullHalf(0) * 2, 0.034, 0.045, 0, sheerY(0) + 0.004, 0.875), { color: C.gunwale });
+
+  // Bancas transversales.
+  for (const z of [-0.36, -0.03, 0.3, 0.62]) {
+    add(box(hullHalf(sAt(z)) * 1.78, 0.02, 0.1, 0, sheerY(sAt(z)) - 0.055, z), { color: C.bench, ao: 0.7, kind: KIND.wood, grain: 0 });
+  }
+
+  // Tapa, capitel y poste de proa.
+  add(surface(4, 6, (u, v) => {
+    const s = 0.84 + 0.155 * v;
+    return [(2 * u - 1) * Math.max(0, hullHalf(s) - 0.02), sheerY(s) + 0.008, zAt(s)];
+  }), { color: C.hullCream });
+  const tip = [0, sheerY(0.96), zAt(0.965)];
+  add(rod([0, tip[1] - 0.03, tip[2]], [0, tip[1] + 0.085, tip[2]], 0.017), { color: C.gunwale });
+  add(box(0.05, 0.02, 0.05, 0, tip[1] + 0.09, tip[2]), { color: C.hullCream });
+
+  // Toldo: lona crema arqueada, envés verde, cenefa azul y lona verde asomando.
+  const canopyWidth = (v) => CANOPY.halfWidth * (1 - 0.16 * v * v);
+  const canopyY = (u, v) => CANOPY.height + CANOPY.arch * (1 - u * u) + 0.03 * Math.sin(Math.PI * v);
+  const canopyAt = (u, v, drop = 0, out = 0) => [
+    u * (canopyWidth(v) + out),
+    canopyY(u, v) - drop,
+    CANOPY.back + (CANOPY.front - CANOPY.back) * v,
+  ];
+  const nu = detailed ? 10 : 4;
+  const nv = detailed ? 14 : 5;
+  add(surface(nu, nv, (u, v) => canopyAt(2 * u - 1, v)), { color: C.canopy, glow: 0.35, kind: KIND.cloth });
+  add(surface(nu, nv, (u, v) => canopyAt(2 * u - 1, v, 0.018)), { color: C.tarp, glow: 0.45, ao: 0.6, kind: KIND.cloth });
+  const edge = (p) => {
+    const side = Math.min(3, Math.floor(p * 4));
+    const t = p * 4 - side;
+    return [[2 * t - 1, 0], [1, t], [1 - 2 * t, 1], [-1, 1 - t]][side];
+  };
+  const around = detailed ? 128 : 16;
+  add(surface(around, 1, (p, v) => canopyAt(...edge(p), v * 0.05 - 0.004, 0.005)), { color: C.valance, glow: 0.5, kind: KIND.cloth });
+  add(surface(around, 1, (p, v) => {
+    const scallop = 0.07 + 0.026 * Math.abs(Math.sin(p * Math.PI * 24));
+    return canopyAt(...edge(p), 0.03 + v * scallop, -0.008);
+  }), { color: C.tarp, glow: 0.6, ao: 0.8, kind: KIND.cloth });
+
+  // 8 postes, 4 por banda.
+  for (const z of POSTS) {
+    const v = (CANOPY.back - z) / (CANOPY.back - CANOPY.front);
+    for (const side of [-1, 1]) {
+      const base = [side * (hullHalf(sAt(z)) - 0.012), sheerY(sAt(z)), z];
+      const top = [side * canopyWidth(v) * 0.93, canopyY(0.93, v) - 0.015, z];
+      add(rod(base, top, 0.0125, detailed ? 6 : 4), {
+        color: C.post, grain: 1,
+        ao: (x, y) => 0.45 + 0.55 * Math.sin(Math.PI * Math.min(0.85, Math.max(0.1, (y - base[1]) / (top[1] - base[1])))),
+      });
+    }
+  }
+  if (!detailed) return build();
+
+  // Cuerda verde en la proa: dos vueltas al poste y un cabo que cae a cubierta.
+  for (const dy of [0.022, 0.038]) {
+    add(new THREE.TorusGeometry(0.022, 0.008, 5, 10).rotateX(Math.PI / 2).translate(0, tip[1] + dy, tip[2]), { color: C.rope, kind: KIND.rope });
+  }
+  add(rope([[0.02, tip[1] + 0.03, tip[2]], [0.05, 0.36, -0.76], [0.02, 0.325, -0.68], [-0.07, 0.26, -0.6], [-0.1, 0.1, -0.52]], 0.008), { color: C.rope, kind: KIND.rope });
+
+  // Boya ocre en la popa.
+  add(new THREE.SphereGeometry(0.052, 18, 12).translate(0.17, 0.275, 0.82), { color: C.buoy, glow: 0.1, kind: KIND.plastic });
+  add(rope([[0.17, 0.3, 0.8], [0.1, 0.26, 0.82], [0.05, 0.235, 0.86]], 0.006, 6), { color: C.rope, kind: KIND.rope });
+
+  // Bandera sobre el toldo, atrás.
+  const mast = [-0.2, 0.72, 0.6];
+  add(rod(mast, [mast[0], 0.98, mast[2]], 0.006, 5), { color: C.bench, kind: KIND.wood, grain: 1 });
+  add(surface(8, 3, (u, v) => [mast[0], 0.86 + v * 0.11, mast[2] + u * 0.18]), {
+    color: C.hullCream, glow: 0.7, kind: KIND.cloth, wave: (x, y, z, u) => u,
+    decal: (u, v) => [DECAL.flag[0] + 0.005 + u * 0.24, v],
+  });
+
+  // Rótulos pegados a la curva del casco. En babor se invierte s para que se lean.
+  const stick = (side, s0, s1, t0, t1, [u0, u1]) =>
+    add(surface(8, 3, (u, v) => {
+      const s = side > 0 ? s0 + (s1 - s0) * u : s1 - (s1 - s0) * u;
+      const [x, y, z] = hullPoint(s, t0 + (t1 - t0) * v, side);
+      return [x + side * 0.005, y, z - 0.002];
+    }), { color: C.hullCream, decal: (u, v) => [u0 + (u1 - u0) * u, v] });
+  for (const side of [-1, 1]) {
+    stick(side, 0.72, 0.85, 0.67, 0.95, DECAL.plate);
+    stick(side, 0.3, 0.36, 0.67, 0.96, DECAL.crab);
+  }
+  return build();
+}
+
+function buildRudder() {
+  const { add, build } = createBuilder();
+  add(box(0.03, 0.3, 0.1, 0, 0.05, 0.05), { color: C.bench, kind: KIND.wood, grain: 1 });
+  add(rod([0, 0.2, 0.03], [0, 0.25, -0.22], 0.012), { color: C.bench, kind: KIND.wood, grain: 1 });
+  return build();
+}
+
+/** Capa 0: cámara principal. Capa 1: reflejo y refracción, con la versión simplificada. */
+export function createPanga(shared, absorption) {
+  const rotation = new THREE.Matrix3();
+  const material = createSolidMaterial(shared, {
+    defines: { BOAT: '' },
+    uniforms: {
+      uAbsorption: absorption,
+      uDecals: { value: createDecalTexture() },
+      uBoatRotation: { value: rotation },
+    },
+  });
+  const group = new THREE.Group();
+  group.rotation.order = 'YXZ';
+
+  const full = new THREE.Mesh(buildGeometry(true), material);
+  const simple = new THREE.Mesh(buildGeometry(false), material);
+  simple.layers.set(1);
+  const rudder = new THREE.Mesh(buildRudder(), material);
+  rudder.position.set(0, 0, LENGTH / 2);
+  group.add(full, simple, rudder);
+
+  return {
+    group,
+    rudder,
+    setDetailed(detailed) {
+      full.visible = detailed;
+      if (detailed) simple.layers.disable(0);
+      else simple.layers.enable(0);
+    },
+    sync() {
+      group.updateMatrixWorld();
+      rotation.setFromMatrix4(group.matrixWorld);
+    },
+  };
+}

@@ -1,0 +1,174 @@
+# Barcos · Lobby beta
+
+Beta jugable de un juego de barcos: una panga pesquera de Golfito en un lobby delimitado de 20×20 m, con agua y materiales realistas y un modo pesca en primera persona. Todo es procedural: no hay modelos ni texturas externas. Hecho con [Three.js](https://threejs.org) y módulos ES, sin compilación.
+
+## Ejecutar
+
+Hace falta conexión a internet: Three.js se carga desde un CDN. No hay que instalar dependencias.
+
+**Windows:** doble clic en `jugar.bat`. Arranca un servidor local y abre el juego en el navegador. Cierra la ventana negra para pararlo.
+
+**macOS / Linux** (o si prefieres otro servidor):
+
+```bash
+python3 -m http.server 5173
+```
+
+Abre <http://localhost:5173>. Abrir `index.html` directamente no funciona: los módulos ES necesitan un servidor.
+
+## Controles
+
+| Tecla | Acción |
+| --- | --- |
+| W / ↑ | Acelerar |
+| S / ↓ | Marcha atrás |
+| A / D o ← / → | Timón |
+| Espacio | Freno / ancla rápida |
+| R | Volver al centro |
+| F o E | Pescar / volver a manejar |
+| 1 / 2 / 3 | Calidad baja / media / alta |
+
+**Pescando:**
+
+| Control | Acción |
+| --- | --- |
+| Mover el ratón | Apuntar |
+| Mantener clic izquierdo | Cargar el lance; con el señuelo en el agua, recoger |
+| Soltar clic izquierdo | Lanzar; con un pez, ceder sedal |
+
+Tras unos segundos pica un pargo. Recoger sube la tensión, y mucho más si el pez está esprintando. Al 100 % el sedal se rompe: suelta en los sprints y recoge en las pausas.
+
+El timón necesita que el agua fluya: parado no gira, y marcha atrás el giro se invierte, como en un barco real.
+
+## Estructura
+
+La simulación no sabe nada del render. La capa visual lee su estado y nunca lo escribe.
+
+```
+index.html            Página y HUD
+jugar.bat             Lanzador para Windows (usa server.ps1)
+src/main.js           Bucle: física fija a 120 Hz, render interpolado
+src/camera.js         Cámara de seguimiento (tercera persona)
+
+Simulación
+src/config.js         Valores de física y lobby
+src/boat.js           Física del barco y colisiones
+src/lobby.js          Geometría del límite: cuadrado o círculo
+src/input.js          Teclado
+
+Presentación (src/visual/)
+settings.js           Todos los ajustes visuales y presets de calidad
+index.js              Une la capa visual y ordena las pasadas
+panga.js, hull.js, canopy.js, decals.js, geometry.js   Malla de la panga
+perimeter.js          Pilotes, cabos, boyas, nenúfares y hojas
+motion.js             Cabeceo, balanceo y flotación
+water.js, waves.js, ripples.js   Agua
+wake.js               Estela: ecuación de onda en la GPU
+spray.js              Salpicaduras
+solidMaterial.js      Madera, pintura gastada, lona, cabo y plástico
+mirror.js             Reflejo y refracción a baja resolución
+post.js, pass.js      Oclusión, niebla, ACES, FXAA y viñeta
+noise.js, shared.js   Ruido horneado y GLSL común
+quality.js            Selector de calidad y resolución adaptativa
+
+Pesca (src/fishing/)
+settings.js           Lance, picada, tensión, pez, cámara y caña
+CameraController.js   Transición entre tercera y primera persona, mirada y sacudidas
+FishingSystem.js      Estados: cargar, lanzar, esperar, pelear, capturar o romper
+FishingLinePhysics.js Tensión y rotura; cuerda Verlet para la curva del sedal
+FishAI.js             Sprints, quiebros, pausas y cansancio del pez
+FishingMode.js        Une entrada, cámara, simulación, dibujo, sonido y HUD
+hud.js, sound.js      Barra de tensión y avisos; sonidos sintetizados
+view/                 Manos, caña, sedal, pez y señuelo en primera persona
+
+test/                 Tests de la física del barco y de la pesca
+```
+
+## Ajustar la física
+
+En `src/config.js`:
+
+- **Lobby circular:** `LOBBY.shape = 'circle'` (20 m de diámetro).
+- **Más derrape:** baja `BOAT.lateralDrag`.
+- **Giro más cerrado:** sube `BOAT.maxTurnRate`.
+- **Más inercia al soltar:** baja `BOAT.linearDrag`.
+
+## Ajustar la pesca
+
+En `src/fishing/settings.js`:
+
+- **Más fácil:** baja `LINE.tensionPull` (tensión que añade el pez) o sube `LINE.relax` (rapidez con la que cede).
+- **Peleas más cortas:** sube `LINE.reelSpeed` o `FISH.tireRate`.
+- **Pez más rápido:** sube `FISH.sprintSpeed`.
+- **Espera de la picada:** `BITE.minWait` y `BITE.maxWait`, en segundos.
+- **Distancia de lance:** `CAST.minDistance` y `CAST.maxDistance`.
+- **Altura y ángulo de la vista:** `CAMERA_FP.eye` y `CAMERA_FP.basePitch`.
+- **Caña más blanda:** sube `ROD.maxBend`.
+
+`FishingSystem`, `FishingLinePhysics` y `FishAI` no dependen del render, y nada de la pesca modifica la física del barco: al pescar solo recibe la orden de freno.
+
+## Ajustar el aspecto
+
+En `src/visual/settings.js`. Recarga la página para ver los cambios.
+
+| Parámetro | Qué hace |
+| --- | --- |
+| `PALETTE` | Todos los colores, en sRGB |
+| `SUN` | Dirección, color e intensidad de la luz |
+| `CAMERA_VIEW` | Distancia, altura y campo de visión |
+| `WAVES` | Olas largas; mueven a la vez el agua y la panga |
+| `WATER.ripple`, `.speed` | Altura y velocidad del rizado fino |
+| `WATER.roughness` | Más alto = brillo del sol más ancho y apagado |
+| `WATER.sunGlints` | Intensidad del brillo del sol |
+| `WATER.scatter` | Luz verde azulada en olas y agua removida |
+| `WATER.foam`, `WATER.wakeHeight` | Espuma y altura de la estela |
+| `WATER.absorption` | Rapidez con la que se oscurece lo sumergido |
+| `FOG.inside`, `FOG.outside` | Densidad de la bruma dentro y fuera del lobby |
+| `FOG.height`, `FOG.variation` | Altura de la capa y variación por ruido |
+| `MATERIAL.wear` | Desconchones, chorretones y manchas (0 = recién pintado) |
+| `MATERIAL.relief` | Relieve de la veta, las arrugas y los cabos |
+| `MATERIAL.translucency` | Luz a través de la lona |
+| `POST.exposure`, `POST.vignette` | Exposición previa a ACES y viñeta |
+| `POST.aoStrength`, `POST.aoRadius` | Oclusión ambiental |
+
+## Cómo funciona
+
+- **Agua:** suma olas largas, un rizado fino horneado a cuatro escalas y la estela simulada. Refleja el cielo y el barco según el ángulo (Fresnel), el sol brilla por microfacetas (GGX) y la luz se absorbe con la profundidad.
+- **Panga y perímetro:** un solo material con cinco acabados. La veta, los desconchones y las manchas son procedurales; el brillo usa microfacetas, y el sol reflejado en las olas baila sobre el casco.
+
+## Rendimiento
+
+| Preset | Píxeles | Reflejo y refracción | Oclusión (SSAO) | Niebla |
+| --- | --- | --- | --- | --- |
+| Bajo | 0,8 MP | No | Solo contacto analítico | 3 pasos |
+| Medio | 1,5 MP | 35 % | 6 muestras | 4 pasos, ½ resolución |
+| Alto | 2,2 MP | 60 % | 12 muestras | 9 pasos, ½ resolución |
+
+Medido navegando a 1920×1080 en una Intel Iris Xe integrada: Bajo y Medio mantienen 60 FPS. Alto queda en torno a 57 tras reducir su resolución; está pensado para una gráfica dedicada.
+
+Si el equipo no llega a 60 FPS, el juego baja la resolución solo y lo recuerda. Pulsa otra vez la calidad activa para volver a empezar desde el máximo.
+
+**En hardware modesto**, por orden:
+
+1. Pulsa `1` (Bajo).
+2. Edita `QUALITY` en `settings.js`: `megapixels` es lo que más pesa. Con `0` se desactivan `mirrorScale`, `aoSamples` y `msaa`; `fogSteps` debe ser al menos 1.
+
+## Tests
+
+Opcionales; necesitan [Node.js](https://nodejs.org) 20 o superior.
+
+```bash
+npm test
+```
+
+## Publicar
+
+```bash
+git init -b main
+git add .
+git commit -m "Beta jugable del lobby"
+git remote add origin https://github.com/USUARIO/REPO.git
+git push -u origin main
+```
+
+Para jugarlo online, activa GitHub Pages en *Settings → Pages* con la rama `main` y la carpeta raíz.

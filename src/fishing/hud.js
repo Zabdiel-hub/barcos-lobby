@@ -1,0 +1,46 @@
+// Interfaz de la pesca: ayuda según el momento, avisos breves y tensión del sedal.
+const DRIVE = 'W/S acelerar · A/D timón · Espacio freno · F pescar · R reiniciar · 1/2/3 calidad';
+const HELP = {
+  ready: 'Mantén clic para cargar · suelta para lanzar · mueve el ratón para apuntar · F manejar',
+  charge: 'Suelta para lanzar',
+  wait: 'Espera la picada · mantén clic para recoger · F manejar',
+  bite: '¡Ha picado!',
+  landed: 'F manejar',
+  broken: 'F manejar',
+  hooked: 'Mantén clic para recoger · suelta para ceder · F manejar',
+};
+const NOTICE_TIME = 1.8;
+
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const GREEN = [122, 163, 98];
+const AMBER = [222, 168, 72];
+const RED = [208, 70, 52];
+const tint = (t) => `rgb(${t < 0.55 ? mix(GREEN, AMBER, t / 0.55) : mix(AMBER, RED, Math.min(1, (t - 0.55) / 0.35))})`;
+
+export function createHud({ help, tension, notice }) {
+  const bar = document.createElement('i');
+  tension.append(bar);
+  let noticeTime = 0;
+  help.textContent = DRIVE;
+
+  return {
+    setPhase(phase) {
+      if (phase === 'off') help.textContent = DRIVE;
+      else if (HELP[phase]) help.textContent = HELP[phase];
+    },
+    say(text) {
+      notice.textContent = text;
+      notice.classList.add('on');
+      noticeTime = NOTICE_TIME;
+    },
+    update(dt, active, value) {
+      tension.classList.toggle('on', active);
+      tension.classList.toggle('danger', active && value > 0.85);
+      if (active) {
+        bar.style.transform = `scaleX(${value.toFixed(3)})`;
+        bar.style.background = tint(value);
+      }
+      if (noticeTime > 0 && (noticeTime -= dt) <= 0) notice.classList.remove('on');
+    },
+  };
+}

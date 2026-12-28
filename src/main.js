@@ -1,0 +1,85 @@
+import { FIXED_DT, LOBBY } from './config.js';
+import { createBoat, forwardSpeed, stepBoat } from './boat.js';
+import { CameraController } from './fishing/CameraController.js';
+import { createFishingMode } from './fishing/FishingMode.js';
+import { createInput } from './input.js';
+import { createPresentation } from './visual/index.js';
+
+const MAX_FRAME = 0.1; // s: tras una pausa larga no intenta recuperar todo el tiempo
+
+const rig = new CameraController();
+const boat = createBoat();
+const previous = createBoat();
+const pose = { x: 0, z: 0, heading: 0 };
+
+const input = createInput({
+  onReset() {
+    Object.assign(boat, createBoat());
+    Object.assign(previous, boat);
+    fishing.cancel();
+    rig.snap(boat);
+  },
+});
+
+const canvas = document.getElementById('game');
+const view = createPresentation({
+  canvas,
+  qualityPanel: document.getElementById('quality'),
+  lobby: LOBBY,
+  camera: rig.camera,
+});
+const fishing = createFishingMode({
+  canvas,
+  hud: {
+    help: document.getElementById('help'),
+    tension: document.getElementById('tension'),
+    notice: document.getElementById('notice'),
+  },
+  rig,
+  view,
+});
+rig.snap(boat);
+
+const stats = document.getElementById('stats');
+let statsTime = 0;
+let statsFrames = 0;
+function updateStats(elapsed) {
+  statsTime += elapsed;
+  statsFrames++;
+  if (statsTime < 0.25) return;
+  const speed = forwardSpeed(boat);
+  const fps = Math.round(statsFrames / statsTime);
+  stats.textContent = `${fps} FPS\n${(Math.abs(speed) < 0.05 ? 0 : speed).toFixed(1)} m/s`;
+  statsTime = 0;
+  statsFrames = 0;
+}
+
+let last = performance.now();
+let accumulator = 0;
+
+function frame(now) {
+  const elapsed = Math.max(0, (now - last) / 1000);
+  const dt = Math.min(elapsed, MAX_FRAME);
+  last = now;
+
+  const control = fishing.control(input);
+
+  // Física a paso fijo: se comporta igual a 30, 60 o 144 Hz.
+  accumulator += dt;
+  while (accumulator >= FIXED_DT) {
+    Object.assign(previous, boat);
+    stepBoat(boat, control, LOBBY, FIXED_DT);
+    accumulator -= FIXED_DT;
+  }
+
+  // Interpolar entre los dos últimos pasos elimina el micro-tirón visual.
+  const t = accumulator / FIXED_DT;
+  pose.x = previous.x + (boat.x - previous.x) * t;
+  pose.z = previous.z + (boat.z - previous.z) * t;
+  pose.heading = previous.heading + (boat.heading - previous.heading) * t;
+
+  view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt));
+  updateStats(elapsed);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Barcos · Lobby beta</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="stats"></div>
+  <div id="quality"></div>
+  <div id="help"></div>
+  <div id="tension" aria-hidden="true"></div>
+  <div id="notice" role="status"></div>
+  <div id="error" hidden>No se pudo cargar el juego. Comprueba tu conexión y abre el juego con <code>jugar.bat</code> o un servidor local, no con doble clic en este archivo.</div>
+  <script type="module" src="src/main.js" onerror="document.getElementById('error').hidden = false"></script>
+</body>
+</html>

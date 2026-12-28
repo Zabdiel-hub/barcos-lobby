@@ -1,0 +1,182 @@
+// Primera persona: coloca manos y caña según el estado de la pesca y dibuja sedal, pez y señuelo.
+// Lee FishingSystem; nunca decide nada del juego.
+import * as THREE from 'three';
+import { createSolidMaterial } from '../../visual/solidMaterial.js';
+import { ROD } from '../settings.js';
+import { createCatch } from './fish.js';
+import { createLineMesh } from './line.js';
+import { createRod } from './rod.js';
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const smooth = (t) => t * t * (3 - 2 * t);
+
+// Pose de la empuñadura en ejes de cámara (m reales) y ángulos de la caña (rad).
+const IDLE = { x: 0.135, y: -0.2, z: -0.5, lift: 0.6, yaw: 0.1 };
+const BACK = { x: 0.23, y: -0.13, z: -0.34, lift: 2.05, yaw: -0.12 };
+const KEYS = Object.keys(IDLE);
+
+export function createFishingView({ scene, shared, absorption }, lineNodes) {
+  const material = createSolidMaterial(shared, { defines: { DRY: '' }, uniforms: { uAbsorption: absorption } });
+  const rig = new THREE.Group();
+  rig.scale.setScalar(ROD.scale);
+  const rod = createRod(material);
+  rig.add(rod.pivot);
+  rig.visible = false;
+  const line = createLineMesh(shared, rod.path.length - 1 + lineNodes);
+  line.mesh.visible = false;
+  const prey = createCatch(shared, absorption);
+  scene.add(rig, line.mesh, prey.fish, prey.lure);
+
+  const pose = { ...IDLE };
+  const speed = Object.fromEntries(KEYS.map((k) => [k, 0]));
+  const target = { ...IDLE };
+  const pull = new THREE.Vector3(0, -1, 0);
+  const swing = { pitch: 0, yaw: 0 };
+  const mouth = new THREE.Vector3();
+  let crank = 0;
+  let time = 0;
+  let sink = 0;
+  // Los primeros fotogramas dibujan todo fuera de la vista: así los shaders se compilan al
+  // cargar y no dan un tirón en la primera picada.
+  let warming = 3;
+  const parts = [rig, line.mesh, prey.fish, prey.lure];
+  for (const part of parts) part.traverse((o) => { o.frustumCulled = false; });
+
+  /** Pose objetivo y rigidez del brazo en cada estado. Devuelve [rigidez, amortiguación relativa]. */
+  function choose(system, relativeFish) {
+    Object.assign(target, IDLE);
+    const { phase, clock, fish, reeling, tension } = system;
+    switch (phase) {
+      case 'charge': {
+        const t = smooth(system.charge);
+        for (const k of KEYS) target[k] = lerp(IDLE[k], BACK[k], t);
+        target.lift += 0.02 * Math.sin(time * 17) * t; // tensión del brazo
+        return [130, 0.95];
+      }
+      case 'swing':
+        Object.assign(target, { x: 0.13, y: -0.18, z: -0.56, lift: 0.3, yaw: 0.03 });
+        return [520, 0.8];
+      case 'flight':
+        Object.assign(target, { x: 0.13, y: -0.2, z: -0.54, lift: 0.34, yaw: 0.03 });
+        return [150, 0.8];
+      case 'wait':
+        target.lift = reeling ? 0.5 : 0.42;
+        return [45, 1];
+      case 'bite': // tirón brusco hacia abajo
+        Object.assign(target, { y: -0.26, z: -0.58, lift: 0.02 });
+        return [900, 0.7];
+      case 'hooked':
+        target.lift = 0.98 + 0.14 * Number(reeling) - 0.34 * fish.pull;
+        target.y = -0.19 - 0.035 * fish.pull;
+        target.z = -0.49 - 0.05 * fish.pull;
+        target.yaw = clamp(relativeFish * 0.35, -0.35, 0.35);
+        target.lift += 0.018 * tension * Math.sin(time * 38); // temblor por el esfuerzo
+        return [110, 0.8];
+      case 'broken': // latigazo hacia atrás
+        if (clock < 0.45) {
+          Object.assign(target, { y: -0.18, z: -0.38, lift: 1.5 });
+          return [700, 0.55];
+        }
+        return [40, 0.9];
+      case 'landed':
+        Object.assign(target, { y: -0.2, z: -0.52, lift: 0.68, yaw: 0.32 });
+        return [55, 0.9];
+      default:
+        return [70, 0.9];
+    }
+  }
+
+  return {
+    get tip() { return rod.tip; },
+
+    /** Mueve brazos y caña; deja la punta lista para la simulación. raise: 0 = manos fuera de plano. */
+    animate(system, camera, raise, relativeFish, dt) {
+      time += dt;
+      rig.visible = raise > 0;
+      if (!rig.visible) return;
+      const [stiffness, ratio] = choose(system, relativeFish);
+      const damping = 2 * Math.sqrt(stiffness) * ratio;
+      const before = { lift: pose.lift, yaw: pose.yaw };
+      const steps = Math.max(1, Math.ceil(dt / 0.004));
+      const h = dt / steps;
+      for (let i = 0; i < steps; i++) for (const k of KEYS) {
+        speed[k] += ((target[k] - pose[k]) * stiffness - speed[k] * damping) * h;
+        pose[k] += speed[k] * h;
+      }
+      swing.pitch = pose.lift - before.lift;
+      swing.yaw = pose.yaw - before.yaw;
+
+      // La respiración evita que las manos parezcan pegadas a la pantalla.
+      const breath = Math.sin(time * 1.5) * 0.0035;
+      rig.position.copy(camera.position);
+      rig.quaternion.copy(camera.quaternion);
+      rod.pivot.position.set(pose.x, pose.y + breath - (1 - smooth(raise)) * 0.45, pose.z);
+      rod.pivot.rotation.set(-Math.PI / 2 + pose.lift + breath, pose.yaw, 0);
+      rig.updateMatrixWorld();
+
+      if (system.reeling) crank -= dt * (system.phase === 'hooked' ? 13 * (1 - 0.6 * system.fish.pull) : 13);
+      const force = system.phase === 'hooked' || system.phase === 'bite' ? 0.1 + 0.9 * system.tension
+        : system.phase === 'landed' ? 0.3 : system.phase === 'wait' && system.reeling ? 0.09 : 0.025;
+      rod.update(dt, pull, force, swing, crank);
+    },
+
+    /** Dibuja sedal, señuelo y pez con el resultado de la simulación. */
+    draw(system, camera, viewportHeight, raise, dt) {
+      if (warming > 0) {
+        warming--;
+        for (const part of parts) {
+          part.visible = true;
+          part.position.y = warming ? -60 : 0;
+        }
+        return;
+      }
+      const { line: cord, phase, fish, lure, clock } = system;
+      const shown = raise > 0 && phase !== 'off';
+      line.mesh.visible = shown;
+      const p = cord.positions;
+      if (shown) {
+        // El primer nodo se pega a la punta de este fotograma, no a la del último paso.
+        rod.tip.toArray(p, 0);
+        line.update(rod.path, p, (2 * Math.tan((camera.fov * Math.PI) / 360)) / viewportHeight);
+        const n = Math.min(4, cord.count - 1) * 3;
+        pull.set(p[n] - p[0], p[n + 1] - p[1], p[n + 2] - p[2]);
+        if (pull.lengthSq() < 1e-10) pull.set(0, -1, 0);
+        pull.normalize();
+      }
+
+      prey.lure.visible = shown && ['ready', 'charge', 'swing', 'flight', 'wait'].includes(phase);
+      if (prey.lure.visible) {
+        const e = (cord.count - 1) * 3;
+        const dx = p[e - 6] - p[e];
+        const dy = p[e - 5] - p[e + 1];
+        const dz = p[e - 4] - p[e + 2];
+        prey.lure.position.set(p[e], p[e + 1], p[e + 2]);
+        if (phase === 'wait') { // flota, y cabecea un poco
+          prey.lure.rotation.set(0.12 * Math.sin(time * 2.6), Math.atan2(dx, dz), 0.1 * Math.sin(time * 1.9));
+        } else {
+          prey.lure.lookAt(p[e] + dx, p[e + 1] + dy, p[e + 2] + dz);
+        }
+      }
+
+      const fleeing = phase === 'broken' && clock < 1.2;
+      const hanging = phase === 'landed';
+      prey.fish.visible = shown && (phase === 'bite' || phase === 'hooked' || hanging || fleeing);
+      if (!prey.fish.visible) return;
+      if (hanging) {
+        prey.swim(clock < 1.4 ? 2.6 : 1.1, dt);
+        const e = (cord.count - 1) * 3;
+        const heading = Math.atan2(camera.position.x - p[e], camera.position.z - p[e + 2]) + Math.PI / 2 + 0.25 * Math.sin(time * 2.2);
+        prey.place(mouth.fromArray(p, e), heading, 1);
+      } else {
+        sink = fleeing ? sink + dt * 0.25 : 0;
+        prey.swim(Math.hypot(fish.vx, fish.vz), dt);
+        prey.place(mouth.set(
+          fleeing ? fish.x + Math.sin(fish.heading) * 0.2 : lure.x,
+          lure.y - sink - 0.012,
+          fleeing ? fish.z + Math.cos(fish.heading) * 0.2 : lure.z,
+        ), fish.heading, 0);
+      }
+    },
+  };
+}

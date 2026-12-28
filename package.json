@@ -1,0 +1,11 @@
+{
+  "name": "barcos-lobby",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Beta jugable: panga de Golfito en un lobby de 20x20 m con agua realista y modo pesca.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" }
+}

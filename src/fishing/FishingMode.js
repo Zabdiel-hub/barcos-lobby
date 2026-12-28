@@ -1,0 +1,132 @@
+// Une el modo pesca: entrada, cámara, simulación, dibujo, sonido e interfaz.
+import { LOBBY } from '../config.js';
+import { forEachWall } from '../lobby.js';
+import { waveHeight } from '../visual/waves.js';
+import { FishingSystem } from './FishingSystem.js';
+import { createHud } from './hud.js';
+import { createSound } from './sound.js';
+import { createFishingView } from './view/index.js';
+
+const STEP = 1 / 120;
+const RAISE_FROM = 0.72; // punto de la transición en el que asoman las manos
+const ANCHORED = Object.freeze({ throttle: 0, steer: 0, brake: true });
+
+function inside(x, z, margin) {
+  let distance = Infinity;
+  forEachWall(LOBBY, x, z, (d) => { distance = Math.min(distance, d); });
+  return distance > -margin;
+}
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** canvas y elementos del HUD · rig: CameraController · view: capa visual del barco. */
+export function createFishingMode({ canvas, hud: elements, rig, view }) {
+  const hud = createHud(elements);
+  const sound = createSound();
+  const water = (x, z) => waveHeight(x, z, view.shared.uTime.value);
+  let caught = 0;
+  let accumulator = 0;
+  let churnTime = 0;
+  let pose = null;
+
+  const events = {
+    phase: ({ phase }) => hud.setPhase(phase),
+    cast: () => sound.cast(),
+    splash({ x, z, strength }) {
+      view.splash(x, z, strength);
+      sound.splash(strength);
+    },
+    bite() {
+      rig.shake(0.55);
+      hud.say('¡Ha picado!');
+    },
+    snap({ x, z }) {
+      rig.shake(0.6);
+      sound.snap();
+      view.splash(x, z, 0.6);
+      hud.say('Se rompió el sedal');
+    },
+    landed() {
+      caught++;
+      hud.say(caught === 1 ? '¡Primer pargo!' : `¡Pargo! Llevas ${caught}`);
+    },
+  };
+  const system = new FishingSystem({ water, inside, emit: (name, data) => events[name](data) });
+  const scene = createFishingView(view, system.line.count);
+
+  function toggle() {
+    sound.unlock();
+    rig.setFirstPerson(!rig.firstPerson);
+    if (rig.firstPerson) canvas.classList.add('fishing');
+    else leave();
+  }
+  function leave() {
+    canvas.classList.remove('fishing');
+    if (system.phase !== 'off') system.end();
+  }
+  const release = () => {
+    if (system.held && pose) system.release(rig.aim(pose));
+  };
+
+  addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyF' || e.code === 'KeyE') toggle();
+  });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || system.phase === 'off') return;
+    sound.unlock();
+    system.press();
+  });
+  addEventListener('pointerup', (e) => {
+    if (e.button === 0) release();
+  });
+  addEventListener('pointercancel', release);
+  addEventListener('blur', release);
+  addEventListener('pointermove', (e) => {
+    if (!rig.firstPerson) return;
+    rig.pointer.x = (e.clientX / innerWidth) * 2 - 1;
+    rig.pointer.y = (e.clientY / innerHeight) * 2 - 1;
+  });
+
+  return {
+    /** Mandos que recibe el barco: los del jugador, o el ancla mientras se pesca. */
+    control: (input) => (rig.firstPerson ? ANCHORED : input),
+
+    /** Vuelve de golpe a manejar (al reiniciar la posición). */
+    cancel: leave,
+
+    update(hull, boatPose, dt) {
+      pose = boatPose;
+      const fighting = system.phase === 'bite' || system.phase === 'hooked';
+      const bearing = Math.atan2(-(system.fish.x - rig.camera.position.x), -(system.fish.z - rig.camera.position.z));
+      rig.focus = fighting ? wrap(bearing - pose.heading) : 0;
+      rig.update(hull, pose, dt);
+
+      const raise = Math.max(0, (rig.blend - RAISE_FROM) / (1 - RAISE_FROM));
+      scene.animate(system, rig.camera, raise, fighting ? wrap(bearing - pose.heading - rig.yaw) : 0, dt);
+      if (raise > 0 && rig.firstPerson && system.phase === 'off') system.begin(scene.tip);
+
+      if (system.phase !== 'off') {
+        accumulator = Math.min(accumulator + dt, 0.1);
+        for (; accumulator >= STEP; accumulator -= STEP) system.update(STEP, scene.tip);
+      }
+      scene.draw(system, rig.camera, canvas.height, raise, dt);
+
+      // El pez remueve la superficie: estela continua y chapoteos en los sprints.
+      const { fish } = system;
+      const speed = Math.hypot(fish.vx, fish.vz);
+      const hooked = system.phase === 'hooked';
+      if (hooked && speed > 0.5) {
+        const strength = Math.min(1, speed / 3.2);
+        view.churn(fish.x, fish.z, strength);
+        churnTime -= dt * strength;
+        if (fish.mode === 'sprint' && churnTime <= 0) {
+          churnTime = 0.22 + Math.random() * 0.35;
+          view.splash(fish.x, fish.z, 0.45 + 0.35 * strength);
+        }
+      }
+      sound.update(dt, system.reeling ? (hooked ? 1 - 0.6 * fish.pull : 1) : 0, hooked && !system.reeling ? Math.max(0, fish.pull - 0.4) / 0.6 : 0);
+      hud.update(dt, fighting, system.tension);
+    },
+  };
+}
