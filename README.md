@@ -28,9 +28,12 @@ El juego empieza en la pantalla principal: pulsa **Jugar** (o Intro) cuando term
 | S / ↓ | Marcha atrás |
 | A / D o ← / → | Timón |
 | Espacio | Freno / ancla rápida |
+| Arrastrar con el ratón | Mirar alrededor |
 | R | Volver al centro |
 | F o E | Pescar / volver a manejar |
 | 1 / 2 / 3 | Calidad baja / media / alta |
+
+La vista vuelve sola detrás del barco a los 2,5 s de soltarla si está navegando; parado, se queda donde la dejes.
 
 **Pescando:**
 
@@ -42,7 +45,7 @@ El juego empieza en la pantalla principal: pulsa **Jugar** (o Intro) cuando term
 
 Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fuerza y saltos. Los peces de más de 1,3 m no se izan: quedan tumbados junto al barco. Recoger sube la tensión, y mucho más si el pez está esprintando. Al 100 % el sedal se rompe: suelta en los sprints y recoge en las pausas.
 
-**En móvil o tableta:** palanca para navegar, botones de freno y de pescar. Pescando, mantén el dedo para cargar o recoger, deslízalo para apuntar y suelta para lanzar o ceder. Empieza en calidad Bajo; se cambia arriba a la derecha.
+**En móvil o tableta:** palanca para navegar, arrastrar con otro dedo para mirar alrededor, botones de freno y de pescar. Pescando, mantén el dedo para cargar o recoger, deslízalo para apuntar y suelta para lanzar o ceder. Empieza en calidad Bajo; se cambia arriba a la derecha.
 
 **Logros:** cada especie nueva es un logro. El botón **Logros** enseña las 18 con tu récord de peso y talla. El perfil se guarda en el navegador (`localStorage`): no pasa de un aparato a otro.
 
@@ -73,6 +76,7 @@ src/world/            Bahía de Golfito
   terrain.js, foliage.js, canopy.js, birds.js   Dibujo
   models.js           Lector de .glb y .gltf
 src/input.js          Teclado
+src/look.js           Mirar alrededor al navegar (DRIVE_LOOK: velocidad, límites y vuelta)
 src/touch.js          Mandos táctiles (misma salida que el teclado)
 src/menu.js           Pantalla principal: carga y botón Jugar
 src/three.js          Única referencia a Three.js

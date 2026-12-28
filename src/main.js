@@ -4,6 +4,7 @@ import { CameraController } from './fishing/CameraController.js';
 import { createFishingMode } from './fishing/FishingMode.js';
 import { createInput } from './input.js';
 import { createSound } from './audio/sound.js';
+import { bindLook } from './look.js';
 import { createMenu } from './menu.js';
 import { createLogbook } from './profile/logbook.js';
 import { createProfile } from './profile/profile.js';
@@ -20,7 +21,7 @@ const MAX_FRAME = 0.1; // s: tras una pausa larga no intenta recuperar todo el t
 const rig = new CameraController();
 const boat = createBoat();
 const previous = createBoat();
-const pose = { x: 0, z: 0, heading: 0 };
+const pose = { x: 0, z: 0, heading: 0, speed: 0 };
 const IDLE = Object.freeze({ throttle: 0, steer: 0, brake: false });
 const sound = createSound(document.getElementById('music'));
 let storage = null;
@@ -104,6 +105,7 @@ async function run() {
     world = Object.assign(view.world, { expansions: golfito.map.expansions });
     openExpansions(false);
     rig.ground = world.ground;
+    rig.blocked = world.area.blocked;
     await stage('la costa');
     world.detail(boat.x, boat.z, true);
   }
@@ -133,6 +135,7 @@ async function run() {
     onFish: fishing.toggle,
     onActive: fishing.useTouchHelp,
   });
+  bindLook(canvas, rig.look, () => !menu.open && !logbook.open && !rig.firstPerson);
   const intent = { throttle: 0, steer: 0, brake: false };
   rig.snap(boat);
   await view.prepare(stage);
@@ -214,6 +217,7 @@ async function run() {
     pose.x = previous.x + (boat.x - previous.x) * t;
     pose.z = previous.z + (boat.z - previous.z) * t;
     pose.heading = previous.heading + (boat.heading - previous.heading) * t;
+    pose.speed = forwardSpeed(boat);
 
     wildlife.update(dt, { time: view.time, playing: !menu.open, raining: view.raining, boat: pose, camera: rig.camera });
     view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt), menu.open);

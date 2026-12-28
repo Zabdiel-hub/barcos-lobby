@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { DRIVE_LOOK, createLook } from '../src/look.js';
 import { SPECIES } from '../src/fishing/species.js';
 import { createProfile } from '../src/profile/profile.js';
 import { createSchedule } from '../src/wildlife/schedule.js';
@@ -48,4 +49,23 @@ test('el depredador sale cada 3 a 5 noches, se turna, y la ballena casi todos lo
     assert.ok(nights[i][1] !== nights[i - 1][1]);
   }
   assert.ok(whales > 600 && whales < 960, `${whales} ballenas`);
+});
+
+test('la vista se queda donde se deja con el barco parado y vuelve sola al navegar', () => {
+  const look = createLook();
+  const run = (seconds, speed) => { for (let i = 0; i < seconds * 60; i++) look.update(1 / 60, speed); };
+  look.held = true;
+  look.drag(-1.2, 5);
+  run(4, 3); // sin soltar no vuelve
+  assert.ok(Math.abs(look.yaw - 1.2 * DRIVE_LOOK.turn) < 0.01 && look.pitch <= DRIVE_LOOK.high);
+  look.held = false;
+  run(10, 0);
+  assert.ok(look.yaw > 4, 'parado se queda');
+  let largest = 0;
+  for (let i = 0; i < 600; i++) {
+    look.update(1 / 60, 3);
+    if (i > 200) largest = Math.max(largest, Math.abs(look.yaw));
+  }
+  assert.ok(largest < Math.PI, 'vuelve por el lado corto');
+  assert.ok(Math.abs(look.yaw) < 0.01 && Math.abs(look.pitch) < 0.01);
 });

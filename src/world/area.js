@@ -68,6 +68,12 @@ export function createArea(shore) {
     return d;
   }
 
+  /** ¿Hay algo alto (ferri, casas) a menos de `margin` de este punto? Para la cámara. */
+  function blocked(x, y, z, margin) {
+    const near = buckets.get(key(Math.floor(x / BUCKET), Math.floor(z / BUCKET)));
+    return Boolean(near?.some((o) => !o.off && o.tall > y && distanceTo(o, x, z) < margin));
+  }
+
   /** Hacia dónde hay más sitio (vector unitario). */
   function away(x, z) {
     const e = 0.06;
@@ -104,7 +110,7 @@ export function createArea(shore) {
   }
 
   return {
-    clearance, away, collide, addObstacle, addLine,
+    clearance, blocked, away, collide, addObstacle, addLine,
     setLine(id, closed) { for (const line of lines) if (line.id === id) line.closed = closed; },
     /** Barrera cerrada a menos de `reach`, o null. */
     lineNear(x, z, reach) {

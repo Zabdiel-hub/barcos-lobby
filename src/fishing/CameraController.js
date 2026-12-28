@@ -2,8 +2,11 @@
 // La vista de seguimiento es la de siempre (src/camera.js); aquí solo se mezcla.
 import * as THREE from '../three.js';
 import { createFollowCamera } from '../camera.js';
+import { createLook } from '../look.js';
 import { CAMERA_FP, CAMERA_MENU, LOOK } from './settings.js';
 
+const PIVOT = 0.6;  // altura del barco que tiene que quedar a la vista
+const STEEP = 0.8;  // rad: lo más que sube la cámara para esquivar algo
 const MIN_ASPECT = 0.8;
 const NEAR = 0.02; // las manos quedan a pocos centímetros
 const ease = (t) => t * t * t * (t * (6 * t - 15) + 10);
@@ -18,6 +21,7 @@ function widen(fov, aspect) {
 export class CameraController {
   constructor() {
     this.follow = createFollowCamera();
+    this.look = createLook(); // giro del jugador al navegar
     this.camera = new THREE.PerspectiveCamera(this.follow.camera.fov, 1, this.follow.camera.near, this.follow.camera.far);
     this.blend = 0;         // 0 = tercera persona, 1 = primera
     this.firstPerson = false;
@@ -31,6 +35,9 @@ export class CameraController {
     this.time = 0;
     this.ground = null;     // (x, z) => altura del terreno; null en el lobby
     this.lift = 0;
+    this.blocked = null;    // (x, y, z, margen) => hay un ferri o una casa; null en el lobby
+    this.rise = 0;          // rad que sube para mirar por encima
+    this.view = { yaw: 0, pitch: 0 };
     this.scenic = new THREE.PerspectiveCamera(); // solo posición y giro
     this.eye = new THREE.Vector3();
     this.above = new THREE.Vector3();
@@ -39,6 +46,7 @@ export class CameraController {
   }
 
   snap(pose) {
+    this.look.reset();
     this.follow.snap(pose);
     this.firstPerson = false;
     this.blend = this.trauma = 0;
@@ -75,11 +83,34 @@ export class CameraController {
     scenic.lookAt(pose.x - Math.cos(a) * side, wide ? 0.9 : 1.9, pose.z + Math.sin(a) * side);
   }
 
+  /** Sube la cámara para mirar por encima si un ferri o una casa se mete entre ella y el barco. */
+  dodge(pose, dt) {
+    const { follow, look, view } = this;
+    const p = follow.camera.position;
+    const hidden = (pitch) => {
+      view.pitch = pitch;
+      follow.update(pose, 0, view);
+      for (let s = 0.25; s <= 1.1; s += 0.05) {
+        if (this.blocked(pose.x + (p.x - pose.x) * s, PIVOT + (p.y - PIVOT) * s, pose.z + (p.z - pose.z) * s, 0.35)) return true;
+      }
+      return false;
+    };
+    view.yaw = look.yaw;
+    let pitch = look.pitch;
+    while (pitch < STEEP && hidden(pitch)) pitch += 0.08;
+    const rise = Math.max(0, Math.min(pitch, STEEP) - look.pitch);
+    this.rise += (rise - this.rise) * (1 - Math.exp(-(rise > this.rise ? 9 : 2) * Math.min(dt, 0.1)));
+    view.pitch = look.pitch + this.rise;
+    follow.update(pose, 0, view);
+  }
+
   /** hull: objeto 3D del barco ya colocado, con su cabeceo y balanceo. */
   update(hull, pose, dt) {
     const { camera, follow } = this;
     this.time += dt;
-    follow.update(pose, dt);
+    this.look.update(dt, pose.speed ?? 0, this.firstPerson);
+    follow.update(pose, dt, this.look);
+    if (this.blocked) this.dodge(pose, dt);
     this.blend = clamp(this.blend + (this.firstPerson ? dt : -dt) / CAMERA_FP.transition, 0, 1);
     this.trauma = Math.max(0, this.trauma - 1.7 * dt);
 

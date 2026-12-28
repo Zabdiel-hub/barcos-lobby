@@ -1,12 +1,13 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; overscroll-behavior: none; }
-#game { display: block; width: 100vw; height: 100vh; height: 100dvh; }
+#game { display: block; width: 100vw; height: 100vh; height: 100dvh; cursor: grab; touch-action: none; }
+#game.looking { cursor: grabbing; }
 #stats, #quality, #help, #error {
   position: fixed; padding: 6px 10px; border-radius: 3px;
   font: 13px/1.5 Georgia, 'Times New Roman', serif; color: #e8dcc0; background: rgb(12 20 26 / .6);
 }
 #stats, #help { left: 12px; pointer-events: none; }
 #stats { top: 12px; white-space: pre; font-variant-numeric: tabular-nums; }
-#game.fishing { cursor: crosshair; touch-action: none; }
+#game.fishing { cursor: crosshair; }
 #help { bottom: 12px; }
 #tension {
   position: fixed; left: 50%; bottom: 64px; width: 190px; height: 5px; margin-left: -95px; overflow: hidden;

@@ -176,7 +176,7 @@ function cargo_ferry(p, { toWorld, M }) {
   const dx = Math.sin(turn) * long * 0.4 * M;
   const dz = Math.cos(turn) * long * 0.4 * M;
   return {
-    obstacles: [capsule(x - dx, z - dz, x + dx, z + dz, (beam / 2) * M)],
+    obstacles: [{ ...capsule(x - dx, z - dz, x + dx, z + dz, (beam / 2) * M), tall: 9 * M }], // tall: tapa la cámara
     pieces: [{
       x, z,
       build(near) {
@@ -431,7 +431,7 @@ function coastal_buildings_row(p, { toWorld, M, relief }) {
   }
   return {
     pieces, spots,
-    obstacles: spots.filter((h) => h.stilts).map((h) => ({ x: h.x, z: h.z, hw: 3.5 * M, hd: 4 * M, turn: h.face })),
+    obstacles: spots.filter((h) => h.stilts).map((h) => ({ x: h.x, z: h.z, hw: 3.5 * M, hd: 4 * M, turn: h.face, tall: 7 * M })),
   };
 }
 
