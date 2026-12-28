@@ -120,6 +120,23 @@ export function createEffects(audio, out) {
       burst({ type: 'lowpass', from: 320, to: 620, q: 0.4, volume: 0.05, attack: 0.5, length: 1.6 });
       if (croc) for (let i = 0; i < 9; i++) burst({ type: 'lowpass', from: 150, to: 85, q: 2.5, volume: 0.13 * Math.sin((Math.PI * (i + 1)) / 10), attack: 0.02, length: 0.085, delay: 0.5 + i * 0.075 });
     },
+    /** Sílaba del pelícano: un graznido grave y muy suave. */
+    voice() {
+      const t = audio.currentTime;
+      const pitch = between(125, 185);
+      const tone = new OscillatorNode(audio, { type: 'sawtooth', frequency: pitch });
+      const throat = new BiquadFilterNode(audio, { type: 'bandpass', frequency: between(420, 760), Q: 2.2 });
+      const gain = new GainNode(audio, { gain: 0 });
+      tone.frequency.linearRampToValueAtTime(pitch * between(0.8, 1.15), t + 0.09);
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.045, t + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+      tone.connect(throat).connect(gain).connect(out);
+      tone.start(t);
+      tone.stop(t + 0.12);
+    },
+    /** Monedas que caen en la mano. */
+    coins: () => [0, 0.07, 0.17].forEach((delay, i) => chime(1318 * [1, 1.26, 1.12][i], 0.022, delay)),
     tick: (volume, pitch) => burst({ from: pitch, to: pitch * 0.75, q: 2.5, volume, attack: 0.001, length: 0.02 }),
   };
 }
@@ -193,6 +210,8 @@ export function createSound(button) {
     rise: () => effects?.rise(),
     snap: () => effects?.snap(),
     award: () => effects?.award(),
+    voice: () => effects?.voice(),
+    coins: () => effects?.coins(),
     whaleBlow: (strength) => effects?.whaleBlow(strength),
     whaleBreach: (strength) => effects?.whaleBreach(strength),
     predator: (croc) => effects?.predator(croc),

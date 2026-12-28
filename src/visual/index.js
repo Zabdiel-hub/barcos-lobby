@@ -95,6 +95,8 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, bu
   return {
     /** Lo que necesita otra capa visual para añadir objetos a la escena. */
     scene, shared, absorption, rain, plume, world,
+    /** El barco, para montar cosas en él. */
+    boat: panga.group,
     /** Hora del ciclo de día, 0..1. */
     get time() { return sky.time; },
     /** Lluvia, 0..1: para el sonido. */

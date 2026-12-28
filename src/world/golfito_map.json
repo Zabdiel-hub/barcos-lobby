@@ -29,8 +29,8 @@
         { "id": "ensenada_norte", "name": "Manglar de la ensenada", "pos": [-1650, -2150], "radius": 420 }
       ],
       "fishing_zones": [
-        { "id": "spot_boca", "name": "Banco de la boca", "pos": [-1330, -170], "radius": 300, "tier": 1, "species": ["crevalle", "rooster", "dorado", "sailfish", "yellowfin", "stripedMarlin", "blackMarlin", "pacificBarracuda", "bluefin", "blueMarlin"] },
-        { "id": "spot_canal_norte", "name": "Banco del canal", "pos": [250, -480], "radius": 270, "tier": 1, "species": ["crevalle", "bigeyeJack", "yellowJack", "pompano", "lookdown", "sawtoothBarracuda"] }
+        { "id": "spot_boca", "name": "Banco de la boca", "pos": [-1330, -170], "radius": 300, "tier": 1, "species": ["dorado", "sailfish", "yellowfin", "stripedMarlin", "blackMarlin", "bluefin", "blueMarlin", "pacificBarracuda", "crevalle"] },
+        { "id": "spot_canal_norte", "name": "Banco del canal", "pos": [250, -480], "radius": 270, "tier": 1, "species": ["bigeyeJack", "sawtoothBarracuda", "crevalle"] }
       ],
       "props": [
         { "id": "puerto_golfito", "type": "pier", "path": [[-238, -1812], [70, -1672]], "width": 9, "style": "concrete" },
@@ -73,8 +73,8 @@
         { "id": "manglar_sur", "name": "Manglar sur", "pos": [850, 3500], "radius": 480 }
       ],
       "fishing_zones": [
-        { "id": "spot_isla_perimetro", "name": "Banco de Isla Pelícano", "pos": [1850, 2250], "radius": 300, "tier": 2, "species": ["snapper", "rooster", "greatBarracuda", "yellowJack", "bigeyeJack", "sawtoothBarracuda", "crevalle"] },
-        { "id": "spot_manglar_canal", "name": "Canal del manglar", "pos": [1150, 3350], "radius": 270, "tier": 2, "species": ["corvina", "snapper", "lookdown", "pompano", "crevalle"] }
+        { "id": "spot_isla_perimetro", "name": "Banco de Isla Pelícano", "pos": [1850, 2250], "radius": 300, "tier": 2, "species": ["greatBarracuda", "yellowJack", "bigeyeJack", "sawtoothBarracuda"] },
+        { "id": "spot_manglar_canal", "name": "Canal del manglar", "pos": [1150, 3350], "radius": 270, "tier": 2, "species": ["snapper", "corvina"] }
       ],
       "props": [
         { "id": "island_rock_01", "type": "bird_island_cluster", "pos": [2070, 2150], "rot_y": 1.1 },
@@ -90,5 +90,11 @@
       ]
     }
   ],
+  "waters": {
+    "mangrove": { "name": "los manglares", "species": ["snapper", "corvina"] },
+    "pier": { "name": "los muelles", "species": ["lookdown", "crevalle", "bigeyeJack"] },
+    "beach": { "name": "la orilla y las playas", "species": ["rooster", "pompano", "pacificBarracuda", "crevalle"] },
+    "open": { "name": "mar abierto", "species": ["crevalle", "bigeyeJack", "pacificBarracuda"] }
+  },
   "models": {}
 }

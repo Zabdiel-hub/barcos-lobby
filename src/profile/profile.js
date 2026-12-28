@@ -1,4 +1,5 @@
 // Perfil del jugador: qué especies ha pescado y sus récords. Se guarda en este navegador.
+import { TANK } from '../economy/prices.js';
 import { SPECIES } from '../fishing/species.js';
 
 const KEY = 'pesca.perfil';
@@ -6,7 +7,7 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 /** storage: como localStorage. Si no se puede usar, el perfil dura lo que la partida. */
 export function createProfile(storage) {
-  let data = { species: {}, wild: {} };
+  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0 }, mission: {} };
   try {
     const saved = JSON.parse(storage.getItem(KEY));
     // Se copia dato a dato: un guardado estropeado o antiguo no debe impedir jugar.
@@ -15,6 +16,12 @@ export function createProfile(storage) {
       if (s && count(s.count)) data.species[id] = { count: Math.floor(s.count), weight: count(s.weight), length: count(s.length), first: count(s.first) };
     }
     for (const [k, v] of Object.entries(saved?.wild ?? {})) if (Number.isFinite(v)) data.wild[k] = v;
+    const { wallet, mission } = saved ?? {};
+    if (wallet) {
+      for (const key of ['coins', 'earned', 'bonus']) data.wallet[key] = Math.floor(count(wallet[key]));
+      if (Number.isFinite(wallet.fuel)) data.wallet.fuel = Math.min(TANK, Math.max(0, wallet.fuel));
+    }
+    if (mission) data.mission = { index: Math.floor(count(mission.index)), step: String(mission.step), progress: count(mission.progress), rest: count(mission.rest) };
   } catch { /* sin guardado previo */ }
 
   const save = () => {
@@ -41,6 +48,37 @@ export function createProfile(storage) {
       save();
       return { first, record, caught: this.caught, total: this.total };
     },
+    /** Monedas, litros y peces que aún pagan doble. */
+    wallet: {
+      get coins() { return data.wallet.coins; },
+      get fuel() { return data.wallet.fuel; },
+      get bonus() { return data.wallet.bonus; },
+      /** Cobra un pez. Devuelve lo que se ha pagado por él. */
+      earn(coins) {
+        const paid = data.wallet.bonus > 0 ? coins * 2 : coins;
+        data.wallet.bonus = Math.max(0, data.wallet.bonus - 1);
+        data.wallet.coins += paid;
+        data.wallet.earned += paid;
+        save();
+        return paid;
+      },
+      /** Compra gasolina. Devuelve false si no alcanza. */
+      buyFuel(litres, coins) {
+        if (coins > data.wallet.coins) return false;
+        data.wallet.coins -= coins;
+        data.wallet.fuel = Math.min(TANK, data.wallet.fuel + litres);
+        save();
+        return true;
+      },
+      addBonus(fish) {
+        data.wallet.bonus += fish;
+        save();
+      },
+      /** Sin guardar: se llama en cada fotograma. */
+      burn(litres) { data.wallet.fuel = Math.max(0, data.wallet.fuel - litres); },
+    },
+    mission: data.mission,
+    save,
     /** Memoria de los animales salvajes: noches que faltan para la próxima visita. */
     wild: {
       get: (key, fallback) => data.wild[key] ?? fallback,

@@ -15,8 +15,10 @@ import { createRelief } from './relief.js';
 import { createBayTexture, createTerrain } from './terrain.js';
 
 const NEAR = 24;
-const COMMON = ['crevalle', 'snapper', 'corvina', 'bigeyeJack', 'pompano', 'lookdown']; // fuera de los bancos
-const RARE = { bluefin: 0.35, blueMarlin: 0.35 };  // del Atlántico: posibles, pero muy raros aquí
+// Fuera de los bancos, lo que pica depende del agua (listas en waters, golfito_map.json).
+const PIER = 3.2;     // hasta aquí de un muelle, sus peces: unos 70 m
+const MANGROVE = 4.5; // de las raíces: unos 100 m
+const BEACH = 4;      // de la orilla: unos 90 m
 
 /** Descarga los datos del mapa. Se revisan siempre para no mezclar versiones. */
 export async function loadGolfito() {
@@ -71,20 +73,34 @@ export function createRules(map, relief, propRegistry = catalogue) {
     ...(p.type.startsWith('pier') ? p.path.map(toWorld) : []),
   ]);
   const habitat = createHabitat({ shore: relief.shore, mud: relief.mud, people });
-  const lists = new Map([...zones.map((z) => [z.id, z.species]), ['', COMMON]].map(([id, names]) => [id, names.map((name) => {
+  const piers = props.filter((p) => p.type.startsWith('pier')).map((p) => ({ expansion: p.expansion, points: p.path.map(toWorld) }));
+  const nearPier = (x, z) => piers.some(({ expansion, points }) => open.has(expansion) && points.some(([bx, bz], i) => {
+    if (!i) return false;
+    const [ax, az] = points[i - 1];
+    const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+    return Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z) < PIER;
+  }));
+  /** Tipo de agua en un punto: mangrove, pier, beach u open. */
+  const waterAt = (x, z) => (habitat.mangrove(x, z, MANGROVE) ? 'mangrove' : nearPier(x, z) ? 'pier' : relief.shore(x, z) > -BEACH ? 'beach' : 'open');
+  const lists = new Map([...zones.map((z) => [z.id, z.species]), ...Object.entries(map.waters).map(([id, w]) => [id, w.species])].map(([id, names]) => [id, names.map((name) => {
     const s = SPECIES.find((one) => one.id === name);
     if (!s) throw new Error(`especie desconocida: ${name}`);
-    return RARE[name] ? { ...s, weight: s.weight * RARE[name] } : s;
+    return s;
   })]));
   const inside = (list, x, z) => list.find((o) => open.has(o.expansion) && Math.hypot(x - o.x, z - o.z) < o.r) ?? null;
   return {
-    area, props, zones, landmarks, habitat,
+    area, props, zones, landmarks, habitat, waterAt,
+    /** Dónde vive una especie: { banks: bancos con su expansión, waters: tipos de agua }. */
+    whereIs: (id) => ({
+      banks: zones.filter((z) => z.species.includes(id)),
+      waters: Object.values(map.waters).filter((w) => w.species.includes(id)).map((w) => w.name),
+    }),
     isOpen: (id) => open.has(id),
     zoneAt: (x, z) => inside(zones, x, z),
     landmarkAt: (x, z) => inside(landmarks, x, z),
-    speciesAt: (x, z) => lists.get(inside(zones, x, z)?.id ?? ''),
-    /** En los bancos se espera la mitad. */
-    patience: (x, z) => (inside(zones, x, z) ? 0.55 : 1.15),
+    speciesAt: (x, z) => lists.get(inside(zones, x, z)?.id ?? waterAt(x, z)),
+    /** En los bancos se espera la mitad; entre raíces y pilotes, algo menos que en mar abierto. */
+    patience: (x, z) => (inside(zones, x, z) ? 0.55 : ['mangrove', 'pier'].includes(waterAt(x, z)) ? 0.85 : 1.15),
     setExpansionUnlocked(id, on) {
       if (on) open.add(id); else open.delete(id);
       area.setLine(id, !on);

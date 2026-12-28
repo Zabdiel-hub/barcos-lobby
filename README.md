@@ -31,6 +31,7 @@ El juego empieza en la pantalla principal: pulsa **Jugar** (o Intro) cuando term
 | Arrastrar con el ratón | Mirar alrededor |
 | R | Volver al centro |
 | F o E | Pescar / volver a manejar |
+| T | Hablar con Don Pelícano |
 | 1 / 2 / 3 | Calidad baja / media / alta |
 
 La vista vuelve sola detrás del barco a los 2,5 s de soltarla si está navegando; parado, se queda donde la dejes.
@@ -53,7 +54,13 @@ Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fue
 - La regla mide en línea recta entre dos puntos. Un toque dice qué hay ahí y a qué distancia queda de tu barco.
 - El norte está arriba. La cuadrícula y la escala van en metros reales.
 
-**Botones de arriba:** mapa, logros, música (M), calidad y pantalla completa.
+**Monedas:** cada pez se cobra al sacarlo. Paga más cuanto más raro, peleón y grande es: de unas 11 monedas un jurel a más de 170 un marlín azul.
+
+**Gasolina:** el tanque lleva 20 litros y navegando a fondo gasta 5 por minuto. Solo se compra a Don Pelícano, a 2 monedas el litro, con lo que pagan los peces. Sin gasolina se rema despacio y se puede pescar igual.
+
+**Don Pelícano:** va en su nido, sobre el toldo. Se le habla con T o con su botón, que se ilumina cuando tiene un reto o hay uno cumplido. Vende gasolina (con rebaja si aciertas la cuenta), dice dónde pica cada pez y propone retos. Los retos no dan monedas: hacen que los siguientes peces paguen el doble.
+
+**Botones de arriba:** pelícano, mapa, logros, música (M), calidad y pantalla completa.
 
 **Logros:** cada especie nueva es un logro. El icono del trofeo enseña las 18 con tu récord de peso y talla. El perfil se guarda en el navegador (`localStorage`): no pasa de un aparato a otro.
 
@@ -133,6 +140,17 @@ Perfil (src/profile/)
 profile.js            Especies pescadas y récords, guardados en el navegador
 logbook.js            Panel de logros
 
+Economía (src/economy/)
+prices.js             Precio de cada pez, tanque, consumo y precio del litro
+deal.js               Cuentas del regateo
+missions.js           Retos
+
+Don Pelícano (src/pelican/)
+bird.js               El ave realista del techo: respira, parpadea y mira
+puppet.js             El dibujo de la conversación (assets/), animado
+dialog.js             Ventana de conversación
+index.js              Lo que dice, la venta y los retos
+
 Animales (src/wildlife/)
 schedule.js           Cuándo aparece cada uno
 beasts.js             Mallas de la ballena, el cocodrilo y el tiburón
@@ -158,6 +176,7 @@ La costa, los cerros, los muelles, los manglares y la Ruta 14 salen de datos rea
 - **Dónde vive cada animal:** distancias en `HABITAT`, en `src/world/habitat.js`.
 - **Direcciones de prueba:** `?en=manglar_sur` (o el `id` de otro lugar o banco abierto) empieza allí, `?todo` abre todo y `?lobby` carga el recinto de 20×20 m.
 - **Bancos:** cada uno tiene su lista de especies en `fishing_zones`. Las aves los señalan y ahí pican antes.
+- **Fuera de los bancos:** `waters` dice qué pica en manglares, muelles, orilla y mar abierto. El pargo y la corvina solo están en los manglares.
 - **Objetos:** se añaden en `props` con `pos` en metros reales (x al este, z al sur, desde 8,62° N 83,165° O). `golfito_props.js` define la forma y el obstáculo de cada tipo.
 - **Modelos propios:** en `models`, por `id` o por tipo de objeto con `pos`:
 
@@ -198,6 +217,10 @@ En `src/fishing/settings.js`:
 - **Caña más blanda:** sube `ROD.maxBend`.
 
 `FishingSystem`, `FishingLinePhysics` y `FishAI` no dependen del render, y nada de la pesca modifica la física del barco: al pescar solo recibe la orden de freno.
+
+## Ajustar monedas y gasolina
+
+En `src/economy/prices.js`: `TANK` (litros), `BURN` (litros por minuto a fondo), `PRICE` (monedas por litro), `LOW` (aviso), `ROWING` (fuerza al remar) y `SEEK` (cuánto más vale un pez que solo vive en un sitio). Los retos están en `MISSIONS`, en `src/economy/missions.js`.
 
 ## Ajustar el aspecto
 

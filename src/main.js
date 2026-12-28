@@ -8,6 +8,8 @@ import { createChart } from './chart/chart.js';
 import { setIcon } from './icons.js';
 import { bindLook } from './look.js';
 import { createMenu } from './menu.js';
+import { coinsFor } from './economy/prices.js';
+import { createPelican } from './pelican/index.js';
 import { createLogbook } from './profile/logbook.js';
 import { createProfile } from './profile/profile.js';
 import { createToolbar } from './toolbar.js';
@@ -36,15 +38,21 @@ const logbook = createLogbook({
   profile,
 });
 
-/** Apunta el pez en el perfil y devuelve la línea que se añade a su ficha. */
+let pelican = null;
+
+/** Apunta el pez en el perfil, lo cobra y devuelve las líneas que se añaden a su ficha. */
 function onCatch(fish) {
   const { first, record, caught, total } = profile.record(fish);
+  const double = profile.wallet.bonus > 0;
+  const pay = `+${profile.wallet.earn(coinsFor(fish))} monedas${double ? ' (pago doble)' : ''}`;
+  sound.coins();
+  pelican?.caught(fish);
   logbook.refresh();
   openExpansions(true);
   if (first) sound.award();
-  if (first && caught === total) return `¡Leyenda de Golfito! Las ${total} especies`;
-  if (first) return `Logro nuevo: ${caught} de ${total} especies`;
-  return record ? 'Tu récord de esta especie' : '';
+  if (first && caught === total) return `${pay}\n¡Leyenda de Golfito! Las ${total} especies`;
+  if (first) return `${pay}\nLogro nuevo: ${caught} de ${total} especies`;
+  return record ? `${pay}\nTu récord de esta especie` : pay;
 }
 
 createToolbar({
@@ -159,7 +167,14 @@ async function run() {
     onFish: fishing.toggle,
     onActive: fishing.useTouchHelp,
   });
-  bindLook(canvas, rig.look, () => !menu.open && !logbook.open && !rig.firstPerson);
+  bindLook(canvas, rig.look, () => !menu.open && !logbook.open && !pelican?.isOpen && !rig.firstPerson);
+  pelican = createPelican({
+    elements: Object.fromEntries([['panel', 'talkbox'], ['button', 'talk'], ['bubble', 'bubble'], ['purse', 'purse']].map(([key, id]) => [key, document.getElementById(id)])),
+    view, camera: rig.camera, profile, world, sound,
+    places: Object.fromEntries((golfito?.map.expansions ?? []).flatMap((e) => e.landmarks).map((l) => [l.id, l])),
+    canOpen: () => !menu.open && !logbook.open && !chart?.isOpen && !rig.firstPerson,
+    announce: fishing.announce,
+  });
   let chart = null; // solo hay mapa en la bahía
   if (world) {
     const opener = setIcon(document.getElementById('map'), 'map', 'Mapa (G)');
@@ -168,7 +183,7 @@ async function run() {
       panel: document.getElementById('chart'),
       opener, world, boat, storage,
       map: golfito.map,
-      canOpen: () => !menu.open && !logbook.open,
+      canOpen: () => !menu.open && !logbook.open && !pelican.isOpen,
     });
   }
   const intent = { throttle: 0, steer: 0, brake: false };
@@ -210,6 +225,8 @@ async function run() {
     }
     warned = line;
     const here = world.zoneAt(boat.x, boat.z) ?? world.landmarkAt(boat.x, boat.z);
+    const near = world.landmarkAt(boat.x, boat.z);
+    if (near) pelican.reached(near.id);
     if (here && here !== place && placeTime <= 0) {
       fishing.announce(here.species ? `${here.name}\nAquí hay peces` : here.name, 2.6);
       place = here;
@@ -252,7 +269,7 @@ async function run() {
     }
 
     touch.setFishing(rig.firstPerson);
-    const control = menu.open || logbook.open ? IDLE : fishing.control(touch.merge(input, intent));
+    const control = menu.open || logbook.open || pelican.isOpen ? IDLE : pelican.drive(fishing.control(touch.merge(input, intent)), dt);
 
     // Física a paso fijo: se comporta igual a 30, 60 o 144 Hz.
     accumulator += dt;
@@ -273,6 +290,7 @@ async function run() {
     wildlife.update(dt, { time: view.time, playing: !menu.open, raining: view.raining, boat: pose, camera: rig.camera });
     view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt), menu.open);
     lookAround(dt);
+    pelican.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson || rig.blend > 0.25 });
     sound.ambience(forwardSpeed(boat), view.raining, wildlife.menace);
     // iOS puede parar la gráfica sin avisar: se seguiría «dibujando» sobre una pantalla vacía.
     if (window.gameFrames === 5) {

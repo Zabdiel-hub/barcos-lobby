@@ -7,7 +7,8 @@ import { COMMON_GLSL, color } from './shared.js';
 
 export const KIND = { paint: 0, wood: 1, cloth: 2, rope: 3, plastic: 4, skin: 5, shirt: 6, cork: 7, gloss: 8, fish: 9, metal: 10, hide: 11,
   // Solo con TOWN: los objetos del mapa.
-  zinc: 12, window: 13, concrete: 14, asphalt: 15, lamp: 16, model: 17, board: 18 };
+  zinc: 12, window: 13, concrete: 14, asphalt: 15, lamp: 16, model: 17, board: 18,
+  feather: 19 }; // solo con BIRD: el pelícano
 
 /** Qué dibuja la pasada actual: 0 = todo, 1 = reflejo (sobre el agua), 2 = parte sumergida. */
 export const passMode = { value: 0 };
@@ -35,6 +36,11 @@ varying float vSeed;
   uniform vec4 uSwim; // fase, amplitud, ondas por largo, arco
   uniform vec2 uBody; // 1 = ondula en vertical (ballena), giro de las pectorales
 #endif
+#ifdef BIRD
+  uniform vec4 uHead;    // giro, cabeceo, pico abierto, párpado
+  uniform float uBreath;
+  vec2 turn(vec2 p, float a) { return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)); }
+#endif
 #ifdef ARM
   uniform mat3 uBend;  // giro del antebrazo respecto a la mano
   uniform vec3 uWrist;
@@ -59,6 +65,18 @@ void main() {
     p.y += max(aSurface.z, 0.0) * uBody.y;
     if (uBody.x > 0.5) { p.y += shift; n.z -= slope * n.y; }
     else { p.x += shift; n.z -= slope * n.x; }
+  #elif defined(BIRD)
+    if (aDecal.x < -1.5 && aDecal.x > -2.5) { // la mandíbula gira en la comisura
+      p.yz = turn(p.yz - vec2(0.945, 0.24), -uHead.z * aSurface.z) + vec2(0.945, 0.24);
+    } else {
+      p.x *= 1.0 + 0.035 * uBreath * max(aSurface.z, 0.0);
+      p.y += 0.012 * uBreath * max(aSurface.z, 0.0);
+    }
+    p.y += 0.008 * uBreath * aSurface.w;
+    p.zy = turn(p.zy - vec2(0.14, 0.86), uHead.y * aSurface.w) + vec2(0.14, 0.86);
+    n.zy = turn(n.zy, uHead.y * aSurface.w);
+    p.zx = turn(p.zx - vec2(0.12, 0.0), uHead.x * aSurface.w) + vec2(0.12, 0.0); // cada altura del cuello, su parte
+    n.zx = turn(n.zx, uHead.x * aSurface.w);
   #elif defined(ARM)
     p = mix(p, uBend * (p - uWrist) + uWrist, aSurface.w);
     n = normalize(mix(n, uBend * n, aSurface.w));
@@ -78,7 +96,7 @@ void main() {
     world.y += w.x + dot(world.xz - instanceMatrix[3].xz, w.yz) * 2.0;
   #endif
   vWorld = world.xyz;
-  #ifdef ARM
+  #if defined(ARM) || defined(BIRD)
     vLocal = position; // la textura no resbala al doblar la muñeca
   #else
   vLocal = p;
@@ -107,6 +125,9 @@ uniform float uAbsorption;
 #ifdef FISH
   uniform sampler2D uSkin; // atlas pintado en fishing/view/fish.js
   uniform vec2 uFish;      // plata, escamas por talla
+#endif
+#ifdef BIRD
+  uniform vec4 uHead;
 #endif
 #ifdef TOWN
   uniform sampler2D uMap; // textura de un modelo .glb
@@ -286,6 +307,45 @@ void main() {
       f0 = mix(0.05, 0.05 + 0.55 * uFish.x * (0.4 + 0.6 * bright), body);
       rough = mix(0.34, 0.26 + 0.12 * (glint - 0.5) * fine, body);
     #endif
+  #ifdef BIRD
+  } else if (kind == ${KIND.feather}) {
+    if (vDecal.x < -2.5) {
+      // Ojo pálido con pupila; el párpado baja desde arriba.
+      float r = length(vec2(vNormalL.y, vNormalL.z));
+      albedo = mix(vec3(0.004), vec3(0.55, 0.42, 0.2), ramp(0.42, 0.5, r));
+      albedo = mix(albedo, vColor * 0.8, ramp(0.8, 0.88, r));
+      float shut = step(1.0 - uHead.w * 1.02, vDecal.y);
+      albedo = mix(albedo, vColor * 1.25, shut);
+      rough = mix(0.08, 0.6, shut);
+    } else if (vDecal.x < -1.5) {
+      // Pico y bolsa: queratina con estrías a lo largo, venas en la piel.
+      float line = texture(uNoise, vec2(q.x * 9.0, (q.y - q.z) * 0.8)).a;
+      albedo *= 0.75 + 0.4 * line + 0.2 * (mid.r - 0.5);
+      height = line * 0.0006;
+      rough = 0.4;
+    } else if (vDecal.x < -0.5) {
+      // Plumón: hebras finas que bajan por el cuello.
+      float down = texture(uNoise, vec2(q.x * 7.0 + q.z * 5.0, q.y * 1.6)).a;
+      albedo *= 0.78 + 0.34 * down + 0.16 * (mid.r - 0.5);
+      height = down * 0.0014;
+      rough = 0.95;
+    } else {
+      // Plumas en tejado: raquis, barbas y borde claro; cada una con su tono.
+      vec2 s = vDecal;
+      float row = floor(s.y);
+      s.x += 0.5 * mod(row, 2.0);
+      vec2 cell = vec2(fract(s.x) - 0.5, fract(s.y));
+      float own = fract(sin(dot(vec2(floor(s.x), row), vec2(12.99, 78.23))) * 437.58);
+      float clear = ramp(0.5, 0.12, max(fwidth(vDecal.x), fwidth(vDecal.y)));
+      float edge = ramp(0.5, 0.95, length(vec2(cell.x * 1.5, cell.y * 0.95)));
+      float shaft = ramp(0.07, 0.0, abs(cell.x)) * (1.0 - cell.y);
+      float barb = sin((cell.y * 2.0 + abs(cell.x) * 3.0) * 26.0);
+      albedo *= mix(1.0, (0.62 + 0.75 * edge - 0.2 * shaft) * (0.84 + 0.32 * own) * (1.0 + 0.07 * barb), clear);
+      albedo *= 0.88 + 0.24 * broad.r;
+      height = (edge * -0.0022 + cell.y * 0.0028) * clear;
+      rough = 0.82;
+    }
+  #endif
   #ifdef TOWN
   } else if (kind == ${KIND.zinc}) {
     // Zinc acanalado: óxido que baja desde la cumbrera y chapas de distinto tono.

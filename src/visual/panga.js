@@ -1,7 +1,7 @@
 // Panga pesquera artesanal de Golfito con toldo. Proa en -Z, línea de flotación en y = 0.
 // Todo cabe dentro del contorno de colisión de la beta, salvo la pala del timón.
 import * as THREE from '../three.js';
-import { CANOPY } from './canopy.js';
+import { CANOPY, NEST } from './canopy.js';
 import { DECAL, createDecalTexture } from './decals.js';
 import { box, createBuilder, rod, rope, surface } from './geometry.js';
 import { LENGTH, hullHalf } from './hull.js';
@@ -17,6 +17,37 @@ const sheerY = (s) => 0.2 + 0.025 * (1 - s) ** 2 + 0.17 * s ** 2.8;
 const flare = (t) => 0.12 * t + 0.88 * t ** 0.2;
 const zAt = (s, t = 1) => LENGTH / 2 - LENGTH * s + 0.13 * (1 - t) * s ** 6; // proa lanzada
 const sAt = (z) => 0.5 - z / LENGTH;
+
+/** Nido de ramas sobre una tarima atada al toldo: asiento del pelícano. */
+function addNest(add) {
+  const [cx, cy, cz] = NEST;
+  let seed = 7;
+  const chance = () => { // azar fijo: el nido es siempre el mismo
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (const dz of [-0.085, 0, 0.085]) add(box(0.32, 0.011, 0.07, cx, cy - 0.014, cz + dz), { color: C.bench, kind: KIND.wood, grain: 0 });
+  add(new THREE.TorusGeometry(0.112, 0.02, 6, 24).rotateX(Math.PI / 2).translate(cx, cy + 0.012, cz), { color: '#3d2d1e', kind: KIND.rope, ao: 0.55 });
+  add(new THREE.CircleGeometry(0.11, 20).rotateX(-Math.PI / 2).translate(cx, cy + 0.006, cz), { color: '#5b4630', kind: KIND.rope, ao: 0.4 });
+  const tones = ['#7a5f43', '#5d4630', '#8d765a', '#4b3a2a', '#9a8464'];
+  for (let i = 0; i < 170; i++) {
+    const a = chance() * Math.PI * 2;
+    const span = 0.45 + chance() * 0.75;
+    const lap = chance() * Math.PI * 2; // en qué lado del rollo va
+    const at = (t) => {
+      const angle = a + span * (t - 0.5);
+      const r = 0.114 + 0.031 * Math.cos(lap + t * 1.6) + (chance() - 0.5) * 0.026;
+      return [cx + Math.cos(angle) * r, cy + 0.018 + 0.028 * Math.sin(lap + t * 1.6) + (chance() - 0.4) * 0.022, cz + Math.sin(angle) * r];
+    };
+    add(rope([at(0), at(0.35), at(0.7), at(1)], 0.0022 + 0.0026 * chance(), 5, 4), {
+      color: tones[i % 5], kind: KIND.wood, grain: 0, ao: (x, y) => 0.5 + 0.5 * Math.min(1, Math.max(0, (y - cy) / 0.04)),
+    });
+  }
+  // Cabos que lo atan al borde del toldo.
+  for (const side of [-1, 1]) for (const dz of [-0.09, 0.09]) {
+    add(rope([[cx + side * 0.14, cy - 0.006, cz + dz], [cx + side * 0.2, cy - 0.022, cz + dz * 1.1], [cx + side * 0.29, cy - 0.075, cz + dz * 1.2]], 0.0045, 6), { color: C.rope, kind: KIND.rope });
+  }
+}
 
 /** Punto del casco. t: 0 = quilla, 1 = borda. */
 function hullPoint(s, t, side, inset = 0) {
@@ -113,6 +144,7 @@ function buildGeometry(detailed) {
       });
     }
   }
+  addNest(add);
   if (!detailed) return build();
 
   // Cuerda verde en la proa: dos vueltas al poste y un cabo que cae a cubierta.

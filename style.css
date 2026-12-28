@@ -118,7 +118,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; ove
 #loading::before, #bar { content: ''; position: absolute; left: 0; top: 0; width: 100%; height: 4px; border-radius: 2px; background: rgb(241 230 203 / .2); }
 #bar { background: #e0bd78; transform: scaleX(0); transform-origin: left; transition: transform .4s; }
 #loading p { margin: 16px 0 0; font-size: 15px; font-variant-numeric: tabular-nums; }
-.menu #stats, .menu #tools, .menu #help, .menu #touch, .menu #tension, .menu #notice { visibility: hidden; }
+.menu #stats, .menu #purse, .menu #bubble, .menu #tools, .menu #help, .menu #touch, .menu #tension, .menu #notice { visibility: hidden; }
 .menu #error { top: auto; bottom: calc(20px + env(safe-area-inset-bottom)); }
 @media (orientation: portrait) {
   #menu { justify-content: space-between; padding-top: calc(11vh + env(safe-area-inset-top)); padding-bottom: calc(9vh + env(safe-area-inset-bottom)); }
@@ -189,3 +189,86 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; ove
   #chart .tools { top: calc(12px + env(safe-area-inset-top)); right: calc(64px + env(safe-area-inset-right)); grid-auto-flow: column; }
   #chart .readout { bottom: 16px; }
 }
+
+/* Monedas, gasolina y reto */
+#purse {
+  position: fixed; left: 12px; top: 66px; padding: 6px 10px 7px; border-radius: 3px; pointer-events: none;
+  font: 14px/1.2 Georgia, 'Times New Roman', serif; color: #f1e6cb; background: rgb(12 20 26 / .6); font-variant-numeric: tabular-nums;
+}
+#purse p { display: flex; align-items: center; gap: 7px; margin: 0; }
+#purse p + p { margin-top: 5px; }
+#purse svg { flex: none; width: 17px; height: 17px; fill: none; stroke: #e0bd78; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#purse .fuel b { width: 46px; height: 7px; border-radius: 4px; background: rgb(241 230 203 / .2); overflow: hidden; }
+#purse .fuel i { display: block; height: 100%; background: #7fa862; transform-origin: left; }
+#purse.low .fuel i { background: #d0523a; }
+#purse.low .fuel span { color: #ff9f86; }
+#purse .goal { max-width: 128px; color: #f3d79b; font-size: 13px; }
+#purse .goal:empty { display: none; }
+.touch #purse { left: calc(12px + env(safe-area-inset-left)); top: calc(66px + env(safe-area-inset-top)); }
+
+/* Don Pelícano */
+#talk { background: #8fb7cf; }
+#talk canvas { width: 100%; height: 100%; border-radius: 50%; }
+body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
+#talk:hover { background-color: #a9cbe0; }
+#talk.calling { animation: calling 1.3s ease-in-out infinite alternate; box-shadow: 0 0 0 3px #ffd45e, 0 0 16px 5px rgb(255 205 80 / .85); }
+#talk.calling::after {
+  content: '!'; position: absolute; right: -4px; bottom: -4px; width: 18px; border-radius: 9px;
+  font: bold 14px/18px Georgia, 'Times New Roman', serif; text-align: center; color: #0c1a24; background: #ffd45e;
+}
+@keyframes calling { from { box-shadow: 0 0 0 2px #ffd45e, 0 0 6px 1px rgb(255 205 80 / .5); } }
+#bubble, #talkbox .cloud {
+  border: 2.5px solid #1a1613; color: #1a1613; background: #fdf8ea; font-family: Georgia, 'Times New Roman', serif;
+}
+#bubble {
+  position: fixed; left: 0; top: 0; max-width: min(250px, 62vw); width: max-content; box-sizing: border-box; padding: 9px 15px 10px; border-radius: 20px;
+  font-size: 15px; line-height: 1.3; text-align: center; pointer-events: none; opacity: 0; transition: opacity .25s;
+}
+#bubble.on { opacity: 1; }
+#bubble::before, #bubble::after { content: ''; position: absolute; left: 50%; border-radius: 50%; border: 2.5px solid #1a1613; background: #fdf8ea; }
+#bubble::before { bottom: -13px; width: 9px; height: 9px; margin-left: -6px; }
+#bubble::after { bottom: -23px; width: 4px; height: 4px; margin-left: 2px; }
+#talkbox {
+  position: fixed; inset: 0; z-index: 2; display: flex; align-items: flex-end; justify-content: center; gap: 0; overflow: hidden;
+  background: linear-gradient(rgb(8 18 25 / 0) 25%, rgb(8 18 25 / .72)); font-family: Georgia, 'Times New Roman', serif;
+}
+#talkbox[hidden] { display: none; }
+#talkbox .actor { flex: none; height: min(74vh, 620px); margin: 0 -14px min(-6.5vh, -30px) 0; transform: scaleX(-1); pointer-events: none; }
+#talkbox .side { flex: 0 1 430px; min-width: 0; padding: 0 16px max(9vh, 40px) 0; }
+#talkbox .cloud { position: relative; padding: 14px 22px 17px; border-radius: 34px 30px 36px 28px; cursor: pointer; }
+#talkbox .cloud::before, #talkbox .cloud::after { content: ''; position: absolute; border: 2.5px solid #1a1613; border-radius: 50%; background: #fdf8ea; }
+#talkbox .cloud::before { left: -21px; top: 34%; width: 15px; height: 13px; }
+#talkbox .cloud::after { left: -35px; top: calc(34% + 13px); width: 7px; height: 6px; }
+#talkbox .cloud strong { display: block; margin-bottom: 3px; font-size: 14px; color: #a34a2c; }
+#talkbox .cloud p { margin: 0; font-size: 19px; line-height: 1.38; }
+#talkbox .rest { opacity: 0; }
+#talkbox .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#talkbox .answers { display: grid; gap: 7px; margin-top: 14px; }
+#talkbox .answers button {
+  min-height: 44px; padding: 8px 18px; border: 0; border-radius: 22px; text-align: left; cursor: pointer;
+  font: 17px/1.25 Georgia, 'Times New Roman', serif; color: #f1e6cb; background: #1d3f56;
+}
+#talkbox .answers button:hover { background: #2b587a; }
+#talkbox .answers button:focus-visible { outline: 2px solid #f1e6cb; outline-offset: 2px; }
+@media (orientation: portrait) {
+  .touch .icon { width: 40px; height: 40px; }
+  .touch #chart .icon { width: 44px; height: 44px; }
+  .touch #tools { gap: 4px; }
+  .touch #help { top: calc(158px + env(safe-area-inset-top)); }
+  #talkbox { flex-direction: column-reverse; align-items: center; justify-content: flex-start; }
+  #talkbox .actor { height: 46vh; margin: 0 0 -4vh; }
+  #talkbox .side { flex: none; box-sizing: border-box; width: min(100%, 480px); padding: 0 16px 14px; }
+  #talkbox .cloud::before { left: 50%; top: auto; bottom: -19px; }
+  #talkbox .cloud::after { display: none; }
+  #talkbox .answers { margin: 12px 0 0; }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .touch #help { left: 39%; max-width: 36vw; }
+  #talkbox .side { flex-basis: 480px; padding-bottom: 14px; }
+  #talkbox .actor { height: 92vh; }
+  #talkbox .cloud { padding: 8px 18px 10px; }
+  #talkbox .cloud p { font-size: 16px; line-height: 1.3; }
+  #talkbox .answers { grid-template-columns: 1fr 1fr; margin-top: 8px; }
+  #talkbox .answers button { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { #talk.calling { animation: none; } }
