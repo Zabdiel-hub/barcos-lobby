@@ -10,6 +10,8 @@ export const KIND = { paint: 0, wood: 1, cloth: 2, rope: 3, plastic: 4, skin: 5,
 /** Qué dibuja la pasada actual: 0 = todo, 1 = reflejo (sobre el agua), 2 = parte sumergida. */
 export const passMode = { value: 0 };
 
+// vKind y vSeed son iguales en los tres vértices de cada triángulo. No usar «flat»: en iOS 17 y 18
+// corta los gráficos de todo Safari en iPhone con chip A12-A14 (bugs.webkit.org 286297).
 const vertexShader = /* glsl */ `
 attribute vec3 color;
 attribute vec4 aSurface; // x = oclusión, y = translucidez, z = franja crema, w = ondeo
@@ -22,8 +24,8 @@ varying vec3 vNormalW;
 varying vec3 vNormalL;
 varying vec3 vWorld;
 varying vec3 vLocal;
-flat varying vec2 vKind;
-flat varying float vSeed;
+varying vec2 vKind;
+varying float vSeed;
 #ifdef SWIM
   uniform vec2 uSwim; // fase, amplitud
 #endif
@@ -68,8 +70,8 @@ varying vec3 vNormalW;
 varying vec3 vNormalL;
 varying vec3 vWorld;
 varying vec3 vLocal;
-flat varying vec2 vKind;
-flat varying float vSeed;
+varying vec2 vKind;
+varying float vSeed;
 uniform int uPass;
 uniform float uAbsorption;
 #ifdef BOAT

@@ -75,19 +75,19 @@ vec3 ripples(vec2 p, float t) {
   return vec3(a.xy * 0.24 + b.xy * A * 0.24 + c.xy * B * 0.24 + d.xy * A * 0.2, a.z + b.z * 0.5);
 }
 
-// Pendiente de los anillos que abre un impacto.
+// Pendiente del anillo que abre un impacto.
+vec2 ring(vec2 p, vec4 hit) {
+  float age = uTime - hit.z;
+  if (hit.w <= 0.0 || age > 3.5) return vec2(0.0);
+  vec2 d = p - hit.xy;
+  float r = length(d) + 1e-4;
+  float front = 0.05 + age * 0.5;
+  float train = ramp(front + 0.06, front - 0.04, r) * ramp(front - 0.5, front - 0.1, r);
+  return d / r * sin((r - front) * 48.0) * train * hit.w * exp(-age * 1.1) * 0.42;
+}
+// Sin bucle a propósito: leer un uniform con índice variable tumba la gráfica en iOS 18.
 vec2 rings(vec2 p) {
-  vec2 g = vec2(0.0);
-  for (int i = 0; i < 4; i++) {
-    float age = uTime - uRings[i].z;
-    if (uRings[i].w <= 0.0 || age > 3.5) continue;
-    vec2 d = p - uRings[i].xy;
-    float r = length(d) + 1e-4;
-    float front = 0.05 + age * 0.5;
-    float train = ramp(front + 0.06, front - 0.04, r) * ramp(front - 0.5, front - 0.1, r);
-    g += d / r * sin((r - front) * 48.0) * train * uRings[i].w * exp(-age * 1.1) * 0.42;
-  }
-  return g;
+  return ring(p, uRings[0]) + ring(p, uRings[1]) + ring(p, uRings[2]) + ring(p, uRings[3]);
 }
 
 void main() {
