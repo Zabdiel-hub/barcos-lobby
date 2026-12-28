@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Barcos · Lobby beta</title>
+  <title>Pesca Matemática</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="menu">
   <canvas id="game"></canvas>
   <div id="stats"></div>
   <div id="quality"></div>
@@ -15,7 +15,14 @@
   <div id="help"></div>
   <div id="tension" aria-hidden="true"></div>
   <div id="notice" role="status"></div>
-  <div id="loading" role="status">Cargando el juego…</div>
+  <main id="menu">
+    <h1>Pesca <span>Matemática</span></h1>
+    <p class="map">Golfito, Costa Rica</p>
+    <div class="start">
+      <button id="play" type="button" disabled>Jugar</button>
+      <div id="loading"><i id="bar"></i><p role="status">Cargando…</p></div>
+    </div>
+  </main>
   <div id="error" role="alert" hidden></div>
   <script>
     // Script clásico a propósito: avisa aunque el navegador no pueda cargar los módulos.
@@ -30,8 +37,10 @@
         clearInterval(timer);
       }
       // Progreso de la carga: nunca una pantalla vacía. src/main.js va diciendo en qué paso está.
-      var stage = 'descargando';
-      window.gameStage = function (text) { stage = text; stageAt = performance.now(); tick(); };
+      var stage = 'el juego';
+      var steps = 0;
+      var STEPS = 10; // llamadas a gameStage hasta la primera imagen
+      window.gameStage = function (text) { stage = text; steps++; stageAt = performance.now(); tick(); };
       window.gameNote = function () {
         try { localStorage.setItem('barcos.paso', stage + ' ' + new Date().toLocaleTimeString()); } catch (e) { /* sin almacenamiento */ }
       };
@@ -44,7 +53,8 @@
         if (window.gameReady) { box.hidden = true; clearInterval(timer); return; }
         if (document.hidden) stageAt = performance.now(); // en segundo plano la carga se detiene
         if (performance.now() - stageAt > 30000) window.gameFailed('atascado');
-        box.textContent = 'Cargando el juego… ' + stage + ' · ' + Math.round(performance.now() / 1000) + ' s';
+        document.getElementById('bar').style.transform = 'scaleX(' + Math.min(1, (steps + 0.4) / (STEPS + 1)) + ')';
+        box.lastElementChild.textContent = 'Cargando ' + stage + ' · ' + Math.round(performance.now() / 1000) + ' s';
       }
       var timer = setInterval(tick, 500);
       window.gameFailed = function (reason) {
@@ -56,7 +66,7 @@
           ? /básico no/.test(reason)
             ? 'Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software.'
             : 'El navegador ha cortado los gráficos 3D. Cierra del todo Safari (desliza la app hacia arriba) y vuelve a abrir el juego.'
-          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v13 · ' + system);
+          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v14 · ' + system);
       };
       if (location.protocol === 'file:') {
         handled = true;

@@ -3,6 +3,7 @@ import { createBoat, forwardSpeed, stepBoat } from './boat.js';
 import { CameraController } from './fishing/CameraController.js';
 import { createFishingMode } from './fishing/FishingMode.js';
 import { createInput } from './input.js';
+import { createMenu } from './menu.js';
 import { createTouchControls } from './touch.js';
 import { openContext } from './visual/context.js';
 import { createPresentation } from './visual/index.js';
@@ -13,6 +14,12 @@ const rig = new CameraController();
 const boat = createBoat();
 const previous = createBoat();
 const pose = { x: 0, z: 0, heading: 0 };
+const IDLE = Object.freeze({ throttle: 0, steer: 0, brake: false });
+const menu = createMenu({
+  panel: document.getElementById('menu'),
+  play: document.getElementById('play'),
+  onPlay: () => rig.leaveMenu(),
+});
 
 let fishing = null;
 const input = createInput({
@@ -36,9 +43,9 @@ function stage(text) {
 // Dentro de una función y no con await suelto en el módulo: Safari no avisa de los errores
 // que ocurren ahí (bugs.webkit.org 258662) y la carga parecía atascada.
 async function run() {
-  await stage('abriendo los gráficos');
+  await stage('los gráficos');
   const { canvas, gl } = await openContext(document.getElementById('game'));
-  await stage('construyendo la escena');
+  await stage('la escena');
   const view = createPresentation({
     canvas,
     gl,
@@ -46,7 +53,7 @@ async function run() {
     lobby: LOBBY,
     camera: rig.camera,
   });
-  await stage('construyendo la caña');
+  await stage('la caña');
   fishing = createFishingMode({
     canvas,
     hud: {
@@ -88,7 +95,7 @@ async function run() {
     last = now;
 
     touch.setFishing(rig.firstPerson);
-    const control = fishing.control(touch.merge(input, intent));
+    const control = menu.open ? IDLE : fishing.control(touch.merge(input, intent));
 
     // Física a paso fijo: se comporta igual a 30, 60 o 144 Hz.
     accumulator += dt;
@@ -107,8 +114,10 @@ async function run() {
     view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt));
     // iOS puede parar la gráfica sin avisar: se seguiría «dibujando» sobre una pantalla vacía.
     if (window.gameFrames === 5) {
-      if (view.visible()) window.gameReady = true;
-      else window.gameFailed?.('gráficos cortados sin aviso');
+      if (view.visible()) {
+        window.gameReady = true;
+        menu.ready();
+      } else window.gameFailed?.('gráficos cortados sin aviso');
     }
     updateStats(elapsed);
     window.gameFrames = (window.gameFrames ?? 0) + 1; // index.html vigila que avance

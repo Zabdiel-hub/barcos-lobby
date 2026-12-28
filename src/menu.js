@@ -1,0 +1,30 @@
+// Pantalla principal: aparece ya durante la carga (index.html) y aquí se activa «Jugar».
+// Mientras está abierta el juego se dibuja detrás, pero no recibe mandos.
+const FADE = 700; // ms, igual que en style.css
+
+export function createMenu({ panel, play, onPlay }) {
+  let open = true;
+  let ready = false;
+
+  function start() {
+    if (!ready || !open) return;
+    open = false;
+    play.blur();
+    panel.inert = true;
+    document.body.classList.remove('menu');
+    setTimeout(() => { panel.hidden = true; }, FADE);
+    onPlay();
+  }
+  play.addEventListener('click', start);
+
+  return {
+    get open() { return open; },
+    /** La escena ya se ve: descubre el fondo y permite jugar. */
+    ready() {
+      ready = true;
+      document.body.classList.add('ready');
+      play.disabled = false;
+      play.focus({ preventScroll: true }); // Intro empieza la partida
+    },
+  };
+}

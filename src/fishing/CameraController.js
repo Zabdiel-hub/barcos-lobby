@@ -1,8 +1,8 @@
-// Cámara única del juego: tercera persona al manejar y primera persona al pescar.
+// Cámara única del juego: vista del menú, tercera persona al manejar y primera al pescar.
 // La vista de seguimiento es la de siempre (src/camera.js); aquí solo se mezcla.
 import * as THREE from '../three.js';
 import { createFollowCamera } from '../camera.js';
-import { CAMERA_FP, LOOK } from './settings.js';
+import { CAMERA_FP, CAMERA_MENU, LOOK } from './settings.js';
 
 const MIN_ASPECT = 0.8;
 const NEAR = 0.02; // las manos quedan a pocos centímetros
@@ -21,12 +21,15 @@ export class CameraController {
     this.camera = new THREE.PerspectiveCamera(this.follow.camera.fov, 1, this.follow.camera.near, this.follow.camera.far);
     this.blend = 0;         // 0 = tercera persona, 1 = primera
     this.firstPerson = false;
+    this.inMenu = true;
+    this.menu = 1;          // 1 = vista del menú, 0 = juego
     this.pointer = { x: 0, y: 0 }; // -1..1
     this.yaw = 0;
     this.pitch = 0;
     this.focus = 0;         // rad hacia el pez, relativos al rumbo
     this.trauma = 0;
     this.time = 0;
+    this.scenic = new THREE.PerspectiveCamera(); // solo posición y giro
     this.eye = new THREE.Vector3();
     this.above = new THREE.Vector3();
     this.turn = new THREE.Quaternion();
@@ -44,6 +47,10 @@ export class CameraController {
     if (on && this.blend === 0) this.yaw = this.pitch = this.pointer.x = this.pointer.y = 0;
   }
 
+  leaveMenu() {
+    this.inMenu = false;
+  }
+
   shake(amount) {
     this.trauma = Math.min(1, this.trauma + amount);
   }
@@ -52,6 +59,18 @@ export class CameraController {
   aim(pose) {
     const a = pose.heading + this.yaw;
     return { x: -Math.sin(a), z: -Math.cos(a) };
+  }
+
+  /** Vista del menú: deja el barco a la derecha del título, o debajo en vertical. */
+  orbit(pose) {
+    const { radius, height, speed, start } = CAMERA_MENU;
+    const a = start + this.time * speed;
+    const wide = this.camera.aspect >= 1;
+    const side = wide ? 1.35 : 0;
+    const r = wide ? radius : radius * 1.15;
+    const { scenic } = this;
+    scenic.position.set(pose.x + Math.sin(a) * r, height, pose.z + Math.cos(a) * r);
+    scenic.lookAt(pose.x - Math.cos(a) * side, wide ? 0.9 : 1.9, pose.z + Math.sin(a) * side);
   }
 
   /** hull: objeto 3D del barco ya colocado, con su cabeceo y balanceo. */
@@ -69,6 +88,13 @@ export class CameraController {
     const t = ease(this.blend);
     camera.position.copy(follow.camera.position);
     camera.quaternion.copy(follow.camera.quaternion);
+    if (!this.inMenu) this.menu = Math.max(0, this.menu - dt / CAMERA_MENU.transition);
+    if (this.menu > 0) {
+      const m = ease(this.menu);
+      this.orbit(pose);
+      camera.position.lerp(this.scenic.position, m);
+      camera.quaternion.slerp(this.scenic.quaternion, m);
+    }
     if (t > 0) {
       hull.localToWorld(this.eye.set(...CAMERA_FP.eye));
       // Baja por delante del toldo en vez de atravesarlo.

@@ -1,4 +1,4 @@
-# Barcos · Lobby beta
+# Pesca Matemática
 
 **[Jugar en el navegador](https://zabdiel-hub.github.io/barcos-lobby/)** (ordenador, móvil y tableta)
 
@@ -19,6 +19,8 @@ python3 -m http.server 5173
 Abre <http://localhost:5173>. Abrir `index.html` directamente no funciona: los módulos ES necesitan un servidor.
 
 ## Controles
+
+El juego empieza en la pantalla principal: pulsa **Jugar** (o Intro) cuando termine la carga.
 
 | Tecla | Acción |
 | --- | --- |
@@ -60,6 +62,7 @@ src/boat.js           Física del barco y colisiones
 src/lobby.js          Geometría del límite: cuadrado o círculo
 src/input.js          Teclado
 src/touch.js          Mandos táctiles (misma salida que el teclado)
+src/menu.js           Pantalla principal: carga y botón Jugar
 src/three.js          Única referencia a Three.js
 vendor/               Three.js 0.170.0 (licencia MIT), incluido para no depender de otra web
 

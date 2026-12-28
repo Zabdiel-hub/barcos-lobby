@@ -57,6 +57,7 @@ export function createFishingMode({ canvas, hud: elements, rig, view }) {
   const scene = createFishingView(view, system.line.count);
 
   function toggle() {
+    if (rig.inMenu) return;
     sound.unlock();
     rig.setFirstPerson(!rig.firstPerson);
     if (rig.firstPerson) canvas.classList.add('fishing');

@@ -108,7 +108,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
       await run('la pesca', compileScene(scene));
       await run('la luz', post.compile);
       renderer.setRenderTarget(null);
-      await stage('primera imagen');
+      await stage('la primera imagen');
     },
 
     /** ¿Ha llegado imagen a la pantalla? Llamar justo después de render(). */
