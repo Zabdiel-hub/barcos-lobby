@@ -60,6 +60,7 @@ src/boat.js           Física del barco y colisiones
 src/lobby.js          Geometría del límite: cuadrado o círculo
 src/input.js          Teclado
 src/touch.js          Mandos táctiles (misma salida que el teclado)
+src/three.js          Versión de Three.js (se carga por URL)
 
 Presentación (src/visual/)
 settings.js           Todos los ajustes visuales y presets de calidad

@@ -1,6 +1,6 @@
 // Borde del lobby: pilotes envejecidos unidos por cabos, boyas entre ellos y,
 // siempre por fuera del área jugable, nenúfares y hojas caídas.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 import { perimeterPoints } from '../lobby.js';
 import { createBuilder, rope } from './geometry.js';
 import { KIND, createSolidMaterial } from './solidMaterial.js';

@@ -1,5 +1,5 @@
 // Salpicaduras: pocas gotas blancas, con balística simple en CPU.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 import { LENGTH, hullHalf } from './hull.js';
 
 const MAX = 180;

@@ -1,6 +1,6 @@
 // Manos y antebrazos. Ejes de la caña: +Y hacia la punta, +Z arriba, +X derecha.
 // Medidas reales en metros; el grupo que las contiene las escala a la panga.
-import * as THREE from 'three';
+import * as THREE from '../../three.js';
 import { createBuilder } from '../../visual/geometry.js';
 import { PALETTE as C } from '../../visual/settings.js';
 import { KIND } from '../../visual/solidMaterial.js';

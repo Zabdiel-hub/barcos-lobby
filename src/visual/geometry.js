@@ -1,5 +1,5 @@
 // Utilidades para modelar con código y fundir todo en una sola malla (1 draw call).
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 import { KIND } from './solidMaterial.js';
 
 /** Superficie paramétrica: point(u, v) -> [x, y, z], con u y v en 0..1. */

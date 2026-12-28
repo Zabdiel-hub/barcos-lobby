@@ -1,5 +1,5 @@
 // Cámara de seguimiento con retardo exponencial, independiente de los FPS.
-import * as THREE from 'three';
+import * as THREE from './three.js';
 import { CAMERA_VIEW as CAMERA } from './visual/settings.js';
 
 export function createFollowCamera() {

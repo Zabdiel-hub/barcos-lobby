@@ -1,6 +1,6 @@
 // Postproceso: oclusión + niebla a media resolución -> mezcla y ACES ->
 // suavizado de bordes (FXAA) y viñeta.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 import { createPass, createTarget, runPass } from './pass.js';
 import { POST } from './settings.js';
 import { COMMON_GLSL, FOG_GLSL } from './shared.js';

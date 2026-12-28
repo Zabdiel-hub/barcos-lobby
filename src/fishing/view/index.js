@@ -1,6 +1,6 @@
 // Primera persona: coloca manos y caña según el estado de la pesca y dibuja sedal, pez y señuelo.
 // Lee FishingSystem; nunca decide nada del juego.
-import * as THREE from 'three';
+import * as THREE from '../../three.js';
 import { createSolidMaterial } from '../../visual/solidMaterial.js';
 import { ROD } from '../settings.js';
 import { createCatch } from './fish.js';

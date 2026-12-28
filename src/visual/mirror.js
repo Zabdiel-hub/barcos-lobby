@@ -1,6 +1,6 @@
 // Reflejo y refracción a baja resolución. Solo se dibujan panga simplificada,
 // pilotes y boyas (capa 1), así que cada pasada son tres llamadas de dibujo.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 import { passMode } from './solidMaterial.js';
 import { createTarget } from './pass.js';
 

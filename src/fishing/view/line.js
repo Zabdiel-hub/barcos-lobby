@@ -1,5 +1,5 @@
 // Sedal: cinta orientada a la cámara, con un grosor mínimo de un píxel para que no parpadee.
-import * as THREE from 'three';
+import * as THREE from '../../three.js';
 
 export function createLineMesh(shared, count) {
   const geometry = new THREE.BufferGeometry();

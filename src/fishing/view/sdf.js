@@ -1,6 +1,6 @@
 // Modelado por campos de distancia: piezas redondeadas que se funden entre sí y se
 // convierten en malla una sola vez, al arrancar (surface nets).
-import * as THREE from 'three';
+import * as THREE from '../../three.js';
 
 /** Unión suave: k = radio de la fusión en metros. */
 export function blend(a, b, k) {

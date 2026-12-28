@@ -1,6 +1,6 @@
 // Textura repetible de oleaje fino y espuma, horneada al arrancar.
 // R, G = pendiente del agua en X y Z · B = altura · A = encaje de espuma.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 
 const SIZE = 256;
 

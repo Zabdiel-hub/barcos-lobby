@@ -1,6 +1,6 @@
 // Caña y carrete en primera persona, con las manos. La caña se dobla en la CPU: su
 // punta es el origen del sedal, así que malla y simulación comparten la misma curva.
-import * as THREE from 'three';
+import * as THREE from '../../three.js';
 import { createBuilder, rod as cylinder } from '../../visual/geometry.js';
 import { PALETTE as C } from '../../visual/settings.js';
 import { KIND } from '../../visual/solidMaterial.js';

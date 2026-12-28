@@ -1,6 +1,6 @@
 // Ruido fBm procedural horneado al arrancar en una textura repetible.
 // Muestrearla cuesta mucho menos por píxel que calcular el ruido en el shader.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 
 const SIZE = 256;
 

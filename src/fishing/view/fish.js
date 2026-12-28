@@ -1,5 +1,5 @@
 // Pargo y señuelo. El pez mira a +Z y nada doblando el cuerpo en el shader.
-import * as THREE from 'three';
+import * as THREE from '../../three.js';
 import { createBuilder, surface } from '../../visual/geometry.js';
 import { PALETTE as C } from '../../visual/settings.js';
 import { KIND, createSolidMaterial } from '../../visual/solidMaterial.js';

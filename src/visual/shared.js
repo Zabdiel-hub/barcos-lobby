@@ -1,5 +1,5 @@
 // Uniforms y funciones GLSL comunes a todos los materiales.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 import { FOG, PALETTE, SUN } from './settings.js';
 import { WAVES_GLSL } from './waves.js';
 

@@ -1,5 +1,5 @@
 // Atlas pintado a mano con Canvas 2D: matrícula, cangrejo y bandera de Costa Rica.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 
 // Regiones [u0, u1] del atlas (v ocupa todo el alto).
 export const DECAL = { plate: [0, 0.5], crab: [0.5, 0.75], flag: [0.75, 1] };

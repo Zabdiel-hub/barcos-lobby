@@ -2,7 +2,7 @@
 // El casco desplaza agua al moverse, así que el arco de proa y las curvas al
 // girar o frenar salen solos. Es puramente visual: nunca devuelve nada a la física.
 // Canales: R = altura, G = altura anterior, B = espuma.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 import { HULL_GLSL, LENGTH } from './hull.js';
 import { createPass, createTarget, runPass } from './pass.js';
 import { WATER } from './settings.js';

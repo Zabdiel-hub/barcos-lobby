@@ -1,5 +1,5 @@
 // Capa de presentación. Recibe el estado de la simulación en modo lectura y dibuja.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 import { createMirror } from './mirror.js';
 import { createMotion } from './motion.js';
 import { createNoiseTexture } from './noise.js';
@@ -18,6 +18,15 @@ export function createPresentation({ canvas, qualityPanel, lobby, camera }) {
     canvas, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance',
   });
   renderer.setClearColor(0x000000, 0);
+  // Un shader que no compila no lanza excepción: sin esto la pantalla quedaría en negro sin más.
+  renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
+    const log = [vertex, fragment].map((s) => gl.getShaderInfoLog(s)).join(' ').trim() || gl.getProgramInfoLog(program);
+    console.error(log);
+    window.showError?.('La tarjeta gráfica no admite un efecto del juego. Envía este texto.', String(log).slice(0, 220));
+  };
+  canvas.addEventListener('webglcontextlost', () => {
+    window.showError?.('El navegador ha cerrado los gráficos, normalmente por falta de memoria. Recarga la página.');
+  });
 
   const shared = createSharedUniforms(createNoiseTexture(), lobby);
   const absorption = { value: WATER.absorption };

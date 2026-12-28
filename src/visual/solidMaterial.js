@@ -1,6 +1,6 @@
 // Material de los objetos sólidos: madera vista, madera pintada y gastada, lona,
 // cabo y plástico. El desgaste es procedural; el brillo, por microfacetas (GGX).
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 import { CANOPY } from './canopy.js';
 import { MATERIAL } from './settings.js';
 import { COMMON_GLSL, color } from './shared.js';

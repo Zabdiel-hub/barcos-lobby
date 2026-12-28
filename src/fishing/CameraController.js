@@ -1,6 +1,6 @@
 // Cámara única del juego: tercera persona al manejar y primera persona al pescar.
 // La vista de seguimiento es la de siempre (src/camera.js); aquí solo se mezcla.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 import { createFollowCamera } from '../camera.js';
 import { CAMERA_FP, LOOK } from './settings.js';
 

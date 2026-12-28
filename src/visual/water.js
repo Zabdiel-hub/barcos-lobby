@@ -1,6 +1,6 @@
 // Agua realista: oleaje a varias escalas, reflejo de Fresnel, brillo solar por
 // microfacetas, dispersión con la profundidad y espuma de encaje en la estela.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 import { CANOPY } from './canopy.js';
 import { HULL_GLSL } from './hull.js';
 import { createRippleTexture } from './ripples.js';

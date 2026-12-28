@@ -1,6 +1,6 @@
 // Panga pesquera artesanal de Golfito con toldo. Proa en -Z, línea de flotación en y = 0.
 // Todo cabe dentro del contorno de colisión de la beta, salvo la pala del timón.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 import { CANOPY } from './canopy.js';
 import { DECAL, createDecalTexture } from './decals.js';
 import { box, createBuilder, rod, rope, surface } from './geometry.js';

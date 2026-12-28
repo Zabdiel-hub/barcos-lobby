@@ -6,9 +6,6 @@
   <title>Barcos · Lobby beta</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">
-    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }
-  </script>
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -18,7 +15,33 @@
   <div id="help"></div>
   <div id="tension" aria-hidden="true"></div>
   <div id="notice" role="status"></div>
-  <div id="error" hidden>No se pudo cargar el juego. Comprueba tu conexión y abre el juego con <code>jugar.bat</code> o un servidor local, no con doble clic en este archivo.</div>
-  <script type="module" src="src/main.js" onerror="document.getElementById('error').hidden = false"></script>
+  <div id="error" role="alert" hidden></div>
+  <script>
+    // Script clásico a propósito: avisa aunque el navegador no pueda cargar los módulos.
+    (function () {
+      var shown = false;
+      window.showError = function (message, detail) {
+        if (shown) return;
+        shown = true;
+        var box = document.getElementById('error');
+        box.textContent = message + (detail ? ' [' + detail + ']' : '');
+        box.hidden = false;
+      };
+      if (location.protocol === 'file:') {
+        showError('Abre el juego con jugar.bat o un servidor local, no con doble clic en este archivo.');
+      } else if (!document.createElement('canvas').getContext('webgl2')) {
+        showError('Este navegador no tiene WebGL 2 disponible. Actualiza el sistema o prueba otro navegador.');
+      }
+      addEventListener('error', function (e) {
+        var file = (e.filename || (e.target && e.target.src) || '').split('/').pop();
+        showError('El juego no ha podido arrancar. Recarga la página; si sigue igual, envía este texto.',
+          (e.message || 'no se pudo cargar') + (file ? ' · ' + file + ':' + (e.lineno || 0) : ''));
+      }, true);
+      addEventListener('unhandledrejection', function (e) {
+        showError('Algo ha fallado en el juego. Envía este texto.', String(e.reason && e.reason.message || e.reason));
+      });
+    })();
+  </script>
+  <script type="module" src="src/main.js"></script>
 </body>
 </html>

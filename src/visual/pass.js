@@ -1,5 +1,5 @@
 // Pasadas a pantalla completa y destinos de render.
-import * as THREE from 'three';
+import * as THREE from '../three.js';
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const triangle = new THREE.BufferGeometry();
