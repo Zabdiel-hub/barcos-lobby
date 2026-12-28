@@ -6,7 +6,7 @@ Beta jugable de un juego de barcos: una panga pesquera de Golfito en un lobby de
 
 ## Ejecutar
 
-Hace falta conexión a internet: Three.js se carga desde un CDN. No hay que instalar dependencias.
+Funciona sin internet: Three.js va incluido en `vendor/`. No hay que instalar dependencias.
 
 **Windows:** doble clic en `jugar.bat`. Arranca un servidor local y abre el juego en el navegador. Cierra la ventana negra para pararlo.
 
@@ -60,7 +60,8 @@ src/boat.js           Física del barco y colisiones
 src/lobby.js          Geometría del límite: cuadrado o círculo
 src/input.js          Teclado
 src/touch.js          Mandos táctiles (misma salida que el teclado)
-src/three.js          Versión de Three.js (se carga por URL)
+src/three.js          Única referencia a Three.js
+vendor/               Three.js 0.170.0 (licencia MIT), incluido para no depender de otra web
 
 Presentación (src/visual/)
 settings.js           Todos los ajustes visuales y presets de calidad
@@ -178,3 +179,10 @@ git push -u origin main
 ```
 
 Para jugarlo online, activa GitHub Pages en *Settings → Pages* con la rama `main` y la carpeta raíz.
+
+## Modo sencillo
+
+Si los efectos no arrancan en un equipo, el juego pasa solo a unos gráficos básicos (`src/visual/simple.js`) con la misma física y pesca, y muestra el motivo arriba a la derecha. Se recuerda en ese navegador.
+
+- `?modo=simple` lo fuerza.
+- `?modo=completo`, o el botón «probar efectos», vuelve a intentar los gráficos completos.

@@ -2,6 +2,7 @@
 // cabo y plástico. El desgaste es procedural; el brillo, por microfacetas (GGX).
 import * as THREE from '../three.js';
 import { CANOPY } from './canopy.js';
+import { SIMPLE } from './mode.js';
 import { MATERIAL } from './settings.js';
 import { COMMON_GLSL, color } from './shared.js';
 
@@ -274,6 +275,7 @@ void main() {
 }`;
 
 export function createSolidMaterial(shared, { uniforms = {}, defines = {} } = {}) {
+  if (SIMPLE) return new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   return new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,

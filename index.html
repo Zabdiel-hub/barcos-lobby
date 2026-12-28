@@ -19,24 +19,39 @@
   <script>
     // Script clásico a propósito: avisa aunque el navegador no pueda cargar los módulos.
     (function () {
-      var shown = false;
-      window.showError = function (message, detail) {
-        if (shown) return;
-        shown = true;
+      var handled = false;
+      function showError(message, detail) {
         var box = document.getElementById('error');
         box.textContent = message + (detail ? ' [' + detail + ']' : '');
         box.hidden = false;
+      }
+      // Si los efectos fallan se pasa al modo sencillo; solo si también falla se muestra el error.
+      window.gameFailed = function (reason) {
+        if (handled) return;
+        handled = true;
+        var simple = /modo=simple/.test(location.search);
+        try {
+          simple = simple || (localStorage.getItem('barcos.modo') === 'simple' && !/modo=completo/.test(location.search));
+          if (!simple) {
+            localStorage.setItem('barcos.modo', 'simple');
+            localStorage.setItem('barcos.fallo', reason);
+          }
+        } catch (e) { /* sin almacenamiento: basta con la dirección */ }
+        if (simple) showError('El juego no ha podido arrancar. Haz una captura de este mensaje.', reason);
+        else location.replace(location.pathname + '?modo=simple');
       };
       if (location.protocol === 'file:') {
+        handled = true;
         showError('Abre el juego con jugar.bat o un servidor local, no con doble clic en este archivo.');
       } else if (!document.createElement('canvas').getContext('webgl2')) {
-        showError('Este navegador no tiene WebGL 2 disponible. Actualiza el sistema o prueba otro navegador.');
+        handled = true;
+        showError('Los gráficos 3D no están disponibles en este navegador. En iPhone, comprueba que el modo de aislamiento (Ajustes > Privacidad y seguridad) no esté activado.');
       }
       // Tras publicar una versión, el navegador puede mezclar módulos viejos guardados con los
       // nuevos y no arrancar. Se vuelven a descargar todos y se recarga, una sola vez.
       function repair() {
         try {
-          if (window.gameStarted || Date.now() - Number(sessionStorage.getItem('repair') || 0) < 60000) return false;
+          if (Date.now() - Number(sessionStorage.getItem('repair') || 0) < 60000) return false;
           sessionStorage.setItem('repair', Date.now());
         } catch (e) { return false; }
         var seen = {};
@@ -52,15 +67,26 @@
         Promise.all([refresh(new URL('src/main.js', location.href).href), fetch('style.css', { cache: 'reload' })]).then(again, again);
         return true;
       }
-      var repairing = false;
+      function onProblem(reason) {
+        if (handled) return;
+        if (window.gameFrames) { // ya en marcha: solo importa si el juego se ha parado
+          var before = window.gameFrames;
+          setTimeout(function () {
+            if (window.gameFrames === before && !document.hidden) window.gameFailed(reason);
+          }, 1500);
+          return;
+        }
+        if (repair()) handled = true;
+        else window.gameFailed(reason);
+      }
       addEventListener('error', function (e) {
-        if (repairing || (repairing = repair())) return;
-        var file = (e.filename || (e.target && e.target.src) || '').split('/').pop();
-        showError('El juego no ha podido arrancar. Recarga la página; si sigue igual, envía este texto.',
-          (e.message || 'no se pudo cargar') + (file ? ' · ' + file + ':' + (e.lineno || 0) : ''));
+        var target = e.target;
+        if (target && target.tagName && target.tagName !== 'SCRIPT') return; // iconos y similares
+        var file = (e.filename || (target && target.src) || '').split('/').pop();
+        onProblem((e.message || 'no se pudo cargar') + (file ? ' · ' + file + ':' + (e.lineno || 0) : ''));
       }, true);
       addEventListener('unhandledrejection', function (e) {
-        showError('Algo ha fallado en el juego. Envía este texto.', String(e.reason && e.reason.message || e.reason));
+        onProblem(String(e.reason && e.reason.message || e.reason));
       });
     })();
   </script>

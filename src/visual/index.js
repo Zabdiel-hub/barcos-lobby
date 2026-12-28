@@ -18,14 +18,20 @@ export function createPresentation({ canvas, qualityPanel, lobby, camera }) {
     canvas, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance',
   });
   renderer.setClearColor(0x000000, 0);
+  const { extensions } = renderer;
+  if (!extensions.has('EXT_color_buffer_float') && !extensions.has('EXT_color_buffer_half_float')) {
+    throw new Error('sin texturas flotantes');
+  }
   // Un shader que no compila no lanza excepción: sin esto la pantalla quedaría en negro sin más.
   renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
     const log = [vertex, fragment].map((s) => gl.getShaderInfoLog(s)).join(' ').trim() || gl.getProgramInfoLog(program);
     console.error(log);
-    window.showError?.('La tarjeta gráfica no admite un efecto del juego. Envía este texto.', String(log).slice(0, 220));
+    window.gameFailed?.('efecto: ' + String(log).slice(0, 220));
   };
   canvas.addEventListener('webglcontextlost', () => {
-    window.showError?.('El navegador ha cerrado los gráficos, normalmente por falta de memoria. Recarga la página.');
+    // iOS también cierra los gráficos de las pestañas en segundo plano: ahí basta con recargar.
+    if (document.hidden) document.addEventListener('visibilitychange', () => location.reload(), { once: true });
+    else window.gameFailed?.('gráficos cerrados por el navegador');
   });
 
   const shared = createSharedUniforms(createNoiseTexture(), lobby);

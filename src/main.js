@@ -5,6 +5,8 @@ import { createFishingMode } from './fishing/FishingMode.js';
 import { createInput } from './input.js';
 import { createTouchControls } from './touch.js';
 import { createPresentation } from './visual/index.js';
+import { SIMPLE } from './visual/mode.js';
+import { createSimplePresentation } from './visual/simple.js';
 
 const MAX_FRAME = 0.1; // s: tras una pausa larga no intenta recuperar todo el tiempo
 
@@ -23,7 +25,7 @@ const input = createInput({
 });
 
 const canvas = document.getElementById('game');
-const view = createPresentation({
+const view = (SIMPLE ? createSimplePresentation : createPresentation)({
   canvas,
   qualityPanel: document.getElementById('quality'),
   lobby: LOBBY,
@@ -87,7 +89,7 @@ function frame(now) {
 
   view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt));
   updateStats(elapsed);
+  window.gameFrames = (window.gameFrames ?? 0) + 1; // index.html vigila que avance
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.gameStarted = true; // index.html deja de intentar reparar la carga
