@@ -15,6 +15,7 @@
   <div id="help"></div>
   <div id="tension" aria-hidden="true"></div>
   <div id="notice" role="status"></div>
+  <div id="loading" role="status">Cargando el juego…</div>
   <div id="error" role="alert" hidden></div>
   <script>
     // Script clásico a propósito: avisa aunque el navegador no pueda cargar los módulos.
@@ -25,14 +26,24 @@
         var box = document.getElementById('error');
         box.textContent = message + (detail ? ' [' + detail + ']' : '');
         box.hidden = false;
+        document.getElementById('loading').hidden = true;
       }
+      // Progreso de la carga: nunca una pantalla vacía. src/main.js va diciendo en qué paso está.
+      var stage = 'descargando';
+      window.gameStage = function (text) { stage = text; tick(); };
+      function tick() {
+        var box = document.getElementById('loading');
+        if (window.gameReady) { box.hidden = true; clearInterval(timer); return; }
+        box.textContent = 'Cargando el juego… ' + stage + ' · ' + Math.round(performance.now() / 1000) + ' s';
+      }
+      var timer = setInterval(tick, 500);
       window.gameFailed = function (reason) {
         if (handled) return;
         handled = true;
         var blocked = /gráficos cortados|sin WebGL/.test(reason);
         showError(blocked
           ? 'El navegador no deja usar los gráficos 3D ahora mismo. Cierra del todo Safari (desliza la app hacia arriba) y vuelve a abrir el juego.'
-          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · v10 · ' + system);
+          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + ' · v11 · ' + system);
       };
       if (location.protocol === 'file:') {
         handled = true;
@@ -55,10 +66,19 @@
         script.src = 'src/main.js';
         document.body.append(script);
       }
-      if (!handled) refresh(new URL('src/main.js', location.href).href).then(start, start);
+      var started = false;
+      function startOnce() { if (!started) { started = true; start(); } }
+      if (!handled) {
+        refresh(new URL('vendor/three.module.min.js', location.href).href); // lo más pesado, cuanto antes
+        refresh(new URL('src/main.js', location.href).href).then(startOnce, startOnce);
+        setTimeout(startOnce, 8000); // con mala conexión no se espera a la revisión
+      }
       function onProblem(reason) {
         if (handled) return;
-        if (window.gameLost && window.gameLost()) return; // src/visual/context.js recarga o avisa
+        if (window.gameLost && window.gameLost()) { // src/visual/context.js recarga o avisa
+          setTimeout(function () { window.gameFailed('gráficos cortados: ' + reason); }, 3000);
+          return;
+        }
         if (window.gameFrames) { // ya en marcha: solo importa si el juego se ha parado
           var before = window.gameFrames;
           setTimeout(function () {

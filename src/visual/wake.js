@@ -4,7 +4,7 @@
 // Canales: R = altura, G = altura anterior, B = espuma.
 import * as THREE from '../three.js';
 import { HULL_GLSL, LENGTH } from './hull.js';
-import { createPass, createTarget, runPass } from './pass.js';
+import { compilePass, createPass, createTarget, runPass } from './pass.js';
 import { WATER } from './settings.js';
 
 export const WAKE_SIZE = 25; // m cubiertos por el mapa
@@ -92,6 +92,7 @@ export function createWake(renderer) {
   return {
     texture,
     texel,
+    compile: () => compilePass(renderer, material, write),
 
     /** Empuja el agua en un punto durante la próxima actualización. */
     drop(x, z, push, foam) {

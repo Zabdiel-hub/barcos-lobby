@@ -80,6 +80,39 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
     /** Lo que necesita otra capa visual para añadir objetos a la escena. */
     scene, shared, absorption,
 
+    /**
+     * Compila los efectos de uno en uno: la página sigue viva, se ve el avance y, si la gráfica
+     * se cae, se sabe con cuál. stage(texto) devuelve una promesa que deja pintar la pantalla.
+     */
+    async prepare(stage) {
+      const run = async (name, compile) => {
+        await stage(name);
+        await compile();
+        gl.finish();
+        if (gl.isContextLost()) throw new Error('gráficos cortados');
+      };
+      const compileScene = (object) => () => {
+        renderer.setRenderTarget(post.target);
+        return renderer.compileAsync(object, camera, scene);
+      };
+      await run('la estela', wake.compile);
+      await run('el barco', compileScene(panga.group));
+      await run('el muelle', compileScene(perimeter));
+      await run('el agua', compileScene(water.mesh));
+      await run('la pesca', compileScene(scene));
+      await run('la luz', post.compile);
+      renderer.setRenderTarget(null);
+      await stage('primera imagen');
+    },
+
+    /** ¿Ha llegado imagen a la pantalla? Llamar justo después de render(). */
+    visible() {
+      const pixel = new Uint8Array(4);
+      const { width, height } = renderer.domElement;
+      gl.readPixels(width >> 1, height >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      return pixel[3] > 0 && pixel[0] + pixel[1] + pixel[2] > 0;
+    },
+
     /** Impacto en el agua: gotas, anillos y una onda en la estela. */
     splash(x, z, strength) {
       spray.burst(x, z, strength);

@@ -13,6 +13,13 @@ export function runPass(renderer, material, target) {
   renderer.render(mesh, camera);
 }
 
+/** Compila un pase sin dibujarlo. */
+export function compilePass(renderer, material, target) {
+  mesh.material = material;
+  renderer.setRenderTarget(target);
+  return renderer.compileAsync(mesh, camera);
+}
+
 export function createPass(fragmentShader, uniforms, defines = {}) {
   return new THREE.ShaderMaterial({
     vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',

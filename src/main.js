@@ -23,7 +23,18 @@ const input = createInput({
   },
 });
 
+/** Anuncia el paso de la carga y deja que se pinte antes de seguir. */
+function stage(text) {
+  window.gameStage?.(text);
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => setTimeout(resolve));
+    setTimeout(resolve, 150); // en segundo plano no hay fotogramas
+  });
+}
+
+await stage('abriendo los gráficos');
 const { canvas, gl } = await openContext(document.getElementById('game'));
+await stage('construyendo la escena');
 const view = createPresentation({
   canvas,
   gl,
@@ -31,6 +42,7 @@ const view = createPresentation({
   lobby: LOBBY,
   camera: rig.camera,
 });
+await stage('construyendo la caña');
 const fishing = createFishingMode({
   canvas,
   hud: {
@@ -47,6 +59,7 @@ const touch = createTouchControls(document.getElementById('touch'), {
 });
 const intent = { throttle: 0, steer: 0, brake: false };
 rig.snap(boat);
+await view.prepare(stage);
 
 const stats = document.getElementById('stats');
 let statsTime = 0;
@@ -88,6 +101,11 @@ function frame(now) {
   pose.heading = previous.heading + (boat.heading - previous.heading) * t;
 
   view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt));
+  // iOS puede parar la gráfica sin avisar: se seguiría «dibujando» sobre una pantalla vacía.
+  if (window.gameFrames === 5) {
+    if (view.visible()) window.gameReady = true;
+    else window.gameFailed?.('gráficos cortados sin aviso');
+  }
   updateStats(elapsed);
   window.gameFrames = (window.gameFrames ?? 0) + 1; // index.html vigila que avance
   requestAnimationFrame(frame);

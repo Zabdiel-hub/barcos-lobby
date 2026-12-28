@@ -1,7 +1,7 @@
 // Postproceso: oclusión + niebla a media resolución -> mezcla y ACES ->
 // suavizado de bordes (FXAA) y viñeta.
 import * as THREE from '../three.js';
-import { createPass, createTarget, runPass } from './pass.js';
+import { compilePass, createPass, createTarget, runPass } from './pass.js';
 import { POST } from './settings.js';
 import { RAMP_GLSL } from './ramp.js';
 import { COMMON_GLSL, FOG_GLSL } from './shared.js';
@@ -189,6 +189,14 @@ export function createPost(renderer, shared) {
       this.setLens(height, camera.fov);
       combine.uniforms.uAtmosphereTexel.value.set(1 / w2, 1 / h2);
       finish.uniforms.uTexel.value.set(1 / width, 1 / height);
+    },
+
+    /** Destino de la escena: los materiales se compilan para él. */
+    get target() { return sceneTarget; },
+    async compile() {
+      if (quality.aoSamples) await compilePass(renderer, atmosphere, airTarget);
+      await compilePass(renderer, combine, mixedTarget);
+      await compilePass(renderer, finish, null);
     },
 
     render(scene, camera) {

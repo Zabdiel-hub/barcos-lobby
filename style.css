@@ -1,6 +1,6 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; overscroll-behavior: none; }
 #game { display: block; width: 100vw; height: 100vh; height: 100dvh; }
-#stats, #quality, #help, #error {
+#stats, #quality, #help, #error, #loading {
   position: fixed; padding: 6px 10px; border-radius: 3px;
   font: 13px/1.5 Georgia, 'Times New Roman', serif; color: #e8dcc0; background: rgb(12 20 26 / .6);
 }
@@ -64,3 +64,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; ove
 }
 #error, .touch #error { user-select: text; -webkit-user-select: text; }
 #error { z-index: 2; overflow-wrap: anywhere; }
+#loading { top: 45%; left: 50%; width: max-content; max-width: 90vw; transform: translateX(-50%); text-align: center; z-index: 1; }
+#loading[hidden] { display: none; }
+#stats:empty, #quality:empty, #help:empty { display: none; }
