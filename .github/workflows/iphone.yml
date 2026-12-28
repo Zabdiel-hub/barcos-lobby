@@ -1,0 +1,32 @@
+name: Prueba en iPhone simulado
+on: { push: { branches: [prueba-iphone] } }
+permissions: { contents: write }
+jobs:
+  safari:
+    if: "!contains(github.event.head_commit.message, 'resultado')"
+    strategy: { fail-fast: false, matrix: { mac: [macos-15] } }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Abrir en Safari
+        run: |
+          mkdir -p resultado; python3 prueba/server.py & sleep 1
+          xcrun simctl list devices available > resultado/equipos.txt
+          ID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          k=sorted((r for r in d if 'iOS-18' in r and any('iPhone' in x['name'] for x in d[r])),key=lambda r:[int(n) for n in r.split('iOS-')[1].split('-')]) or [r for r in d if 'iOS' in r and d[r]]
+          print(next(x['udid'] for x in d[k[-1]] if 'iPhone' in x['name']))")
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b | tail -1
+          xcrun simctl openurl $ID "http://localhost:8000/"; sleep 45
+          xcrun simctl io $ID screenshot resultado/1.png
+          xcrun simctl openurl $ID "http://localhost:8000/?cortado"; sleep 25; xcrun simctl io $ID screenshot resultado/2.png
+          cp /tmp/log.txt resultado/log.txt || echo "sin registro" > resultado/log.txt
+          ls ~/Library/Logs/DiagnosticReports > resultado/fallos.txt 2>/dev/null || true
+          sips -Z 1000 resultado/*.png >/dev/null
+      - name: Guardar resultado
+        if: always()
+        run: |
+          git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          mv resultado "resultado-${{ matrix.mac }}"; git add -f resultado-*; git commit -m "resultado ${{ matrix.mac }}"; for i in 1 2 3 4; do git pull --rebase && git push && break; sleep 3; done
