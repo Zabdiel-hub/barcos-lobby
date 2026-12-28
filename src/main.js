@@ -5,8 +5,6 @@ import { createFishingMode } from './fishing/FishingMode.js';
 import { createInput } from './input.js';
 import { createTouchControls } from './touch.js';
 import { createPresentation } from './visual/index.js';
-import { SIMPLE } from './visual/mode.js';
-import { createSimplePresentation } from './visual/simple.js';
 
 const MAX_FRAME = 0.1; // s: tras una pausa larga no intenta recuperar todo el tiempo
 
@@ -25,7 +23,7 @@ const input = createInput({
 });
 
 const canvas = document.getElementById('game');
-const view = (SIMPLE ? createSimplePresentation : createPresentation)({
+const view = createPresentation({
   canvas,
   qualityPanel: document.getElementById('quality'),
   lobby: LOBBY,

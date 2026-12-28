@@ -1,5 +1,6 @@
 // Uniforms y funciones GLSL comunes a todos los materiales.
 import * as THREE from '../three.js';
+import { RAMP_GLSL } from './ramp.js';
 import { FOG, PALETTE, SUN } from './settings.js';
 import { WAVES_GLSL } from './waves.js';
 
@@ -23,6 +24,7 @@ export function createSharedUniforms(noise, lobby) {
 }
 
 export const COMMON_GLSL = /* glsl */ `
+${RAMP_GLSL}
 uniform float uTime;
 uniform sampler2D uNoise;
 uniform vec3 uSun;
@@ -40,7 +42,7 @@ float lobbyDistance(vec2 p) {
 vec3 skyColor(vec3 d) {
   float up = clamp(d.y, 0.0, 1.0);
   float toSun = max(dot(normalize(vec3(d.x, 0.0, d.z) + 1e-5), normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
-  vec3 c = mix(${color('skyHaze')}, ${color('skyHigh')}, smoothstep(0.0, 0.55, up));
+  vec3 c = mix(${color('skyHaze')}, ${color('skyHigh')}, ramp(0.0, 0.55, up));
   c = mix(c, ${color('skyGlow')}, pow(toSun, 3.0) * exp(-up * 3.5) * 0.45);
   float a = atan(d.x, d.z);
   float clouds = textureLod(uNoise, vec2(a * 0.3183099, up * 1.1 + uTime * 0.002), 1.0).r; // periódico en a
@@ -58,7 +60,7 @@ vec2 marchFog(vec3 from, vec3 dir, float dist, float jitter) {
   for (int i = 0; i < FOG_STEPS; i++) {
     vec3 p = from + dir * stepLen * (float(i) + jitter);
     float n = textureLod(uNoise, p.xz * 0.035 + vec2(uTime * 0.006, uTime * 0.003), 1.0).r;
-    float outside = smoothstep(-2.5, 9.0, lobbyDistance(p.xz));
+    float outside = ramp(-2.5, 9.0, lobbyDistance(p.xz));
     float density = mix(${float(FOG.inside)}, ${float(FOG.outside)}, outside)
       * exp(-max(p.y, 0.0) / ${float(FOG.height)}) * (1.0 + ${float(FOG.variation)} * (n * 2.0 - 1.0));
     depth += density * stepLen;

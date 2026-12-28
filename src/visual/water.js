@@ -14,7 +14,7 @@ uniform float uWakeTexel;
 vec2 wakeUv(vec2 p) { return p / ${WAKE_SIZE.toFixed(1)} + 0.5; }
 float wakeFade(vec2 uv) {
   vec2 e = min(uv, 1.0 - uv);
-  return smoothstep(0.0, 0.04, min(e.x, e.y));
+  return ramp(0.0, 0.04, min(e.x, e.y));
 }`;
 
 const vertexShader = /* glsl */ `
@@ -27,7 +27,7 @@ void main() {
   vec3 p = position;
   vec2 uv = wakeUv(p.xz);
   // Pegada al casco la superficie se aplana: la ola nace fuera, no trepa por la borda.
-  float lift = smoothstep(-0.05, 0.3, hullDistance(toBoat(p.xz, uBoat)));
+  float lift = ramp(-0.05, 0.3, hullDistance(toBoat(p.xz, uBoat)));
   vHeight = waves(p.xz).x + textureLod(uWake, uv, 0.0).r * wakeFade(uv) * mix(0.25, 1.0, lift);
   p.y += vHeight;
   vWorld = p;
@@ -84,7 +84,7 @@ vec2 rings(vec2 p) {
     vec2 d = p - uRings[i].xy;
     float r = length(d) + 1e-4;
     float front = 0.05 + age * 0.5;
-    float train = smoothstep(front + 0.06, front - 0.04, r) * smoothstep(front - 0.5, front - 0.1, r);
+    float train = ramp(front + 0.06, front - 0.04, r) * ramp(front - 0.5, front - 0.1, r);
     g += d / r * sin((r - front) * 48.0) * train * uRings[i].w * exp(-age * 1.1) * 0.42;
   }
   return g;
@@ -122,7 +122,7 @@ void main() {
   vec2 lit = p + uSun.xz / uSun.y * ${CANOPY.height.toFixed(3)};
   vec2 cd = abs(toBoat(lit, uBoat) + vec2(0.0, ${((CANOPY.back + CANOPY.front) / 2).toFixed(3)}))
     - vec2(${CANOPY.halfWidth.toFixed(3)}, ${((CANOPY.back - CANOPY.front) / 2).toFixed(3)});
-  float sunlit = smoothstep(-0.12, 0.14, max(cd.x, cd.y));
+  float sunlit = ramp(-0.12, 0.14, max(cd.x, cd.y));
 
   // Luz que sale del agua: absorbida en lo hondo, verde azulada donde la ola es fina.
   float crest = clamp((vHeight + fine.z * 0.012) * 9.0 + 0.35, 0.0, 1.6);
@@ -146,7 +146,7 @@ void main() {
     vec4 m = uMirrorMatrix * vec4(vWorld.x + bend.x, 0.0, vWorld.z + bend.y, 1.0);
     vec4 solid = texture(uMirror, m.xy / m.w * 0.5 + 0.5);
     mirrored = mix(mirrored, solid.rgb, solid.a);
-    fresnel = mix(fresnel, max(fresnel, 0.13), solid.a * smoothstep(0.35, 0.1, length(wakeGrad))); // que el reflejo del barco se lea desde arriba
+    fresnel = mix(fresnel, max(fresnel, 0.13), solid.a * ramp(0.35, 0.1, length(wakeGrad))); // que el reflejo del barco se lea desde arriba
   #endif
   vec3 col = mix(body, mirrored, fresnel);
 
@@ -163,14 +163,14 @@ void main() {
   vec2 drift = p + fine.xy * 0.05 + wakeGrad * 0.12;
   float lace = texture(uRipples, drift * 0.42).a * 0.6 + texture(uRipples, drift.yx * 1.05 + 0.3).a * 0.4;
   float amount = clamp(wake.b * uTune2.y, 0.0, 1.0);
-  float foam = smoothstep(1.0 - amount * 0.95, 1.22 - amount * 0.75, lace) * smoothstep(0.02, 0.15, amount);
+  float foam = ramp(1.0 - amount * 0.95, 1.22 - amount * 0.75, lace) * ramp(0.02, 0.15, amount);
   float light = max(dot(n, uSun), 0.0) * sunlit;
   col = mix(col, vec3(0.62, 0.66, 0.66) * (0.3 + light * SUN_COLOR * 0.42), foam * 0.92);
   col += ${color('waterScatter')} * amount * 0.12; // burbujas bajo la superficie
 
   // Oclusión de contacto con casco y pilotes.
-  col *= mix(0.45, 1.0, smoothstep(-0.03, 0.14, hull));
-  col *= mix(0.55, 1.0, smoothstep(0.06, 0.32, pileDistance(p)));
+  col *= mix(0.45, 1.0, ramp(-0.03, 0.14, hull));
+  col *= mix(0.55, 1.0, ramp(0.06, 0.32, pileDistance(p)));
 
   gl_FragColor = vec4(col, 1.0);
 }`;

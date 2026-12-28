@@ -1,5 +1,6 @@
 // Forma del casco, compartida por la malla (JS) y por agua/estela (GLSL).
 import { BOAT } from '../config.js';
+import { RAMP_GLSL } from './ramp.js';
 
 export const LENGTH = BOAT.length;
 export const HALF_BEAM = 0.3; // más estrecha que la caja de colisión (0.4), nunca mayor
@@ -16,9 +17,10 @@ export function hullHalf(s) {
 }
 
 export const HULL_GLSL = /* glsl */ `
+${RAMP_GLSL}
 float hullHalf(float s) {
   float bow = max(0.0, (s - 0.42) / 0.58);
-  return ${HALF_BEAM} * (0.8 + 0.2 * smoothstep(0.0, 0.4, s)) * pow(max(0.0, 1.0 - pow(bow, 1.5)), 0.7) + 0.012;
+  return ${HALF_BEAM} * (0.8 + 0.2 * ramp(0.0, 0.4, s)) * pow(max(0.0, 1.0 - pow(bow, 1.5)), 0.7) + 0.012;
 }
 // Mundo -> ejes del barco: x = derecha, y = adelante. pose = (x, z, sin, cos).
 vec2 toBoat(vec2 p, vec4 pose) {

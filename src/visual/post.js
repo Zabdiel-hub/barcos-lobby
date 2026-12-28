@@ -3,6 +3,7 @@
 import * as THREE from '../three.js';
 import { createPass, createTarget, runPass } from './pass.js';
 import { POST } from './settings.js';
+import { RAMP_GLSL } from './ramp.js';
 import { COMMON_GLSL, FOG_GLSL } from './shared.js';
 
 const DEPTH_GLSL = /* glsl */ `
@@ -101,6 +102,7 @@ void main() {
 }`;
 
 const finishShader = /* glsl */ `
+${RAMP_GLSL}
 varying vec2 vUv;
 uniform sampler2D uImage;
 uniform vec2 uTexel;
@@ -127,7 +129,7 @@ vec3 smoothEdges() {
 void main() {
   vec3 c = smoothEdges();
   vec2 e = vUv - 0.5;
-  c *= 1.0 - ${POST.vignette.toFixed(3)} * smoothstep(0.12, 0.62, dot(e, e) * 1.5);
+  c *= 1.0 - ${POST.vignette.toFixed(3)} * ramp(0.12, 0.62, dot(e, e) * 1.5);
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; // evita bandas
   gl_FragColor = vec4(c, 1.0);
 }`;

@@ -2,7 +2,6 @@
 // cabo y plástico. El desgaste es procedural; el brillo, por microfacetas (GGX).
 import * as THREE from '../three.js';
 import { CANOPY } from './canopy.js';
-import { SIMPLE } from './mode.js';
 import { MATERIAL } from './settings.js';
 import { COMMON_GLSL, color } from './shared.js';
 
@@ -111,7 +110,7 @@ void main() {
 
   // El relieve más fino que un píxel solo daría puntitos: se apaga con la distancia.
   float pixel = length(fwidth(q));
-  float detail = smoothstep(0.007, 0.002, pixel);
+  float detail = ramp(0.007, 0.002, pixel);
 
   vec3 albedo = vColor;
   float rough = 0.85;
@@ -119,7 +118,7 @@ void main() {
   float wear = ${MATERIAL.wear.toFixed(3)};
 
   // Madera: veta, fibras y grietas. Es también lo que aparece bajo la pintura saltada.
-  float crack = smoothstep(0.3, 0.16, fiber * 0.65 + grain * 0.35);
+  float crack = ramp(0.3, 0.16, fiber * 0.65 + grain * 0.35);
   float timber = (0.62 + 0.55 * grain + 0.22 * (fiber - 0.5)) * (1.0 - 0.6 * crack);
   float timberHeight = (fiber * 0.0011 + grain * 0.0012 - crack * 0.0018) * detail;
 
@@ -128,7 +127,7 @@ void main() {
     albedo = mix(albedo, vec3(dot(albedo, vec3(0.33))) * vec3(1.06, 1.0, 0.92), 0.35 * broad.g); // gris de sol y sal
     height = timberHeight;
   } else if (kind == ${KIND.paint}) {
-    albedo = mix(albedo, ${color('hullCream')}, smoothstep(-0.006, 0.006, vSurface.z + (mid.b - 0.5) * 0.012));
+    albedo = mix(albedo, ${color('hullCream')}, ramp(-0.006, 0.006, vSurface.z + (mid.b - 0.5) * 0.012));
     #ifdef BOAT
       if (vDecal.x >= 0.0) {
         vec4 decal = texture(uDecals, vDecal);
@@ -139,11 +138,11 @@ void main() {
     // Brochazos leves, sol y chorretones que bajan de la borda.
     albedo *= 0.9 + 0.2 * broad.r;
     float streak = texture(uNoise, vec2(q.y * 0.6, (q.z + q.x) * 1.9)).a;
-    albedo = mix(albedo, albedo * vec3(0.62, 0.52, 0.4), smoothstep(0.55, 0.85, streak) * smoothstep(0.75, 0.3, broad.b) * 0.5 * wear);
+    albedo = mix(albedo, albedo * vec3(0.62, 0.52, 0.4), ramp(0.55, 0.85, streak) * ramp(0.75, 0.3, broad.b) * 0.5 * wear);
     // Desconchones: manchas pequeñas que siguen la veta.
     float chipField = mid.b * 0.5 + fiber * 0.32 + broad.g * 0.3;
-    float chip = smoothstep(0.69, 0.71, chipField + (wear - 1.0) * 0.06);
-    float edge = smoothstep(0.655, 0.69, chipField + (wear - 1.0) * 0.06) - chip;
+    float chip = ramp(0.69, 0.71, chipField + (wear - 1.0) * 0.06);
+    float edge = ramp(0.655, 0.69, chipField + (wear - 1.0) * 0.06) - chip;
     albedo = mix(albedo, ${color('bareWood')} * timber, chip);
     albedo *= 1.0 - 0.3 * edge;
     rough = mix(0.42 + 0.22 * broad.r, 0.9, chip);
@@ -154,10 +153,10 @@ void main() {
     float crease = texture(uNoise, vec2(q.x * 0.35 + q.z * 0.2, q.z * 1.2)).a;
     height = fold * 0.012 + crease * 0.0035 * detail;
     float seam = abs(fract(q.z / 0.27 + 0.33) - 0.5) * 0.27;
-    float stitched = vSurface.w == 0.0 ? smoothstep(0.004 + pixel, 0.001, seam) : 0.0;
+    float stitched = vSurface.w == 0.0 ? ramp(0.004 + pixel, 0.001, seam) : 0.0;
     height += stitched * 0.0025 * detail;
     albedo *= (0.88 + 0.2 * broad.r) * (1.0 - 0.22 * stitched);
-    float stain = smoothstep(0.52, 0.72, texture(uNoise, q.xz * 0.8 + q.y * 0.3).g);
+    float stain = ramp(0.52, 0.72, texture(uNoise, q.xz * 0.8 + q.y * 0.3).g);
     albedo = mix(albedo, albedo * vec3(0.74, 0.66, 0.5), stain * 0.55 * wear);
     #ifdef BOAT
       if (vDecal.x >= 0.0) albedo = texture(uDecals, vDecal).rgb * (0.85 + 0.25 * broad.r);
@@ -173,21 +172,21 @@ void main() {
     float pores = texture(uNoise, q.xy * 9.0 + q.z * 5.0).b;
     float lines = texture(uNoise, vec2(q.y * 11.0, (q.x + q.z) * 4.0)).a;
     float tan_ = texture(uNoise, q.yz * 2.3 + q.x).r;
-    albedo *= 0.8 + 0.3 * tan_ + 0.14 * (pores - 0.5) - 0.12 * smoothstep(0.42, 0.25, lines);
+    albedo *= 0.8 + 0.3 * tan_ + 0.14 * (pores - 0.5) - 0.12 * ramp(0.42, 0.25, lines);
     albedo = mix(albedo, albedo * vec3(1.16, 0.8, 0.74), clamp(vSurface.z, 0.0, 1.0) * 0.6);
     height = pores * 0.00028 + lines * 0.00022;
     rough = 0.52 + 0.12 * pores;
   } else if (kind == ${KIND.shirt}) {
     // Camisa de algodón: trama fina, descolorida por el sol.
     float weave = sin(q.y * 2600.0) * sin((q.x + q.z) * 2600.0);
-    albedo *= 0.8 + 0.35 * texture(uNoise, q.xy * 1.7 + q.z).r + 0.07 * weave * smoothstep(0.0006, 0.0002, pixel);
+    albedo *= 0.8 + 0.35 * texture(uNoise, q.xy * 1.7 + q.z).r + 0.07 * weave * ramp(0.0006, 0.0002, pixel);
     height = texture(uNoise, q.yx * 2.1 + q.z).r * 0.004;
     rough = 0.95;
   } else if (kind == ${KIND.cork}) {
     float pits = texture(uNoise, vec2(q.y * 5.0, atan(q.x, q.z) * 0.32)).b;
     albedo *= 0.75 + 0.5 * texture(uNoise, q.yx * 4.0).r;
-    albedo *= 1.0 - 0.5 * smoothstep(0.42, 0.3, pits);
-    height = smoothstep(0.3, 0.42, pits) * 0.0004;
+    albedo *= 1.0 - 0.5 * ramp(0.42, 0.3, pits);
+    height = ramp(0.3, 0.42, pits) * 0.0004;
     rough = 0.8;
   } else if (kind == ${KIND.gloss}) {
     rough = 0.24 + 0.2 * mid.r;
@@ -196,16 +195,16 @@ void main() {
     vec2 s = vec2(q.z, q.y) * 170.0;
     s.x += 0.5 * mod(floor(s.y), 2.0);
     vec2 cell = fract(s) - 0.5;
-    float scale = smoothstep(0.62, 0.3, length(cell + vec2(0.18, 0.0)));
-    float fine = smoothstep(0.004, 0.001, pixel);
-    albedo = mix(albedo, albedo * vec3(0.45, 0.4, 0.42), smoothstep(0.016, 0.06, q.y));
-    albedo = mix(albedo, vec3(0.62, 0.5, 0.44), smoothstep(0.004, -0.045, q.y) * 0.75);
+    float scale = ramp(0.62, 0.3, length(cell + vec2(0.18, 0.0)));
+    float fine = ramp(0.004, 0.001, pixel);
+    albedo = mix(albedo, albedo * vec3(0.45, 0.4, 0.42), ramp(0.016, 0.06, q.y));
+    albedo = mix(albedo, vec3(0.62, 0.5, 0.44), ramp(0.004, -0.045, q.y) * 0.75);
     albedo *= mix(1.0, 0.72 + 0.4 * scale, fine) * (0.85 + 0.3 * mid.r);
     height = scale * 0.0004 * fine;
     rough = 0.3;
   } else {
-    albedo = mix(albedo, ${color('hullCream')}, smoothstep(-0.004, 0.004, vSurface.z));
-    albedo = mix(albedo, albedo * vec3(0.55, 0.47, 0.35), smoothstep(0.45, 0.75, mid.r) * 0.6 * wear);
+    albedo = mix(albedo, ${color('hullCream')}, ramp(-0.004, 0.004, vSurface.z));
+    albedo = mix(albedo, albedo * vec3(0.55, 0.47, 0.35), ramp(0.45, 0.75, mid.r) * 0.6 * wear);
     rough = 0.38 + 0.35 * mid.r;
     height = mid.b * 0.0006 * detail;
   }
@@ -219,8 +218,8 @@ void main() {
   #ifdef DRY
     outside = 0.0; // manos, caña y pez no crían algas
   #endif
-  float wet = smoothstep(0.09, 0.03, level) * outside;
-  albedo = mix(albedo, ${color('algae')} * (0.35 + 0.5 * mid.b), smoothstep(0.045, -0.01, level) * 0.6 * outside);
+  float wet = ramp(0.09, 0.03, level) * outside;
+  albedo = mix(albedo, ${color('algae')} * (0.35 + 0.5 * mid.b), ramp(0.045, -0.01, level) * 0.6 * outside);
   albedo *= 1.0 - 0.35 * wet;
   rough = mix(rough, 0.16, wet * 0.85);
 
@@ -237,7 +236,7 @@ void main() {
       vec2 d = abs(hit - vec2(0.0, ${((CANOPY.back + CANOPY.front) / 2).toFixed(3)}))
         - vec2(${CANOPY.halfWidth.toFixed(3)}, ${((CANOPY.back - CANOPY.front) / 2).toFixed(3)});
       float soft = 0.012 + rise * 0.05;
-      shade = mix(0.06, 1.0, smoothstep(-soft, soft, max(d.x, d.y)));
+      shade = mix(0.06, 1.0, ramp(-soft, soft, max(d.x, d.y)));
     }
   #endif
 
@@ -254,7 +253,7 @@ void main() {
   vec2 cuv = vWorld.xz * 0.9 + vec2(vWorld.y * 1.3, vWorld.y * 0.7);
   float ripple = texture(uNoise, cuv + uTime * vec2(0.05, 0.035)).b - texture(uNoise, cuv * 1.13 - uTime * vec2(0.045, 0.03)).b;
   float caustic = pow(max(1.0 - abs(ripple) * 4.5, 0.0), 3.0);
-  lit += albedo * SUN_COLOR * caustic * max(0.35 - n.y, 0.0) * smoothstep(0.8, 0.0, vWorld.y) * ao * 0.19;
+  lit += albedo * SUN_COLOR * caustic * max(0.35 - n.y, 0.0) * ramp(0.8, 0.0, vWorld.y) * ao * 0.19;
 
   // Luz que atraviesa la lona.
   lit += vSurface.y * ${MATERIAL.translucency.toFixed(3)} * max(-ndl, 0.0) * SUN_COLOR * albedo * vec3(1.0, 0.92, 0.7) * 0.45;
@@ -275,7 +274,6 @@ void main() {
 }`;
 
 export function createSolidMaterial(shared, { uniforms = {}, defines = {} } = {}) {
-  if (SIMPLE) return new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   return new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,

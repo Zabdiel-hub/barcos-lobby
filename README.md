@@ -179,10 +179,3 @@ git push -u origin main
 ```
 
 Para jugarlo online, activa GitHub Pages en *Settings → Pages* con la rama `main` y la carpeta raíz.
-
-## Modo sencillo
-
-Si los efectos no arrancan en un equipo, el juego pasa solo a unos gráficos básicos (`src/visual/simple.js`) con la misma física y pesca, y muestra el motivo arriba a la derecha. Se recuerda en ese navegador.
-
-- `?modo=simple` lo fuerza.
-- `?modo=completo`, o el botón «probar efectos», vuelve a intentar los gráficos completos.

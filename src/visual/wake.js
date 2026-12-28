@@ -22,7 +22,7 @@ uniform float uTexel;
 uniform float uCourant;
 ${HULL_GLSL}
 
-float footprint(vec2 p, vec4 pose) { return smoothstep(0.1, -0.16, hullDistance(toBoat(p, pose))); }
+float footprint(vec2 p, vec4 pose) { return ramp(0.1, -0.16, hullDistance(toBoat(p, pose))); }
 
 void main() {
   vec4 c = texture(uPrevious, vUv);
@@ -39,15 +39,15 @@ void main() {
 
   // Los bordes del mapa absorben la onda en vez de reflejarla.
   vec2 edge = min(vUv, 1.0 - vUv);
-  h *= smoothstep(0.0, 0.05, min(edge.x, edge.y)) * 0.04 + 0.96;
+  h *= ramp(0.0, 0.05, min(edge.x, edge.y)) * 0.04 + 0.96;
 
   vec2 b = toBoat(p, uTo);
   float dist = hullDistance(b);
-  float skin = smoothstep(0.13, 0.0, abs(dist - 0.02));
+  float skin = ramp(0.13, 0.0, abs(dist - 0.02));
   float along = b.y / ${LENGTH.toFixed(3)};
-  float inject = skin * (uFoam.x * smoothstep(0.1, 0.45, along) + uFoam.z
-    + max(0.0, sign(b.x) * uFoam.w) * smoothstep(0.1, -0.3, along))
-    + uFoam.y * smoothstep(0.24, 0.05, length(b - vec2(0.0, -0.98)));
+  float inject = skin * (uFoam.x * ramp(0.1, 0.45, along) + uFoam.z
+    + max(0.0, sign(b.x) * uFoam.w) * ramp(0.1, -0.3, along))
+    + uFoam.y * ramp(0.24, 0.05, length(b - vec2(0.0, -0.98)));
   float foam = mix(c.b, (l.b + r.b + d.b + u.b) * 0.25, 0.12) * 0.986 - 0.0012;
   foam = clamp(max(foam, inject), 0.0, 1.0);
 
@@ -55,7 +55,7 @@ void main() {
     float r = length(p - uDrop.xy);
     float x2 = r * r / 0.035;
     h += uDrop.z * (1.0 - x2) * exp(-x2);
-    foam = max(foam, uDrop.w * smoothstep(0.36, 0.1, r));
+    foam = max(foam, uDrop.w * ramp(0.36, 0.1, r));
   }
 
   gl_FragColor = vec4(clamp(h, -0.2, 0.2), c.r, foam, 1.0);

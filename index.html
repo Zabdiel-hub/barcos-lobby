@@ -20,25 +20,16 @@
     // Script clásico a propósito: avisa aunque el navegador no pueda cargar los módulos.
     (function () {
       var handled = false;
+      var system = (navigator.userAgent.match(/OS [\d_]+|Android [\d.]+|Windows/) || ['?'])[0];
       function showError(message, detail) {
         var box = document.getElementById('error');
         box.textContent = message + (detail ? ' [' + detail + ']' : '');
         box.hidden = false;
       }
-      // Si los efectos fallan se pasa al modo sencillo; solo si también falla se muestra el error.
       window.gameFailed = function (reason) {
         if (handled) return;
         handled = true;
-        var simple = /modo=simple/.test(location.search);
-        try {
-          simple = simple || (localStorage.getItem('barcos.modo') === 'simple' && !/modo=completo/.test(location.search));
-          if (!simple) {
-            localStorage.setItem('barcos.modo', 'simple');
-            localStorage.setItem('barcos.fallo', reason);
-          }
-        } catch (e) { /* sin almacenamiento: basta con la dirección */ }
-        if (simple) showError('El juego no ha podido arrancar. Haz una captura de este mensaje.', reason);
-        else location.replace(location.pathname + '?modo=simple');
+        showError('El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · v8 · ' + system);
       };
       if (location.protocol === 'file:') {
         handled = true;
