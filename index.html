@@ -33,10 +33,10 @@
       var stage = 'descargando';
       window.gameStage = function (text) { stage = text; stageAt = performance.now(); tick(); };
       window.gameNote = function () {
-        try { if (!window.gameReady) sessionStorage.setItem('barcos.paso', stage); } catch (e) { /* sin almacenamiento */ }
+        try { localStorage.setItem('barcos.paso', stage + ' ' + new Date().toLocaleTimeString()); } catch (e) { /* sin almacenamiento */ }
       };
       function firstCut() {
-        try { return sessionStorage.getItem('barcos.paso') || ''; } catch (e) { return ''; }
+        try { return localStorage.getItem('barcos.paso') || ''; } catch (e) { return ''; }
       }
       var stageAt = 0;
       function tick() {
@@ -51,9 +51,12 @@
         if (handled) return;
         handled = true;
         var blocked = /gráficos cortados|sin WebGL/.test(reason);
+        if (/gráficos cortados/.test(reason) && !/al abrir/.test(reason)) window.gameNote();
         showError(blocked
-          ? 'El navegador no deja usar los gráficos 3D ahora mismo. Cierra del todo Safari (desliza la app hacia arriba) y vuelve a abrir el juego.'
-          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · primero en ' + firstCut() : '') + ' · v12 · ' + system);
+          ? /básico no/.test(reason)
+            ? 'Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software.'
+            : 'El navegador ha cortado los gráficos 3D. Cierra del todo Safari (desliza la app hacia arriba) y vuelve a abrir el juego.'
+          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v13 · ' + system);
       };
       if (location.protocol === 'file:') {
         handled = true;

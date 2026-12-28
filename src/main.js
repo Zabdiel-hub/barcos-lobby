@@ -14,11 +14,12 @@ const boat = createBoat();
 const previous = createBoat();
 const pose = { x: 0, z: 0, heading: 0 };
 
+let fishing = null;
 const input = createInput({
   onReset() {
     Object.assign(boat, createBoat());
     Object.assign(previous, boat);
-    fishing.cancel();
+    fishing?.cancel(); // aún cargando: no hay pesca que cancelar
     rig.snap(boat);
   },
 });
@@ -32,82 +33,87 @@ function stage(text) {
   });
 }
 
-await stage('abriendo los gráficos');
-const { canvas, gl } = await openContext(document.getElementById('game'));
-await stage('construyendo la escena');
-const view = createPresentation({
-  canvas,
-  gl,
-  qualityPanel: document.getElementById('quality'),
-  lobby: LOBBY,
-  camera: rig.camera,
-});
-await stage('construyendo la caña');
-const fishing = createFishingMode({
-  canvas,
-  hud: {
-    help: document.getElementById('help'),
-    tension: document.getElementById('tension'),
-    notice: document.getElementById('notice'),
-  },
-  rig,
-  view,
-});
-const touch = createTouchControls(document.getElementById('touch'), {
-  onFish: fishing.toggle,
-  onActive: fishing.useTouchHelp,
-});
-const intent = { throttle: 0, steer: 0, brake: false };
-rig.snap(boat);
-await view.prepare(stage);
+// Dentro de una función y no con await suelto en el módulo: Safari no avisa de los errores
+// que ocurren ahí (bugs.webkit.org 258662) y la carga parecía atascada.
+async function run() {
+  await stage('abriendo los gráficos');
+  const { canvas, gl } = await openContext(document.getElementById('game'));
+  await stage('construyendo la escena');
+  const view = createPresentation({
+    canvas,
+    gl,
+    qualityPanel: document.getElementById('quality'),
+    lobby: LOBBY,
+    camera: rig.camera,
+  });
+  await stage('construyendo la caña');
+  fishing = createFishingMode({
+    canvas,
+    hud: {
+      help: document.getElementById('help'),
+      tension: document.getElementById('tension'),
+      notice: document.getElementById('notice'),
+    },
+    rig,
+    view,
+  });
+  const touch = createTouchControls(document.getElementById('touch'), {
+    onFish: fishing.toggle,
+    onActive: fishing.useTouchHelp,
+  });
+  const intent = { throttle: 0, steer: 0, brake: false };
+  rig.snap(boat);
+  await view.prepare(stage);
 
-const stats = document.getElementById('stats');
-let statsTime = 0;
-let statsFrames = 0;
-function updateStats(elapsed) {
-  statsTime += elapsed;
-  statsFrames++;
-  if (statsTime < 0.25) return;
-  const speed = forwardSpeed(boat);
-  const fps = Math.round(statsFrames / statsTime);
-  stats.textContent = `${fps} FPS\n${(Math.abs(speed) < 0.05 ? 0 : speed).toFixed(1)} m/s`;
-  statsTime = 0;
-  statsFrames = 0;
-}
-
-let last = performance.now();
-let accumulator = 0;
-
-function frame(now) {
-  const elapsed = Math.max(0, (now - last) / 1000);
-  const dt = Math.min(elapsed, MAX_FRAME);
-  last = now;
-
-  touch.setFishing(rig.firstPerson);
-  const control = fishing.control(touch.merge(input, intent));
-
-  // Física a paso fijo: se comporta igual a 30, 60 o 144 Hz.
-  accumulator += dt;
-  while (accumulator >= FIXED_DT) {
-    Object.assign(previous, boat);
-    stepBoat(boat, control, LOBBY, FIXED_DT);
-    accumulator -= FIXED_DT;
+  const stats = document.getElementById('stats');
+  let statsTime = 0;
+  let statsFrames = 0;
+  function updateStats(elapsed) {
+    statsTime += elapsed;
+    statsFrames++;
+    if (statsTime < 0.25) return;
+    const speed = forwardSpeed(boat);
+    const fps = Math.round(statsFrames / statsTime);
+    stats.textContent = `${fps} FPS\n${(Math.abs(speed) < 0.05 ? 0 : speed).toFixed(1)} m/s`;
+    statsTime = 0;
+    statsFrames = 0;
   }
 
-  // Interpolar entre los dos últimos pasos elimina el micro-tirón visual.
-  const t = accumulator / FIXED_DT;
-  pose.x = previous.x + (boat.x - previous.x) * t;
-  pose.z = previous.z + (boat.z - previous.z) * t;
-  pose.heading = previous.heading + (boat.heading - previous.heading) * t;
+  let last = performance.now();
+  let accumulator = 0;
 
-  view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt));
-  // iOS puede parar la gráfica sin avisar: se seguiría «dibujando» sobre una pantalla vacía.
-  if (window.gameFrames === 5) {
-    if (view.visible()) window.gameReady = true;
-    else window.gameFailed?.('gráficos cortados sin aviso');
+  function frame(now) {
+    const elapsed = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(elapsed, MAX_FRAME);
+    last = now;
+
+    touch.setFishing(rig.firstPerson);
+    const control = fishing.control(touch.merge(input, intent));
+
+    // Física a paso fijo: se comporta igual a 30, 60 o 144 Hz.
+    accumulator += dt;
+    while (accumulator >= FIXED_DT) {
+      Object.assign(previous, boat);
+      stepBoat(boat, control, LOBBY, FIXED_DT);
+      accumulator -= FIXED_DT;
+    }
+
+    // Interpolar entre los dos últimos pasos elimina el micro-tirón visual.
+    const t = accumulator / FIXED_DT;
+    pose.x = previous.x + (boat.x - previous.x) * t;
+    pose.z = previous.z + (boat.z - previous.z) * t;
+    pose.heading = previous.heading + (boat.heading - previous.heading) * t;
+
+    view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt));
+    // iOS puede parar la gráfica sin avisar: se seguiría «dibujando» sobre una pantalla vacía.
+    if (window.gameFrames === 5) {
+      if (view.visible()) window.gameReady = true;
+      else window.gameFailed?.('gráficos cortados sin aviso');
+    }
+    updateStats(elapsed);
+    window.gameFrames = (window.gameFrames ?? 0) + 1; // index.html vigila que avance
+    requestAnimationFrame(frame);
   }
-  updateStats(elapsed);
-  window.gameFrames = (window.gameFrames ?? 0) + 1; // index.html vigila que avance
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+run().catch((error) => setTimeout(() => { throw error; })); // llega a index.html como un error normal
