@@ -15,7 +15,7 @@ export function createSpray(shared) {
   geometry.setAttribute('aLook', look); // tamaño (m), giro
   const uScale = { value: 1 };
   const points = new THREE.Points(geometry, new THREE.ShaderMaterial({
-    uniforms: { uSun: shared.uSun, uScale },
+    uniforms: { uWaterLight: shared.uWaterLight, uScale },
     vertexShader: /* glsl */ `
       attribute vec2 aLook;
       uniform float uScale;
@@ -27,11 +27,12 @@ export function createSpray(shared) {
       }`,
     fragmentShader: /* glsl */ `
       varying float vTurn;
+      uniform vec3 uWaterLight;
       void main() {
         vec2 p = gl_PointCoord - 0.5;
         p = mat2(cos(vTurn), sin(vTurn), -sin(vTurn), cos(vTurn)) * p;
         if (length(p * vec2(1.0, 2.1)) > 0.45 + 0.05 * sin(p.x * 30.0 + vTurn)) discard;
-        gl_FragColor = vec4(vec3(0.75, 0.8, 0.8), 1.0);
+        gl_FragColor = vec4(vec3(0.75, 0.8, 0.8) * uWaterLight, 1.0);
       }`,
   }));
   points.frustumCulled = false;

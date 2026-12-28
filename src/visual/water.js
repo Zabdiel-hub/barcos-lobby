@@ -90,8 +90,25 @@ vec2 rings(vec2 p) {
   return ring(p, uRings[0]) + ring(p, uRings[1]) + ring(p, uRings[2]) + ring(p, uRings[3]);
 }
 
+// Anillos de lluvia: uno por celda y ciclo, en un punto al azar.
+vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+vec2 drops(vec2 p, float cell, float rate) {
+  vec2 q = p / cell;
+  vec2 id = mod(floor(q), 289.0);
+  float c = uTime * rate + hash2(id).x * 7.0;
+  float turn = mod(floor(c), 97.0);
+  float age = fract(c);
+  vec2 h = hash2(id + turn * 1.7);
+  vec2 d = fract(q) - (0.5 + 0.34 * (h - 0.5));
+  float r = length(d) + 1e-3;
+  float front = age * 0.31;
+  float wave = sin((r - front) * 52.0) * ramp(0.1, 0.0, abs(r - front)) * (1.0 - age) * (1.0 - age);
+  return d / r * wave * step(fract(h.x * 13.0 + h.y * 7.0), uWeather.x);
+}
+
 void main() {
   vec2 p = vWorld.xz;
+
   vec2 boat = toBoat(p, uBoat);
   float hull = hullDistance(boat);
   if (hull < -0.085 && boat.y < 0.5) discard; // el interior del bote es hueco (la proa va por encima)
@@ -115,11 +132,15 @@ void main() {
   // Rachas: zonas algo más rizadas y otras más lisas.
   float gust = 0.65 + 0.7 * texture(uNoise, p * 0.03 + t * 0.004).r;
   vec2 grad = waves(p).yz + wakeGrad + rings(p) + fine.xy * uTune.x * gust;
+  if (uWeather.x > 0.01) {
+    vec2 rain = drops(p, 0.17, 1.7) + drops(p + 3.37, 0.12, 2.1) + drops(p * 0.98 + 7.91, 0.23, 1.4);
+    grad += rain * 0.55 * ramp(9.0, 2.0, dist);
+  }
   vec3 n = normalize(vec3(-grad.x, 1.0, -grad.y));
   float nv = max(dot(n, v), 0.02);
 
   // Sombra blanda del toldo.
-  vec2 lit = p + uSun.xz / uSun.y * ${CANOPY.height.toFixed(3)};
+  vec2 lit = p + uSun.xz / max(uSun.y, 0.2) * ${CANOPY.height.toFixed(3)};
   vec2 cd = abs(toBoat(lit, uBoat) + vec2(0.0, ${((CANOPY.back + CANOPY.front) / 2).toFixed(3)}))
     - vec2(${CANOPY.halfWidth.toFixed(3)}, ${((CANOPY.back - CANOPY.front) / 2).toFixed(3)});
   float sunlit = ramp(-0.12, 0.14, max(cd.x, cd.y));
@@ -129,6 +150,7 @@ void main() {
   float back = pow(max(dot(-v, uSun), 0.0), 3.0);
   vec3 body = ${color('waterDeep')} * (0.75 + 0.25 * nv);
   body += ${color('waterScatter')} * uTune2.x * (0.1 + 0.3 * crest * (0.35 + back)) * mix(0.45, 1.0, sunlit);
+  body *= uWaterLight;
 
   #ifdef MIRROR
     vec2 suv = gl_FragCoord.xy / uResolution + grad * vec2(0.07, 0.05) * min(1.0, 5.0 / dist);
@@ -152,7 +174,7 @@ void main() {
 
   // Sol: microfacetas GGX. La rugosidad crece con la distancia, donde el rizo ya no se resuelve.
   vec3 h = normalize(v + uSun);
-  float rough = uTune.z + min(dist * 0.004, 0.16);
+  float rough = uTune.z + min(dist * 0.004, 0.16) + 0.1 * uWeather.x;
   float a2 = rough * rough * rough * rough;
   float nh = max(dot(n, h), 0.0);
   float q = nh * nh * (a2 - 1.0) + 1.0;
@@ -165,8 +187,8 @@ void main() {
   float amount = clamp(wake.b * uTune2.y, 0.0, 1.0);
   float foam = ramp(1.0 - amount * 0.95, 1.22 - amount * 0.75, lace) * ramp(0.02, 0.15, amount);
   float light = max(dot(n, uSun), 0.0) * sunlit;
-  col = mix(col, vec3(0.62, 0.66, 0.66) * (0.3 + light * SUN_COLOR * 0.42), foam * 0.92);
-  col += ${color('waterScatter')} * amount * 0.12; // burbujas bajo la superficie
+  col = mix(col, vec3(0.62, 0.66, 0.66) * (0.3 * uWaterLight + light * SUN_COLOR * 0.42), foam * 0.92);
+  col += ${color('waterScatter')} * uWaterLight * amount * 0.12; // burbujas bajo la superficie
 
   // Oclusión de contacto con casco y pilotes.
   col *= mix(0.45, 1.0, ramp(-0.03, 0.14, hull));

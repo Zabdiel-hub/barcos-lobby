@@ -2,6 +2,7 @@
 // pulsación, porque el navegador no deja sonar nada antes.
 import { createMusic } from './music.js';
 import { createRoom } from './room.js';
+import { createSea } from './sea.js';
 
 const MUTE_KEY = 'pesca.musica';
 const between = (a, b) => a + Math.random() * (b - a);
@@ -90,6 +91,8 @@ export function createSound(button) {
   let audio = null;
   let effects = null;
   let music = null;
+  let room = null;
+  let sea = null;
   let click = 0;
   let playing = false;
   let muted = false;
@@ -100,7 +103,7 @@ export function createSound(button) {
       const Context = window.AudioContext ?? window.webkitAudioContext;
       if (!Context) return;
       audio = new Context();
-      const room = createRoom(audio);
+      room = createRoom(audio);
       effects = createEffects(audio, room.effects);
       music = createMusic(audio, room.music);
       music.setMuted(muted);
@@ -134,7 +137,7 @@ export function createSound(button) {
 
   return {
     unlock,
-    /** Empieza la música: al pulsar Jugar. */
+    /** Empiezan la música y el mar: al pulsar Jugar. */
     start() {
       playing = true;
       unlock();
@@ -145,6 +148,12 @@ export function createSound(button) {
     flop: (strength, size) => effects?.flop(strength, size),
     rise: () => effects?.rise(),
     snap: () => effects?.snap(),
+    /** Mar y lluvia. speed: m/s del barco · rain: 0..1. Se llama en cada fotograma. */
+    ambience(speed, rain) {
+      if (!playing || !audio || audio.state !== 'running') return;
+      sea ??= createSea(audio, room.sea);
+      sea.update(speed, rain);
+    },
     /** Se llama en cada fotograma. reel: 0..1, ritmo de la manivela · run: 0..1, línea que saca el pez. */
     update(dt, reel, run) {
       if (!audio || audio.state !== 'running') return;

@@ -1,7 +1,7 @@
 // Uniforms y funciones GLSL comunes a todos los materiales.
 import * as THREE from '../three.js';
 import { RAMP_GLSL } from './ramp.js';
-import { FOG, PALETTE, SUN } from './settings.js';
+import { FOG, PALETTE } from './settings.js';
 import { WAVES_GLSL } from './waves.js';
 
 const vec3 = (c) => {
@@ -17,7 +17,19 @@ export function createSharedUniforms(noise, lobby) {
   return {
     uTime: { value: 0 },
     uNoise: { value: noise },
-    uSun: { value: new THREE.Vector3(...SUN.direction).normalize() },
+    // Cielo y luz: los mueve sky.js.
+    uSun: { value: new THREE.Vector3(0, 1, 0) },    // hacia la luz principal: sol o luna
+    uSunColor: { value: new THREE.Color() },        // ya multiplicado por su fuerza
+    uSunPos: { value: new THREE.Vector3(0, 1, 0) }, // hacia el sol, aunque se haya puesto
+    uMoon: { value: new THREE.Vector4(0, 1, 0, 0) }, // dirección y visibilidad
+    uDisc: { value: new THREE.Color() },
+    uSkyHigh: { value: new THREE.Color() },
+    uSkyHaze: { value: new THREE.Color() },
+    uSkyGlow: { value: new THREE.Color() },
+    uAmbient: { value: new THREE.Color() },
+    uWaterLight: { value: new THREE.Color() },
+    uSkyTune: { value: new THREE.Vector3(1, 0, 1) }, // resplandor, estrellas, exposición
+    uWeather: { value: new THREE.Vector3() },        // lluvia, mojado, nubes (0..1)
     uBoat: { value: new THREE.Vector4(0, 0, 0, 1) }, // x, z, sin, cos
     uLobby: { value: new THREE.Vector2(lobby.size / 2, lobby.shape === 'circle' ? 1 : 0) },
   };
@@ -30,7 +42,16 @@ uniform sampler2D uNoise;
 uniform vec3 uSun;
 uniform vec4 uBoat;
 uniform vec2 uLobby;
-const vec3 SUN_COLOR = ${vec3(SUN.color)} * ${float(SUN.intensity)};
+uniform vec3 uSunColor;
+uniform vec3 uSunPos;
+uniform vec3 uSkyHigh;
+uniform vec3 uSkyHaze;
+uniform vec3 uSkyGlow;
+uniform vec3 uAmbient;
+uniform vec3 uWaterLight;
+uniform vec3 uSkyTune;
+uniform vec3 uWeather;
+#define SUN_COLOR uSunColor
 
 ${WAVES_GLSL}
 
@@ -41,12 +62,19 @@ float lobbyDistance(vec2 p) {
 
 vec3 skyColor(vec3 d) {
   float up = clamp(d.y, 0.0, 1.0);
-  float toSun = max(dot(normalize(vec3(d.x, 0.0, d.z) + 1e-5), normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
-  vec3 c = mix(${color('skyHaze')}, ${color('skyHigh')}, ramp(0.0, 0.55, up));
-  c = mix(c, ${color('skyGlow')}, pow(toSun, 3.0) * exp(-up * 3.5) * 0.45);
+  float toSun = max(dot(normalize(vec3(d.x, 0.0, d.z) + 1e-5), normalize(vec3(uSunPos.x, 0.0, uSunPos.z))), 0.0);
+  vec3 c = mix(uSkyHaze, uSkyHigh, ramp(0.0, 0.48, up));
+  float near = pow(toSun, 3.0) * exp(-up * 3.5);
+  c = mix(c, uSkyGlow, min(near * 0.75 * uSkyTune.x, 0.95));
   float a = atan(d.x, d.z);
-  float clouds = textureLod(uNoise, vec2(a * 0.3183099, up * 1.1 + uTime * 0.002), 1.0).r; // periódico en a
-  return c * (0.7 + 0.6 * clouds);
+  float slow = uTime * 0.002;
+  float clouds = textureLod(uNoise, vec2(a * 0.3183099, up * 1.1 + slow), 1.0).r; // periódico en a
+  float wisps = textureLod(uNoise, vec2(a * 0.6366198 + slow, up * 3.4 - slow), 1.0).g;
+  // Nubes alargadas: junto al sol bajo se encienden; lejos, toman el color del horizonte.
+  float cover = ramp(0.44 - 0.3 * uWeather.z, 0.7 - 0.15 * uWeather.z, clouds * 0.55 + wisps * 0.45) * ramp(0.0, 0.08, up);
+  vec3 cloudColor = mix(uSkyHaze * 1.12, uSkyGlow * 1.25, min(toSun * toSun * exp(-up * 1.6) * uSkyTune.x, 1.0));
+  c = mix(c, cloudColor, cover * mix(0.8, 0.3, uWeather.z));
+  return c * (0.76 + 0.48 * clouds);
 }`;
 
 export const FOG_GLSL = /* glsl */ `
@@ -62,7 +90,7 @@ vec2 marchFog(vec3 from, vec3 dir, float dist, float jitter) {
     float n = textureLod(uNoise, p.xz * 0.035 + vec2(uTime * 0.006, uTime * 0.003), 1.0).r;
     float outside = ramp(-2.5, 9.0, lobbyDistance(p.xz));
     float density = mix(${float(FOG.inside)}, ${float(FOG.outside)}, outside)
-      * exp(-max(p.y, 0.0) / ${float(FOG.height)}) * (1.0 + ${float(FOG.variation)} * (n * 2.0 - 1.0));
+      * exp(-max(p.y, 0.0) / ${float(FOG.height)}) * (1.0 + ${float(FOG.variation)} * (n * 2.0 - 1.0)) * (1.0 + 1.2 * uWeather.x);
     depth += density * stepLen;
     light += n * density;
     weight += density;

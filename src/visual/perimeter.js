@@ -94,6 +94,7 @@ export function createPerimeter(shared, absorption, lobby) {
   const cordMesh = new THREE.Mesh(cord.build(), fixed);
   for (const mesh of [pileMesh, buoyMesh]) mesh.layers.enable(1);
   group.add(pileMesh, buoyMesh, cordMesh, lilies, leaves);
+  group.userData.instanced = [{ mesh: pileMesh, each: 3 }, { mesh: buoyMesh, each: 2, floats: true }]; // donde salpica la lluvia
 
   return group;
 }

@@ -282,6 +282,20 @@ void main() {
   albedo *= 1.0 - 0.35 * wet;
   rough = mix(rough, 0.16, wet * 0.85);
 
+  // Lluvia: lo que mira al cielo y no está a cubierto se oscurece y brilla.
+  if (uWeather.y > 0.01) {
+    float open = ramp(-0.15, 0.45, n.y);
+    #ifdef BOAT
+      vec2 roof = abs(vLocal.xz - vec2(0.0, ${((CANOPY.back + CANOPY.front) / 2).toFixed(3)}))
+        - vec2(${CANOPY.halfWidth.toFixed(3)}, ${((CANOPY.back - CANOPY.front) / 2).toFixed(3)});
+      if (vLocal.y < ${(CANOPY.height - 0.03).toFixed(3)}) open *= ramp(-0.05, 0.03, max(roof.x, roof.y));
+    #endif
+    float soaked = uWeather.y * open;
+    float absorbent = kind == ${KIND.skin} || kind == ${KIND.fish} || kind == ${KIND.metal} ? 0.08 : 0.36;
+    albedo *= 1.0 - absorbent * soaked;
+    rough = mix(rough, 0.2 + 0.18 * mid.b, soaked * 0.8);
+  }
+
   n = bump(n, height * ${MATERIAL.relief.toFixed(3)});
 
   float ao = vSurface.x * (1.0 - 0.25 * crack * float(kind == ${KIND.wood}));
@@ -307,7 +321,7 @@ void main() {
 
   // Ambiente: cielo por arriba, agua verdosa por abajo.
   float up = n.y * 0.5 + 0.5;
-  vec3 ambient = mix(${color('waterScatter')} * 0.45 + 0.03, vec3(0.42, 0.5, 0.58), up);
+  vec3 ambient = mix((${color('waterScatter')} * 0.45 + 0.03) * uWaterLight, uAmbient, up);
   vec3 lit = albedo * (SUN_COLOR * direct * 0.8 + ambient * ao);
 
   // Cáusticas: el sol rebota en las olas y baila sobre el casco y el envés del toldo.
@@ -329,7 +343,7 @@ void main() {
   lit += SUN_COLOR * min(spec, 4.0) * sun;
   float fresnel = (f0 + (1.0 - f0) * pow(1.0 - nv, 5.0)) * (1.0 - rough) * (1.0 - rough);
   vec3 r = reflect(-v, n);
-  lit += fresnel * ao * mix(${color('waterDeep')}, skyColor(vec3(r.x, max(r.y, 0.0), r.z)), ramp(-0.12, 0.12, r.y));
+  lit += fresnel * ao * mix(${color('waterDeep')} * uWaterLight, skyColor(vec3(r.x, max(r.y, 0.0), r.z)), ramp(-0.12, 0.12, r.y));
 
   gl_FragColor = vec4(lit, uPass == 2 ? exp(min(vWorld.y, 0.0) * uAbsorption) : 1.0);
 }`;

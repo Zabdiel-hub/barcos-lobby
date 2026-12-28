@@ -63,6 +63,31 @@ ${COMMON_GLSL}
 ${DEPTH_GLSL}
 ${FOG_GLSL}
 
+uniform vec4 uMoon;
+uniform vec3 uDisc;
+float hash3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+
+// Sol, luna y estrellas: solo en el fondo, no en los reflejos.
+vec3 skyLights(vec3 d) {
+  float s = max(dot(d, uSunPos), 0.0);
+  vec3 c = uDisc * (pow(s, 900.0) * 1.6 + pow(s, 70.0) * 0.26);
+  float m = dot(d, uMoon.xyz);
+  if (uMoon.w > 0.0) {
+    float seas = textureLod(uNoise, d.xy * 5.0 + 0.3, 0.0).r;
+    c += vec3(0.62, 0.7, 0.82) * uMoon.w * (ramp(0.99952, 0.99962, m) * (0.5 + 0.7 * seas) + pow(max(m, 0.0), 500.0) * 0.12);
+  }
+  if (uSkyTune.y > 0.0 && d.y > 0.0) {
+    vec3 q = d * 75.0;
+    vec3 id = floor(q);
+    float h = hash3(id);
+    float r = length(fract(q) - 0.5 - 0.3 * (vec3(hash3(id + 7.0), hash3(id + 13.0), hash3(id + 23.0)) - 0.5));
+    float twinkle = 0.75 + 0.25 * sin(uTime * (1.5 + 3.0 * h) + h * 90.0);
+    c += vec3(0.75, 0.85, 1.0) * step(0.93, h) * ramp(0.16, 0.03, r) * (0.12 + 7.0 * (h - 0.93)) * twinkle * uSkyTune.y
+      * ramp(0.02, 0.25, d.y) * step(m, 0.9995);
+  }
+  return c;
+}
+
 vec3 aces(vec3 x) { // ACES Filmic, ajuste RRT+ODT de Stephen Hill
   x = mat3(0.59719, 0.076, 0.0284, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * x;
   x = (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.432951) + 0.238081);
@@ -96,8 +121,12 @@ void main() {
   vec3 c = z >= 1.0 ? skyColor(dir) : texture(uScene, vUv).rgb;
   c *= mix(vec3(0.1, 0.085, 0.08), vec3(1.0), air.x); // la oclusión tiende a sombra cálida
   vec3 haze = skyColor(normalize(vec3(dir.x, 0.04, dir.z))) * (0.55 + 0.7 * air.z);
-  c = mix(haze, c, air.y);
-  c = aces(c * ${POST.exposure.toFixed(3)} * 1.6);
+  c = mix(haze, c, z >= 1.0 ? mix(air.y, 1.0, 0.55) : air.y); // el cielo asoma sobre la bruma
+  if (z >= 1.0) c += skyLights(dir) * mix(0.35, 1.0, air.y);
+  c = aces(c * ${POST.exposure.toFixed(3)} * 1.6 * uSkyTune.z);
+  // El disco del sol va después de ACES, para que no se queme a blanco: más rojo cuanto más bajo.
+  if (z >= 1.0) c = mix(c, mix(vec3(1.0, 0.42, 0.13), vec3(1.0, 0.86, 0.6), ramp(0.0, 0.35, uSunPos.y)),
+    ramp(0.99935, 0.9995, dot(dir, uSunPos)) * min(uDisc.r * 1.5, 1.0) * ramp(-0.01, 0.01, dir.y));
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
 }`;
 
@@ -129,7 +158,8 @@ vec3 smoothEdges() {
 void main() {
   vec3 c = smoothEdges();
   vec2 e = vUv - 0.5;
-  c *= 1.0 - ${POST.vignette.toFixed(3)} * ramp(0.12, 0.62, dot(e, e) * 1.5);
+  float bright = max(c.r, max(c.g, c.b));
+  c *= mix(1.0 - ${POST.vignette.toFixed(3)} * ramp(0.12, 0.62, dot(e, e) * 1.5), 1.0, ramp(0.8, 1.0, bright)); // el sol y la luna no se apagan
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; // evita bandas
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -193,13 +223,15 @@ export function createPost(renderer, shared) {
 
     /** Destino de la escena: los materiales se compilan para él. */
     get target() { return sceneTarget; },
+    get mixed() { return mixedTarget; },
     compile() {
       if (quality.aoSamples) compilePass(renderer, atmosphere, airTarget);
       compilePass(renderer, combine, mixedTarget);
       compilePass(renderer, finish, null);
     },
 
-    render(scene, camera) {
+    /** overlay(profundidad): se dibuja encima de la mezcla, antes del suavizado. */
+    render(scene, camera, overlay) {
       renderer.setRenderTarget(sceneTarget);
       renderer.render(scene, camera);
       depthUniforms.uInverseProjection.value.copy(camera.projectionMatrixInverse);
@@ -208,6 +240,7 @@ export function createPost(renderer, shared) {
 
       if (quality.aoSamples) runPass(renderer, atmosphere, airTarget);
       runPass(renderer, combine, mixedTarget);
+      overlay(sceneTarget.depthTexture);
       runPass(renderer, finish, null);
     },
   };

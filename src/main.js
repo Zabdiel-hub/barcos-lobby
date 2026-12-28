@@ -118,6 +118,7 @@ async function run() {
     pose.heading = previous.heading + (boat.heading - previous.heading) * t;
 
     view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt));
+    sound.ambience(forwardSpeed(boat), view.raining);
     // iOS puede parar la gráfica sin avisar: se seguiría «dibujando» sobre una pantalla vacía.
     if (window.gameFrames === 5) {
       if (view.visible()) {

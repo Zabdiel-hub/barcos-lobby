@@ -157,7 +157,8 @@ export function createRod(material, createArmMaterial) {
   const rightArm = createArm(buildRightHand(), createArmMaterial);
   const leftArm = createArm(buildLeftHand(), createArmMaterial);
   const left = leftArm.mesh;
-  pivot.add(new THREE.Mesh(buildHandle(), material), rotor, rightArm.mesh, crank, left, blank, guides, wraps);
+  const handle = new THREE.Mesh(buildHandle(), material);
+  pivot.add(handle, rotor, rightArm.mesh, crank, left, blank, guides, wraps);
   const elbow = new THREE.Vector3();
 
 
@@ -182,6 +183,7 @@ export function createRod(material, createArmMaterial) {
 
   return {
     pivot,
+    exposed: [handle, rightArm.mesh, left], // donde salpica la lluvia
     /** Puntos del sedal pegados a la caña: bobina, anillas y punta. */
     path: Array.from({ length: GUIDES.length + 1 }, () => new THREE.Vector3()),
     tip: new THREE.Vector3(),

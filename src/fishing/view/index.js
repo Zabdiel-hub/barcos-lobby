@@ -18,12 +18,13 @@ const BACK = { x: 0.23, y: -0.13, z: -0.34, lift: 2.05, yaw: -0.12 };
 const KEYS = Object.keys(IDLE);
 const WARM_UP = pickCatch(Math.random, SPECIES.filter((s) => s.id === 'dorado'));
 
-export function createFishingView({ scene, shared, absorption }, lineNodes) {
+export function createFishingView({ scene, shared, absorption, rain }, lineNodes) {
   const material = createSolidMaterial(shared, { defines: { DRY: '' }, uniforms: { uAbsorption: absorption } });
   const rig = new THREE.Group();
   rig.scale.setScalar(ROD.scale);
   const rod = createRod(material, (uniforms) => createSolidMaterial(shared, { defines: { DRY: '', ARM: '' }, uniforms: { uAbsorption: absorption, ...uniforms } }));
   rig.add(rod.pivot);
+  for (const mesh of rod.exposed) rain.addObject(mesh, mesh.geometry, 80, { tilts: true });
   rig.visible = false;
   const line = createLineMesh(shared, rod.path.length - 1 + lineNodes);
   line.mesh.visible = false;

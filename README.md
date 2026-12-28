@@ -75,6 +75,8 @@ motion.js             Cabeceo, balanceo y flotación
 water.js, waves.js, ripples.js   Agua
 wake.js               Estela: ecuación de onda en la GPU
 spray.js              Salpicaduras
+sky.js                Hora del día: sol, luna, colores del cielo y si llueve
+rain.js               Lluvia, gotas que rebotan e impactos
 solidMaterial.js      Madera, pintura gastada, lona, cabo y plástico
 mirror.js             Reflejo y refracción a baja resolución
 post.js, pass.js      Oclusión, niebla, ACES, FXAA y viñeta
@@ -97,6 +99,7 @@ view/fishLooks.js     Silueta, aletas y colores de cada especie
 Sonido (src/audio/)
 sound.js              Agua, coletazos, carrete y botón de música; todo sintetizado
 music.js              Guitarra tranquila generada al vuelo
+sea.js                Mar envolvente, casco y lluvia
 room.js               Eco y volumen de efectos y música
 
 test/                 Tests de la física del barco y de la pesca
@@ -121,6 +124,7 @@ En `src/fishing/settings.js`:
 - **Especies:** `weight` en `species.js` marca lo a menudo que pica cada una. `speciesAt(x, z)` en `FishingSystem` permite limitar especies por zona.
 - **Captura:** `LANDING` marca los segundos de cada parte; `hold` es el tiempo que se enseña el pez.
 - **Música:** tecla M o botón «Música». El volumen es `VOLUME` en `music.js`; el ritmo, `BEAT`.
+- **Mar y lluvia:** los volúmenes están en `SEA`, en `sea.js`.
 - **Espera de la picada:** `BITE.minWait` y `BITE.maxWait`, en segundos.
 - **Distancia de lance:** `CAST.minDistance` y `CAST.maxDistance`.
 - **Altura y ángulo de la vista:** `CAMERA_FP.eye` y `CAMERA_FP.basePitch`.
@@ -132,10 +136,15 @@ En `src/fishing/settings.js`:
 
 En `src/visual/settings.js`. Recarga la página para ver los cambios.
 
+Para ver una hora concreta sin esperar, abre el juego con `?hora=0.55` (0 a 1; el atardecer está entre 0.5 y 0.62). Con `?lluvia` llueve todas las tardes y la partida empieza justo antes.
+
 | Parámetro | Qué hace |
 | --- | --- |
 | `PALETTE` | Todos los colores, en sRGB |
-| `SUN` | Dirección, color e intensidad de la luz |
+| `DAY.length`, `.start` | Segundos que dura un día (300) y hora a la que empieza la partida |
+| `DAY.keys` | Colores, luz y exposición a cada hora |
+| `DAY.rainChance` | Probabilidad de lluvia por tarde (0.125 = 12,5 %) |
+| `QUALITY.*.rain` | Cantidad de lluvia en cada calidad |
 | `CAMERA_VIEW` | Distancia, altura y campo de visión |
 | `WAVES` | Olas largas; mueven a la vez el agua y la panga |
 | `WATER.ripple`, `.speed` | Altura y velocidad del rizado fino |

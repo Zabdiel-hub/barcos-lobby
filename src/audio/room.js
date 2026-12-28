@@ -23,5 +23,5 @@ export function createRoom(audio) {
     input.connect(new GainNode(audio, { gain: wet })).connect(echo);
     return input;
   };
-  return { effects: channel(2, 0.32), music: channel(0.75, 0.5) };
+  return { effects: channel(2, 0.32), music: channel(0.75, 0.5), sea: channel(1, 0.12) };
 }

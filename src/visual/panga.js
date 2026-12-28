@@ -177,6 +177,9 @@ export function createPanga(shared, absorption) {
 
   return {
     group,
+    full,
+    /** ¿Le cae la lluvia a este punto? Lo que hay bajo el toldo queda seco. */
+    exposed: (x, y, z) => y > CANOPY.height - 0.02 || z < CANOPY.front - 0.02 || z > CANOPY.back + 0.01,
     rudder,
     setDetailed(detailed) {
       full.visible = detailed;

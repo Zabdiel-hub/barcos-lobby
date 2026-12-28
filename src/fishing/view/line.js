@@ -20,7 +20,7 @@ export function createLineMesh(shared, count) {
 
   const uPixel = { value: 0.001 }; // m por píxel a 1 m de distancia
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    uniforms: { uSun: shared.uSun, uPixel },
+    uniforms: { uSun: shared.uSun, uSunColor: shared.uSunColor, uWaterLight: shared.uWaterLight, uPixel },
     vertexShader: /* glsl */ `
       attribute vec3 aTangent;
       attribute float aSide;
@@ -42,6 +42,8 @@ export function createLineMesh(shared, count) {
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uSun;
+      uniform vec3 uSunColor;
+      uniform vec3 uWaterLight;
       varying vec3 vTangent;
       varying vec3 vEye;
       varying float vCover;
@@ -50,7 +52,7 @@ export function createLineMesh(shared, count) {
         // Brillo anisótropo de un hilo (Kajiya-Kay).
         float th = dot(normalize(vTangent), normalize(uSun + vEye));
         float shine = pow(sqrt(max(1.0 - th * th, 0.0)), 60.0);
-        gl_FragColor = vec4(vec3(0.58, 0.63, 0.62) + vec3(1.5, 1.2, 0.8) * shine, vCover * (1.0 - 0.5 * vSide * vSide));
+        gl_FragColor = vec4(vec3(0.58, 0.63, 0.62) * uWaterLight + uSunColor * 0.45 * shine, vCover * (1.0 - 0.5 * vSide * vSide));
       }`,
     transparent: true,
     depthWrite: true, // el cielo se pinta donde no hay profundidad: sin esto taparía el sedal

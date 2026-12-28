@@ -8,7 +8,38 @@ export const CAMERA_VIEW = {
   height: 2.7,
 };
 
-export const SUN = { direction: [0.5, 0.52, -0.7], color: 0xffcf8a, intensity: 3.2 };
+/**
+ * Ciclo de día y noche. Las horas van de 0 a 1 (0 = justo antes del amanecer).
+ * keys: high y haze = cielo alto y horizonte · glow = resplandor junto al sol · light = sol o luna
+ * ambient = luz que llena las sombras · water = luz que devuelve el agua
+ * power = fuerza de la luz · warmth = cuánto se extiende el resplandor.
+ */
+export const DAY = {
+  length: 300,       // s que dura un día entero
+  start: 0.05,       // hora a la que empieza la partida: amaneciendo
+  sun: [0.03, 0.6],  // sale y se pone
+  moon: [0.64, 1.02],
+  sunHeight: 0.86,   // rad en lo más alto
+  moonHeight: 0.62,
+  rise: 0.62,        // rad: por dónde salen (0 = de frente, + = derecha)
+  set: -0.5,
+  afternoon: 0.32,   // hora a la que se decide si hoy llueve
+  rainChance: 0.125,
+  keys: [
+    { at: 0.0, high: 0x141d3d, haze: 0x4a4468, glow: 0xa04f74, light: 0x9fb6e6, ambient: 0x4a5684, water: 0x4d5a80, power: 0.5, warmth: 0.6, exposure: 1.75 },
+    { at: 0.035, high: 0x2f4272, haze: 0xa3728c, glow: 0xff8f8c, light: 0xff7f66, ambient: 0x7d6f92, water: 0x84788c, power: 1.6, warmth: 1, exposure: 1.4 },
+    { at: 0.075, high: 0x4a6c98, haze: 0xcf9d8c, glow: 0xffb070, light: 0xffa05e, ambient: 0x9d9098, water: 0xb3a59c, power: 2.8, warmth: 1, exposure: 1.15 },
+    { at: 0.14, high: 0x44719f, haze: 0x9cabb0, glow: 0xf2c38a, light: 0xffc682, ambient: 0xacb4bb, water: 0xf0ece0, power: 3.2, warmth: 0.6, exposure: 1 },
+    { at: 0.28, high: 0x2f69a8, haze: 0x86aec8, glow: 0xe6dcc2, light: 0xffe9c4, ambient: 0xb2c0cb, water: 0xffffff, power: 3.4, warmth: 0.35, exposure: 1 },
+    { at: 0.43, high: 0x3d6b9a, haze: 0x98a8ac, glow: 0xf0c288, light: 0xffc77c, ambient: 0xadb3b8, water: 0xf6efe0, power: 3.2, warmth: 0.6, exposure: 1 },
+    { at: 0.505, high: 0x4a6490, haze: 0xd09a70, glow: 0xffa648, light: 0xff9c4a, ambient: 0xa3908f, water: 0xc0a48f, power: 2.9, warmth: 1, exposure: 1.1 },
+    { at: 0.555, high: 0x434a80, haze: 0xc86f5c, glow: 0xff7038, light: 0xff6a30, ambient: 0x8f7488, water: 0x957680, power: 2.3, warmth: 1.15, exposure: 1.2 },
+    { at: 0.6, high: 0x2a3166, haze: 0x7d4c74, glow: 0xe0607c, light: 0xff5a48, ambient: 0x665f8c, water: 0x5f5a80, power: 1.2, warmth: 1, exposure: 1.38 },
+    { at: 0.655, high: 0x131f47, haze: 0x37426f, glow: 0x6a4a82, light: 0x9fb6e6, ambient: 0x49598c, water: 0x475a80, power: 0.5, warmth: 0.8, exposure: 1.75 },
+    { at: 0.72, high: 0x080f22, haze: 0x1a2a44, glow: 0x22304e, light: 0xa9c0ee, ambient: 0x3f5078, water: 0x3c5070, power: 0.75, warmth: 0.4, exposure: 1.9 },
+    { at: 0.93, high: 0x080f22, haze: 0x1c2a46, glow: 0x2a3050, light: 0xa9c0ee, ambient: 0x3f5078, water: 0x3c5070, power: 0.75, warmth: 0.4, exposure: 1.9 },
+  ],
+};
 
 // Colores en sRGB, envejecidos a propósito.
 export const PALETTE = {
@@ -16,10 +47,6 @@ export const PALETTE = {
   waterScatter: 0x2f7f78, // luz verde azulada que devuelve el agua
   algae: 0x5a5c22,
   gold: 0xe0b768,
-
-  skyHigh: 0x426488,
-  skyHaze: 0x7b9099,
-  skyGlow: 0xdcb27a,
 
   hullBlue: 0x24435f,
   hullCream: 0xcfc4a6,
@@ -95,14 +122,14 @@ export const TOUCH_QUALITY = 'bajo'; // calidad inicial en móviles y tabletas
 export const QUALITY = {
   bajo: {
     megapixels: 0.8, msaa: 0, waterSegments: 96, wakeResolution: 128,
-    mirrorScale: 0, aoSamples: 0, fogSteps: 3, spray: 50, detailedBoat: false,
+    mirrorScale: 0, aoSamples: 0, fogSteps: 3, spray: 50, rain: 0.45, detailedBoat: false,
   },
   medio: {
     megapixels: 1.5, msaa: 0, waterSegments: 144, wakeResolution: 192,
-    mirrorScale: 0.35, aoSamples: 6, fogSteps: 4, spray: 110, detailedBoat: true,
+    mirrorScale: 0.35, aoSamples: 6, fogSteps: 4, spray: 110, rain: 0.7, detailedBoat: true,
   },
   alto: {
     megapixels: 2.2, msaa: 2, waterSegments: 200, wakeResolution: 256,
-    mirrorScale: 0.6, aoSamples: 12, fogSteps: 9, spray: 180, detailedBoat: true,
+    mirrorScale: 0.6, aoSamples: 12, fogSteps: 9, spray: 180, rain: 1, detailedBoat: true,
   },
 };

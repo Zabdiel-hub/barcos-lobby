@@ -7,8 +7,10 @@ import { createPanga } from './panga.js';
 import { createPerimeter } from './perimeter.js';
 import { createPost } from './post.js';
 import { createQualityControl } from './quality.js';
+import { createRain } from './rain.js';
 import { WATER } from './settings.js';
 import { createSharedUniforms } from './shared.js';
+import { createSky } from './sky.js';
 import { createSpray } from './spray.js';
 import { createWake } from './wake.js';
 import { createWater } from './water.js';
@@ -28,6 +30,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
   };
 
   const shared = createSharedUniforms(createNoiseTexture(), lobby);
+  const sky = createSky(shared);
   const absorption = { value: WATER.absorption };
   const scene = new THREE.Scene();
   const panga = createPanga(shared, absorption);
@@ -38,6 +41,9 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
   const perimeter = createPerimeter(shared, absorption, lobby);
   const post = createPost(renderer, shared);
   const move = createMotion();
+  const rain = createRain(shared);
+  rain.addObject(panga.group, panga.full.geometry, 230, { keep: panga.exposed });
+  rain.addWorld(scene, perimeter.userData.instanced);
   scene.add(panga.group, perimeter, water.mesh, spray.points);
 
   let preset = null;
@@ -56,6 +62,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
     mirror.setSize(width, height, preset.mirrorScale);
     post.setSize(width, height, camera);
     spray.setSize(height, camera.fov);
+    rain.setSize(width, height, camera.fov);
     fov = camera.fov;
   }
 
@@ -70,6 +77,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
       wake.setResolution(next.wakeResolution);
       water.setQuality(next);
       spray.setLimit(next.spray);
+      rain.setLimit(next.rain);
       panga.setDetailed(next.detailedBoat);
       resize();
     },
@@ -78,7 +86,9 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
 
   return {
     /** Lo que necesita otra capa visual para añadir objetos a la escena. */
-    scene, shared, absorption,
+    scene, shared, absorption, rain,
+    /** Lluvia, 0..1: para el sonido. */
+    get raining() { return sky.rain; },
 
     /**
      * Compila los efectos de uno en uno: la página sigue viva, se ve el avance y, si la gráfica
@@ -106,7 +116,11 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
       await run('el muelle', compileScene(perimeter));
       await run('el agua', compileScene(water.mesh));
       await run('la pesca', compileScene(scene));
-      await run('la luz', post.compile);
+      await run('la luz', () => {
+        post.compile();
+        renderer.setRenderTarget(post.mixed);
+        rain.compile(renderer, camera);
+      });
       renderer.setRenderTarget(null);
       await stage('la primera imagen');
     },
@@ -142,6 +156,8 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
     render(pose, boat, input, dt, elapsed, placeCamera) {
       time += dt;
       shared.uTime.value = time;
+      sky.update(dt);
+      rain.update();
       shared.uBoat.value.set(pose.x, pose.z, Math.sin(pose.heading), Math.cos(pose.heading));
 
       const motion = move(pose, boat, input, time, dt);
@@ -154,12 +170,13 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
         fov = camera.fov;
         post.setLens(renderer.domElement.height, fov);
         spray.setSize(renderer.domElement.height, fov);
+        rain.setSize(renderer.domElement.width, renderer.domElement.height, fov);
       }
 
       wake.update(pose, motion.foam, dt);
       spray.update(pose, motion, dt);
       mirror.render(scene, camera);
-      post.render(scene, camera);
+      post.render(scene, camera, (depth) => rain.draw(renderer, camera, depth));
       quality.sample(elapsed);
     },
   };
