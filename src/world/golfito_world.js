@@ -9,6 +9,7 @@ import { createBirds } from './birds.js';
 import { createCanopyTexture } from './canopy.js';
 import { createFoliage, plantTrees } from './foliage.js';
 import { propRegistry as catalogue } from './golfito_props.js';
+import { createHabitat } from './habitat.js';
 import { loadModel } from './models.js';
 import { createRelief } from './relief.js';
 import { createBayTexture, createTerrain } from './terrain.js';
@@ -65,6 +66,11 @@ export function createRules(map, relief, propRegistry = catalogue) {
     put(exp.fishing_zones, zones);
     put(exp.landmarks, landmarks);
   }
+  const people = props.flatMap((p) => [
+    ...(p.spots ?? []).map((h) => [h.x, h.z]),
+    ...(p.type.startsWith('pier') ? p.path.map(toWorld) : []),
+  ]);
+  const habitat = createHabitat({ shore: relief.shore, mud: relief.mud, people });
   const lists = new Map([...zones.map((z) => [z.id, z.species]), ['', COMMON]].map(([id, names]) => [id, names.map((name) => {
     const s = SPECIES.find((one) => one.id === name);
     if (!s) throw new Error(`especie desconocida: ${name}`);
@@ -72,7 +78,7 @@ export function createRules(map, relief, propRegistry = catalogue) {
   })]));
   const inside = (list, x, z) => list.find((o) => open.has(o.expansion) && Math.hypot(x - o.x, z - o.z) < o.r) ?? null;
   return {
-    area, props, zones, landmarks,
+    area, props, zones, landmarks, habitat,
     isOpen: (id) => open.has(id),
     zoneAt: (x, z) => inside(zones, x, z),
     landmarkAt: (x, z) => inside(landmarks, x, z),

@@ -1,5 +1,6 @@
 // Animales salvajes: visitas nocturnas de un cocodrilo o un tiburón y la ballena de día.
-// Son solo ambiente: no se pescan, no tocan el barco y no cambian nada de la simulación.
+// No se pescan ni tocan el barco. El cocodrilo vive en el manglar, el tiburón en agua profunda y la
+// ballena lejos de la costa y de las casas. Mientras ronda un depredador, los peces no pican.
 import * as THREE from '../three.js';
 import { waveHeight } from '../visual/waves.js';
 import { BEASTS, createBeast } from './beasts.js';
@@ -16,9 +17,13 @@ const between = (a, b) => a + Math.random() * (b - a);
 const OUTSIDE = 3.3;    // m más allá del borde por donde pasa la ballena
 const BREACH = { delay: 24, gravity: 2.5, depth: -2.9, speed: 4.9 };
 const BLOWS = [2.2, 8, 13.8];
+const HOME = 13;        // m que el depredador se aleja de donde apareció: basta con irse para librarse de él
+const SCARE = 14;       // m a la redonda en los que no pica nada
+const NIGHT = [0.68, 0.96]; // horas en las que puede empezar la visita
 
-/** view: capa visual · area: { clearance(x, z), away(x, z) } · open: mapa abierto (la ballena necesita sitio libre; en el lobby pasa por fuera) · memory: del perfil · sound: src/audio · announce: aviso en pantalla. */
-export function createWildlife({ view, area, open, memory, sound, announce }) {
+/** view: capa visual · area: { clearance(x, z), away(x, z) } · habitat: dónde vive cada uno, src/world/habitat.js (sin él, en el lobby, salen en cualquier sitio y la ballena pasa por fuera) · memory: del perfil · sound: src/audio · announce: aviso en pantalla. */
+export function createWildlife({ view, area, habitat, memory, sound, announce }) {
+  const open = Boolean(habitat);
   const { shared, plume } = view;
   const next = createSchedule(memory);
   const forced = new URLSearchParams(location.search).get('animal'); // ?animal=ballena | cocodrilo | tiburon
@@ -31,8 +36,9 @@ export function createWildlife({ view, area, open, memory, sound, announce }) {
   const look = new THREE.Vector3();
   let warming = 4;
   let visit = null;
-  let waiting = null; // ballena que no encontró sitio
+  let waiting = null; // animal al que le toca, pero el barco no está en su zona
   let retry = 0;
+  let threat = null;  // depredador que espanta a los peces ahora mismo
   let menace = 0;
   let played = 0; // s desde Jugar: el animal forzado espera a que la cámara se coloque
   let pendingForce = forced ? { ballena: 'whale', cocodrilo: 'crocodile', tiburon: 'shark' }[forced] : null;
@@ -50,14 +56,15 @@ export function createWildlife({ view, area, open, memory, sound, announce }) {
     }
     return [x, z];
   }
-  /** En la bahía: sitio delante del barco con agua libre a lo largo de todo el recorrido, o null. */
+  /** En la bahía: agua profunda delante del barco, lejos de costa y casas y libre a lo largo de todo el recorrido, o null. */
   function clearLane(boat, a, reach) {
-    for (const d of [10, 12, 14, 8.5, 17]) for (const off of [0, 0.25, -0.25, 0.5, -0.5]) {
+    for (const d of [10, 12, 14, 8.5, 17, 21, 26, 32]) for (const off of [0, 0.25, -0.25, 0.5, -0.5]) {
       const x = boat.x + Math.sin(a + off) * d;
       const z = boat.z + Math.cos(a + off) * d;
+      if (!habitat.whale(x, z)) continue;
       for (let i = 0; i < 6; i++) {
         const heading = a + Math.PI / 2 + i * (Math.PI / 6);
-        const free = [-reach, -reach / 2, 0, reach / 2, reach].every((s) => area.clearance(x + Math.sin(heading) * s, z + Math.cos(heading) * s) > 1.6);
+        const free = [-reach, -reach / 2, 0, reach / 2, reach].every((s) => habitat.whale(x + Math.sin(heading) * s, z + Math.cos(heading) * s));
         if (free) return { x, z, heading: heading + (Math.random() < 0.5 ? Math.PI : 0) };
       }
     }
@@ -222,16 +229,25 @@ export function createWildlife({ view, area, open, memory, sound, announce }) {
 
   // ---------- Cocodrilo y tiburón ----------
   function startHunter(kind, boat, camera) {
+    if (habitat && !(kind === 'crocodile' ? habitat.mangrove(boat.x, boat.z) : habitat.deep(boat.x, boat.z))) return null;
     camera.getWorldDirection(look);
-    const a = Math.atan2(look.x, look.z) + (Math.random() < 0.5 ? 1 : -1) * between(0.5, 0.9); // llega de lejos, por delante
-    const [x, z] = keep(boat.x + Math.sin(a) * 6.5, boat.z + Math.cos(a) * 6.5, 0.6);
-    return { kind, clock: 0, x, z, heading: a + Math.PI, side: Math.random() < 0.5 ? 1 : -1, turn: 0, speed: 0, up: 0, shown: 0, life: between(50, 62) };
+    let a = Math.atan2(look.x, look.z) + (Math.random() < 0.5 ? 1 : -1) * between(0.5, 0.9); // llega de lejos, por delante
+    let away = 6.5;
+    if (habitat && kind === 'crocodile') { // sale de entre las raíces
+      const roots = habitat.mangrove(boat.x, boat.z);
+      a = roots.angle;
+      away = Math.max(2.6, roots.distance);
+    }
+    const [x, z] = keep(boat.x + Math.sin(a) * away, boat.z + Math.cos(a) * away, 0.6);
+    return { kind, clock: 0, x, z, home: { x, z }, heading: a + Math.PI, side: Math.random() < 0.5 ? 1 : -1, turn: 0, speed: 0, up: 0, shown: 0, life: between(50, 62) };
   }
 
   function updateHunter(v, beast, dt, boat, camera) {
     const { mesh, swim } = beast;
     const croc = v.kind === 'crocodile';
     const t = (v.clock += dt);
+    // Se cansa, o el barco se va de su zona: no lo persigue fuera de ella.
+    if (t < v.life && (Math.hypot(boat.x - v.home.x, boat.z - v.home.z) > HOME || (habitat && !habitat.suits(v.kind, boat.x, boat.z)))) v.life = t;
     const leaving = t > v.life;
     const dx = v.x - boat.x;
     const dz = v.z - boat.z;
@@ -249,6 +265,10 @@ export function createWildlife({ view, area, open, memory, sound, announce }) {
     const bearing = ahead + off + v.side * (leaving ? 0.1 : 0.55);
     let toX = boat.x + Math.sin(bearing) * radius;
     let toZ = boat.z + Math.cos(bearing) * radius;
+    if (leaving && habitat) { // vuelve por donde vino
+      toX = v.home.x + (v.home.x - boat.x) * 2;
+      toZ = v.home.z + (v.home.z - boat.z) * 2;
+    }
     if (!leaving || open) [toX, toZ] = keep(toX, toZ, 0.7);
     let want = Math.atan2(toX - v.x, toZ - v.z);
     if (croc && special) want = Math.atan2(-dx, -dz); // gira la cabeza hacia el bote
@@ -284,6 +304,7 @@ export function createWildlife({ view, area, open, memory, sound, announce }) {
     shared.uBeastLook.value.set(beast.length, croc ? 0 : 1, swim.x, v.shown * (0.72 + 0.2 * v.up));
     shared.uBeastBend.value.set(swim.y, swim.z, swim.w);
     if (v.speed > 0.2 && v.up > 0.3) view.churn(v.x + Math.sin(v.heading) * beast.length * 0.3, v.z + Math.cos(v.heading) * beast.length * 0.3, Math.min(0.33, 0.3 * v.speed) * v.up);
+    v.near = !leaving && v.shown > 0.35 && distance < SCARE;
     v.menace = v.shown * smooth(9, 3, distance);
     return t < v.life + 9;
   }
@@ -291,6 +312,8 @@ export function createWildlife({ view, area, open, memory, sound, announce }) {
   return {
     /** Lo que inquieta ahora mismo, 0..1: para el sonido. */
     get menace() { return menace; },
+    /** 'crocodile' o 'shark' si hay uno cerca: mientras tanto no se puede pescar. */
+    get threat() { return threat; },
 
     /** time: hora del ciclo · playing: ya se ha pulsado Jugar. */
     update(dt, { time, playing, raining, boat, camera }) {
@@ -298,16 +321,31 @@ export function createWildlife({ view, area, open, memory, sound, announce }) {
       if (playing && warming === 0) {
         played += dt;
         retry -= dt;
-        const again = waiting && retry <= 0 && time < 0.55 ? waiting : null; // la ballena, solo de día
-        if (again) waiting = null;
-        const kind = again ?? next(time, raining > 0) ?? (played > 3 ? pendingForce : null);
-        if (kind && !visit) {
-          visit = kind === 'whale' ? startWhale(boat, camera) : startHunter(kind, boat, camera);
-          pendingForce = null;
-          if (visit) beasts[kind].mesh.visible = true;
-          else {
-            waiting = kind;
-            retry = 6;
+        const due = next(time, raining > 0) ?? (played > 3 ? pendingForce : null);
+        if (due) {
+          waiting = { kind: due, forced: due === pendingForce };
+          if (waiting.forced) pendingForce = null;
+          retry = 0;
+        }
+        // Espera a que el barco pase por su zona. La ballena, solo de día; los otros, solo de noche.
+        if (waiting && !waiting.forced) {
+          if (waiting.kind === 'whale' && time > 0.55) waiting = null;
+          else if (waiting.kind === 'hunter' && (time < NIGHT[0] || time > NIGHT[1])) {
+            memory.set('nights', 1); // nadie lo vio: vuelve a intentarlo la noche siguiente
+            waiting = null;
+          }
+        }
+        if (waiting && !visit && retry <= 0) {
+          retry = 3;
+          let { kind } = waiting;
+          if (kind === 'hunter') {
+            kind = habitat ? habitat.hunterAt(boat.x, boat.z) : memory.get('last', 1) ? 'crocodile' : 'shark';
+            if (!habitat) memory.set('last', kind === 'shark' ? 1 : 0); // en el lobby se turnan
+          }
+          visit = kind && (kind === 'whale' ? startWhale(boat, camera) : startHunter(kind, boat, camera));
+          if (visit) {
+            beasts[kind].mesh.visible = true;
+            waiting = null;
           }
         }
       }
@@ -323,6 +361,12 @@ export function createWildlife({ view, area, open, memory, sound, announce }) {
           target = 0;
         }
       } else if (shared.uFoam.value.w > 0) shared.uFoam.value.w = Math.max(0, shared.uFoam.value.w - dt * 0.16);
+      const now = visit?.near ? visit.kind : null;
+      if (now !== threat) {
+        const name = (now ?? threat) === 'shark' ? 'tiburón' : 'cocodrilo';
+        threat = now;
+        announce(now ? `¡Un ${name}!\nLos peces huyeron: aléjate o espera a que se vaya` : `El ${name} se fue\nVuelven los peces`, 4);
+      }
       menace += (target - menace) * (1 - Math.exp(-dt * 0.5));
     },
   };

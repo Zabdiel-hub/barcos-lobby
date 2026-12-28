@@ -27,7 +27,7 @@ test('un guardado estropeado o prohibido no impide jugar', () => {
   assert.equal(createProfile(null).record(fish(0)).caught, 1);
 });
 
-test('el depredador sale cada 3 a 5 noches, se turna, y la ballena casi todos los días', () => {
+test('el depredador sale cada 3 a 5 noches y la ballena casi todos los días', () => {
   const data = {};
   const next = createSchedule({ get: (k, d) => data[k] ?? d, set: (k, v) => { data[k] = v; } });
   const nights = [];
@@ -38,15 +38,15 @@ test('el depredador sale cada 3 a 5 noches, se turna, y la ballena casi todos lo
       whales++;
       assert.ok(t > 0.1 && t < 0.5);
     } else if (kind) {
+      assert.equal(kind, 'hunter');
       assert.ok(t > 0.68 && t < 0.82);
-      nights.push([day, kind]);
+      nights.push(day);
     }
   }
-  assert.equal(nights[0][0], 1);
+  assert.equal(nights[0], 1);
   for (let i = 1; i < nights.length; i++) {
-    const gap = nights[i][0] - nights[i - 1][0];
+    const gap = nights[i] - nights[i - 1];
     assert.ok(gap >= 3 && gap <= 5, `${gap} noches`);
-    assert.ok(nights[i][1] !== nights[i - 1][1]);
   }
   assert.ok(whales > 600 && whales < 960, `${whales} ballenas`);
 });

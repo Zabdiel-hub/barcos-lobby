@@ -15,7 +15,10 @@ export class FishingSystem {
    * water(x, z): altura del agua · inside(x, z, margen): dentro de la zona de pesca.
    * speciesAt(x, z): especies que pican ahí; sin ella, todas. Es donde se enchufarán los bancos del mapa.
    */
-  constructor({ water, inside, emit, random = Math.random, speciesAt, patience }) {
+  constructor({ water, inside, emit, random = Math.random, speciesAt, patience, predator }) {
+    this.predator = predator; // () => depredador que ronda, o null: con él no se pesca
+    this.stealIn = null;      // s hasta que se lleva la carnada o el pez
+    this.stolen = false;
     this.speciesAt = speciesAt;
     this.patience = patience; // (x, z) => cuánto se alarga la espera ahí
     this.catch = null;    // { species, length, weight } del próximo pez
@@ -40,6 +43,27 @@ export class FishingSystem {
 
   /** Hay algo en el agua al otro lado del sedal. */
   get lineOut() { return ['flight', 'wait', 'bite', 'hooked'].includes(this.phase); }
+
+  /** Con un depredador cerca, cuenta atrás hasta que ataca. Devuelve true en el momento del mordisco. */
+  hunted(dt, soonest, latest) {
+    if (!this.predator?.()) {
+      this.stealIn = null;
+      return false;
+    }
+    this.stealIn = (this.stealIn ?? soonest + this.random() * (latest - soonest)) - dt;
+    return this.stealIn <= 0;
+  }
+
+  /** El depredador se lleva lo que haya en el anzuelo. */
+  steal(tip, fish) {
+    const { lure } = this;
+    this.stealIn = null;
+    this.stolen = true;
+    this.emit('splash', { x: lure.x, z: lure.z, strength: 1 });
+    this.line.recoil(tip);
+    this.emit('stolen', { x: lure.x, z: lure.z, fish, by: this.predator() });
+    this.enter('broken');
+  }
 
   enter(phase) {
     this.phase = phase;
@@ -89,6 +113,8 @@ export class FishingSystem {
     this.velocity.z = (z - this.lure.z) / time;
     this.velocity.y = (this.water(x, z) - this.lure.y) / time + 0.5 * CAST.gravity * time;
     this.bearing = Math.atan2(this.aim.x, this.aim.z);
+    this.stealIn = null;
+    this.stolen = false;
     this.emit('cast', { power: this.power });
     this.enter('flight');
   }
@@ -144,7 +170,16 @@ export class FishingSystem {
         }
         lure.y = this.water(lure.x, lure.z) + 0.004;
         step(lure, { slack: this.held ? 0.004 : 0.05, taut: this.held ? 0.15 : 0 });
-        this.biteIn -= dt;
+        if (this.predator?.()) { // no pica nada: los peces se han ido
+          this.biteIn = Math.max(this.biteIn, BITE.minWait);
+          if (this.hunted(dt, 3, 8) && distance > 1.2) {
+            this.steal(tip, false);
+            break;
+          }
+        } else {
+          this.stealIn = null;
+          this.biteIn -= dt;
+        }
         if (distance < 0.75) {
           line.reset(tip, LINE.dangle);
           this.enter('ready');
@@ -169,6 +204,10 @@ export class FishingSystem {
         this.reeling = this.held;
         fish.update(dt, tip, this.held ? line.reelSpeed(fish.pull) : 0, (x, z) => this.inside(x, z, CAST.overshoot));
         this.follow(dt);
+        if (this.hunted(dt, 2, 5)) {
+          this.steal(tip, true);
+          break;
+        }
         const snapped = line.strain(dt, fish.pull, this.held);
         const loose = 1 - clamp(line.tension / 0.45, 0, 1);
         step(lure, { slack: 0.07 * loose * loose, taut: clamp((line.tension - 0.25) / 0.4, 0, 1) });
@@ -188,7 +227,7 @@ export class FishingSystem {
       }
 
       case 'broken': // el pez huye
-        fish.update(dt, tip, 0, (x, z) => this.inside(x, z, CAST.overshoot));
+        if (!this.stolen) fish.update(dt, tip, 0, (x, z) => this.inside(x, z, CAST.overshoot));
         step(null);
         if (this.clock > 2) {
           line.reset(tip, LINE.dangle);

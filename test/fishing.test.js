@@ -162,3 +162,30 @@ test('un clic mientras se enseña el pez lo devuelve antes al mar', () => {
   }
   assert.ok(t < 8, `tarda ${t} s`);
 });
+
+test('con un depredador cerca no pica nada, se comen la carnada y se pierde el pez', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    let predator = 'shark';
+    const events = [];
+    const system = new FishingSystem({ water: () => 0, inside: () => true, emit: (name) => events.push(name), random: seeded(seed), predator: () => predator });
+    const cast = () => {
+      system.press();
+      for (let t = 0; t < 0.9; t += DT) system.update(DT, TIP);
+      system.release({ x: 0, z: -1 });
+    };
+    system.begin(TIP);
+    cast();
+    for (let t = 0; t < 14; t += DT) system.update(DT, TIP);
+    assert.ok(events.includes('stolen') && !events.includes('bite'), events.join());
+    assert.equal(system.phase, 'ready');
+
+    predator = null; // se fue: vuelve a picar
+    cast();
+    for (let t = 0; t < 15 && system.phase !== 'hooked'; t += DT) system.update(DT, TIP);
+    assert.equal(system.phase, 'hooked');
+    events.length = 0;
+    predator = 'crocodile';
+    for (let t = 0; t < 6; t += DT) system.update(DT, TIP);
+    assert.ok(events.includes('stolen') && !events.includes('landed'), events.join());
+  }
+});

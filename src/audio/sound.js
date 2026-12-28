@@ -1,5 +1,6 @@
 // Sonidos sintetizados: no hay archivos de audio. El contexto se crea con la primera
 // pulsación, porque el navegador no deja sonar nada antes.
+import { setIcon } from '../icons.js';
 import { createMusic } from './music.js';
 import { createRoom } from './room.js';
 import { createSea } from './sea.js';
@@ -155,7 +156,7 @@ export function createSound(button) {
   }
 
   function label() {
-    button.textContent = muted ? 'Música: no' : `Música: ${song || 'sí'}`;
+    setIcon(button, muted ? 'musicOff' : 'music', muted ? 'Música apagada (M)' : `Música: ${song || 'sí'} (M)`);
     button.setAttribute('aria-pressed', String(!muted));
   }
   function toggleMusic() {

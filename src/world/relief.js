@@ -17,6 +17,8 @@ export function createRelief(map, buffer) {
   const z0 = (grid.z - spawn[1]) * S;
   const toWorld = ([x, z]) => [(x - spawn[0]) * S, (z - spawn[1]) * S];
 
+  const toReal = (x, z) => [x / S + spawn[0], z / S + spawn[1]]; // metros reales: x al este, z al sur
+
   // Distancia a la carretera, para abrir claro en la selva.
   const road = map.road.map(toWorld);
   const roadGrid = new Float32Array(n).fill(12);
@@ -52,16 +54,17 @@ export function createRelief(map, buffer) {
   // Manglares que faltan en los datos de OpenStreetMap: delta del río y fondo de la bahía.
   const extra = map.mangrove_extra.map(([x, z, r]) => [...toWorld([x, z]), r * S]);
   const mud = (x, z) => extra.reduce((m, [ex, ez, r]) => Math.max(m, smooth(r, r * 0.6, Math.hypot(x - ex, z - ez))), sample(swamp, x, z) / 255);
+  /** Altitud real del cerro, en metros. */
+  const metres = (x, z) => (sample(elevation, x, z) / 12) ** 2;
   const roadDistance = (x, z) => sample(roadGrid, x, z);
 
   function natural(x, z) {
     const s = shore(x, z);
     const m = mud(x, z);
     if (s <= 0) return -SEA_FLOOR * (1 - Math.exp(s / 5)) * (1 - 0.6 * m);
-    const metres = (sample(elevation, x, z) / 12) ** 2;
     const wild = smooth(2.2, 5, s) * smooth(1.8, 5, roadDistance(x, z)) * (1 - m);
     return 0.36 * (1 - Math.exp(-s * 0.6)) * (1 - 0.6 * m)
-      + metres * map.height_scale * smooth(0.4, 4, s) * (1 - 0.8 * m)
+      + metres(x, z) * map.height_scale * smooth(0.4, 4, s) * (1 - 0.8 * m)
       + wild * (noise(x * 0.33, z * 0.33) * 1.1 + noise(x * 0.9, z * 0.9) * 0.35);
   }
 
@@ -111,7 +114,7 @@ export function createRelief(map, buffer) {
   }
 
   return {
-    roadLine, toWorld, shore, mud, ground, roadDistance, road, scale: S,
+    roadLine, toWorld, toReal, metres, shore, mud, ground, roadDistance, road, scale: S,
     bounds: { x: x0, z: z0, width: (W - 1) * cell, depth: (H - 1) * cell }, columns: W, rows: H, cell,
   };
 }

@@ -10,9 +10,14 @@
 <body class="menu">
   <canvas id="game"></canvas>
   <div id="stats"></div>
-  <div id="quality"></div>
-  <button id="music" type="button"></button>
-  <button id="awards" type="button"></button>
+  <div id="tools">
+    <button id="map" class="icon" type="button" hidden></button>
+    <button id="awards" class="icon" type="button"><b data-count></b></button>
+    <button id="music" class="icon" type="button"></button>
+    <button id="settings" class="icon" type="button" aria-expanded="false" aria-controls="quality"></button>
+    <button id="full" class="icon" type="button" hidden></button>
+    <div id="quality" role="group" aria-label="Calidad de imagen" hidden></div>
+  </div>
   <div id="touch"></div>
   <div id="help"></div>
   <div id="tension" aria-hidden="true"></div>
@@ -28,6 +33,7 @@
     <p class="credit">Mapa: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a></p>
   </main>
   <div id="logbook" role="dialog" aria-modal="true" aria-labelledby="logbook-title" hidden></div>
+  <div id="chart" role="dialog" aria-modal="true" aria-labelledby="chart-title" hidden></div>
   <div id="error" role="alert" hidden></div>
   <script>
     // Script clásico a propósito: avisa aunque el navegador no pueda cargar los módulos.
@@ -71,7 +77,7 @@
           ? /básico no/.test(reason)
             ? 'Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software.'
             : 'El navegador ha cortado los gráficos 3D. Cierra del todo Safari (desliza la app hacia arriba) y vuelve a abrir el juego.'
-          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v21 · ' + system);
+          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v22 · ' + system);
       };
       if (location.protocol === 'file:') {
         handled = true;

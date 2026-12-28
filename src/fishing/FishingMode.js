@@ -14,7 +14,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** canvas y elementos del HUD · rig: CameraController · view: capa visual del barco · sound: src/audio.
- * waters: zona navegable, { fishable(x, z, margen), speciesAt?, patience? }.
+ * waters: zona navegable, { fishable(x, z, margen), speciesAt?, patience?, predator? }.
  * onCatch(captura): se llama una vez por pez sacado y devuelve una línea para su ficha. */
 export function createFishingMode({ canvas, hud: elements, rig, view, sound, waters, onCatch = () => '' }) {
   const hud = createHud(elements);
@@ -40,6 +40,12 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
       view.splash(x, z, 0.6);
       hud.say('Se rompió el sedal');
     },
+    stolen({ fish, by }) {
+      rig.shake(0.7);
+      sound.snap();
+      const name = by === 'shark' ? 'tiburón' : 'cocodrilo';
+      hud.say(fish ? `¡El ${name} se llevó tu pez!` : `El ${name} se comió la carnada`, 3);
+    },
     landed() {},
     landing({ stage }) {
       hud.setPhase(stage === 'hold' ? 'hold' : 'landed');
@@ -58,7 +64,7 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
       sound.drip();
     },
   };
-  const system = new FishingSystem({ water, inside: waters.fishable, speciesAt: waters.speciesAt, patience: waters.patience, emit: (name, data) => events[name](data) });
+  const system = new FishingSystem({ water, inside: waters.fishable, speciesAt: waters.speciesAt, patience: waters.patience, predator: waters.predator, emit: (name, data) => events[name](data) });
   const scene = createFishingView(view, system.line.count);
 
   function toggle() {

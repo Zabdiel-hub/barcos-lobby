@@ -47,9 +47,17 @@ Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fue
 
 **En móvil o tableta:** palanca para navegar, arrastrar con otro dedo para mirar alrededor, botones de freno y de pescar. Pescando, mantén el dedo para cargar o recoger, deslízalo para apuntar y suelta para lanzar o ceder. Empieza en calidad Bajo; se cambia arriba a la derecha.
 
-**Logros:** cada especie nueva es un logro. El botón **Logros** enseña las 18 con tu récord de peso y talla. El perfil se guarda en el navegador (`localStorage`): no pasa de un aparato a otro.
+**Mapa:** tecla G o el icono del mapa. La partida se pausa mientras está abierto. Lo que no has visitado sale cubierto de neblina y se destapa al navegar.
 
-**Animales:** casi todas las mañanas pasa una ballena jorobada, sopla y salta cerca del barco. Cada 3 a 5 noches ronda el barco un cocodrilo americano o un tiburón martillo. No se pescan ni tocan el barco.
+- Zoom con la rueda, con dos dedos o con + y -; se mueve arrastrando.
+- La regla mide en línea recta entre dos puntos. Un toque dice qué hay ahí y a qué distancia queda de tu barco.
+- El norte está arriba. La cuadrícula y la escala van en metros reales.
+
+**Botones de arriba:** mapa, logros, música (M), calidad y pantalla completa.
+
+**Logros:** cada especie nueva es un logro. El icono del trofeo enseña las 18 con tu récord de peso y talla. El perfil se guarda en el navegador (`localStorage`): no pasa de un aparato a otro.
+
+**Animales:** la ballena jorobada pasa casi todas las mañanas, solo por agua profunda y lejos de la costa y de las casas. Cada 3 a 5 noches ronda un depredador: el cocodrilo americano junto a los manglares, el tiburón martillo en agua profunda. Mientras está cerca no pica nada y puede comerse la carnada o llevarse tu pez: aléjate o espera a que se vaya. Ninguno se pesca ni toca el barco.
 
 El timón necesita que el agua fluya: parado no gira, y marcha atrás el giro se invierte, como en un barco real.
 
@@ -78,9 +86,17 @@ src/world/            Bahía de Golfito
 src/input.js          Teclado
 src/look.js           Mirar alrededor al navegar (DRIVE_LOOK: velocidad, límites y vuelta)
 src/touch.js          Mandos táctiles (misma salida que el teclado)
+src/toolbar.js        Botones de calidad y pantalla completa
+src/icons.js          Iconos SVG de los botones
 src/menu.js           Pantalla principal: carga y botón Jugar
 src/three.js          Única referencia a Three.js
 vendor/               Three.js 0.170.0 (licencia MIT), incluido para no depender de otra web
+
+Mapa 2D (src/chart/)
+chart.js              Ventana del mapa: zoom, regla, nombres, escala y brújula
+survey.js             Dibuja mar, tierra, curvas de nivel y neblina desde el relieve
+contours.js           Contornos de costa y cerros
+discovery.js          Qué zonas ha visto el jugador (se guarda en `pesca.mapa`)
 
 Presentación (src/visual/)
 settings.js           Todos los ajustes visuales y presets de calidad
@@ -137,7 +153,10 @@ test/                 Tests de la física, la pesca, el cielo, el perfil y los a
 La costa, los cerros, los muelles, los manglares y la Ruta 14 salen de datos reales, reducidos para que cruzar la bahía lleve cerca de un minuto. Las casas, los barcos y la posición exacta de las boyas y los bancos son inventados.
 
 - **Expansiones:** la segunda (Isla Pelícano, Kilómetro 5, Bajo Chontales y manglar sur) se abre al pescar 5 especies distintas (`unlock_species`). Desde código: `world.setExpansionUnlocked(id, true)`.
-- **Direcciones de prueba:** `?todo` abre todo y `?lobby` carga el recinto de 20×20 m.
+- **Mapa 2D y medidas:** usa los mismos datos que el mapa 3D. Las distancias son las reales de Golfito; en una prueba de 5,88 km el error fue de 17 m (0,3 %). `metresBetween` en `src/chart/chart.js` da los metros entre dos puntos.
+- **Lo que no es exacto:** la profundidad se estima por la distancia a la orilla, las casas son inventadas y el barco y los objetos son más grandes que a escala. Por eso los m/s de la pantalla no sirven para calcular tiempos sobre el mapa.
+- **Dónde vive cada animal:** distancias en `HABITAT`, en `src/world/habitat.js`.
+- **Direcciones de prueba:** `?en=manglar_sur` (o el `id` de otro lugar o banco abierto) empieza allí, `?todo` abre todo y `?lobby` carga el recinto de 20×20 m.
 - **Bancos:** cada uno tiene su lista de especies en `fishing_zones`. Las aves los señalan y ahí pican antes.
 - **Objetos:** se añaden en `props` con `pos` en metros reales (x al este, z al sur, desde 8,62° N 83,165° O). `golfito_props.js` define la forma y el obstáculo de cada tipo.
 - **Modelos propios:** en `models`, por `id` o por tipo de objeto con `pos`:
@@ -169,7 +188,7 @@ En `src/fishing/settings.js`:
 - **Pez más rápido:** sube `FISH.sprintSpeed`.
 - **Especies:** `weight` en `species.js` marca lo a menudo que pica cada una. `speciesAt(x, z)` en `FishingSystem` permite limitar especies por zona.
 - **Captura:** `LANDING` marca los segundos de cada parte; `hold` es el tiempo que se enseña el pez.
-- **Música:** tecla M o botón «Música». El volumen es `VOLUME` en `music.js`; las canciones están en `songs.js`.
+- **Música:** tecla M o el icono de la nota. El volumen es `VOLUME` en `music.js`; las canciones están en `songs.js`.
 - **Mar y lluvia:** los volúmenes están en `SEA`, en `sea.js`.
 - **Suspenso:** el volumen es `SUSPENSE.volume`, en `suspense.js`.
 - **Animales:** las horas, probabilidades y noches están en `VISITS`, en `src/wildlife/schedule.js`.

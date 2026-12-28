@@ -21,7 +21,7 @@ export function createSchedule(memory, random = Math.random) {
     night = between(VISITS.night.from, VISITS.night.to);
   }
 
-  /** Devuelve 'whale', 'crocodile', 'shark' o null. */
+  /** Devuelve 'whale', 'hunter' (cocodrilo o tiburón: lo decide el sitio) o null. */
   return function next(time, raining) {
     if (last === null || time < last) newDay();
     const from = last === null || time < last ? time : last;
@@ -36,8 +36,6 @@ export function createSchedule(memory, random = Math.random) {
     }
     const [least, most] = VISITS.everyNights;
     memory.set('nights', least + Math.floor(random() * (most - least + 1)));
-    const shark = memory.get('last', random() < 0.5 ? 0 : 1) === 0; // se turnan
-    memory.set('last', shark ? 1 : 0);
-    return shark ? 'shark' : 'crocodile';
+    return 'hunter';
   };
 }

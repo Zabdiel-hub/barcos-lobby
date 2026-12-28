@@ -1,5 +1,5 @@
 // Interfaz de la pesca: ayuda según el momento, avisos breves y tensión del sedal.
-const DRIVE = 'W/S acelerar · A/D timón · Espacio freno · arrastra con el ratón para mirar · F pescar · R reiniciar · M música · 1/2/3 calidad';
+const DRIVE = 'W/S acelerar · A/D timón · Espacio freno · arrastra para mirar · F pescar · G mapa';
 const HELP = {
   ready: 'Mantén clic para cargar · suelta para lanzar · mueve el ratón para apuntar · F manejar',
   charge: 'Suelta para lanzar',

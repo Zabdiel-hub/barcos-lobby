@@ -1,6 +1,7 @@
 // Panel de logros: una ficha por especie, en color cuando ya se ha pescado.
 import { SPECIES } from '../fishing/species.js';
 import { curve } from '../fishing/view/curve.js';
+import { setIcon } from '../icons.js';
 import { LOOKS } from '../fishing/view/fishLooks.js';
 
 const W = 220;
@@ -106,7 +107,16 @@ export function createLogbook({ panel, openers, profile }) {
   });
 
   function refresh() {
-    for (const button of openers) button.textContent = `Logros ${profile.caught}/${profile.total}`;
+    const label = `Logros ${profile.caught}/${profile.total}`;
+    for (const button of openers) {
+      const count = button.querySelector('[data-count]');
+      if (!count) {
+        button.textContent = label;
+        continue;
+      }
+      setIcon(button, 'awards', label);
+      count.textContent = profile.caught || ''; // el número, sobre el icono
+    }
   }
   function open(button) {
     from = button;

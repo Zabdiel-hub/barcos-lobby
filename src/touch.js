@@ -1,3 +1,5 @@
+import { setIcon } from './icons.js';
+
 // Mandos táctiles: palanca, freno, pescar y pantalla completa. Producen la misma
 // intención que el teclado (src/input.js), así que la física no distingue de dónde viene.
 const RADIUS = 48;     // px que recorre la palanca
@@ -20,8 +22,13 @@ export function createTouchControls(panel, { onFish, onActive }) {
   const stick = make('div', 'stick');
   const knob = document.createElement('i');
   stick.append(knob);
-  const brake = make('button', 'brake', 'Freno');
-  const fish = make('button', 'fish', 'Pescar');
+  const labelled = (className, name, label) => {
+    const button = setIcon(make('button', className), name, label);
+    button.append(Object.assign(document.createElement('span'), { textContent: label }));
+    return button;
+  };
+  const brake = labelled('brake', 'anchor', 'Freno');
+  const fish = labelled('fish', 'fish', 'Pescar');
 
   let active = false;
   function activate() {
@@ -81,19 +88,6 @@ export function createTouchControls(panel, { onFish, onActive }) {
   });
   panel.addEventListener('contextmenu', (e) => e.preventDefault()); // pulsación larga
 
-  if (document.fullscreenEnabled) { // iPhone no lo permite: allí no se muestra
-    make('button', 'full', 'Pantalla completa').addEventListener('click', async (e) => {
-      e.currentTarget.blur();
-      try {
-        if (document.fullscreenElement) await document.exitFullscreen();
-        else {
-          await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-          await screen.orientation?.lock?.('landscape');
-        }
-      } catch { /* sin permiso o sin giro automático: se juega igual */ }
-    });
-  }
-
   let fishing = false;
   return {
     get active() { return active; },
@@ -109,7 +103,8 @@ export function createTouchControls(panel, { onFish, onActive }) {
       if (on === fishing) return;
       fishing = on;
       panel.classList.toggle('fishing', on);
-      fish.textContent = on ? 'Timón' : 'Pescar';
+      setIcon(fish, on ? 'helm' : 'fish', on ? 'Timón' : 'Pescar');
+      fish.lastElementChild.textContent = on ? 'Timón' : 'Pescar';
       center();
       hold(false)();
     },

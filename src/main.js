@@ -4,11 +4,14 @@ import { CameraController } from './fishing/CameraController.js';
 import { createFishingMode } from './fishing/FishingMode.js';
 import { createInput } from './input.js';
 import { createSound } from './audio/sound.js';
+import { createChart } from './chart/chart.js';
+import { setIcon } from './icons.js';
 import { bindLook } from './look.js';
 import { createMenu } from './menu.js';
 import { createLogbook } from './profile/logbook.js';
 import { createProfile } from './profile/profile.js';
-import { createTouchControls } from './touch.js';
+import { createToolbar } from './toolbar.js';
+import { createTouchControls, isTouchDevice } from './touch.js';
 import { openContext } from './visual/context.js';
 import { createPresentation } from './visual/index.js';
 import { OPEN_WATER, createLobbyArea } from './world/area.js';
@@ -44,7 +47,14 @@ function onCatch(fish) {
   return record ? 'Tu récord de esta especie' : '';
 }
 
-// ?lobby: el recinto de pruebas de 20x20 m · ?todo: todas las expansiones abiertas.
+createToolbar({
+  settings: document.getElementById('settings'),
+  quality: document.getElementById('quality'),
+  full: document.getElementById('full'),
+  isTouch: isTouchDevice,
+});
+
+// ?lobby: el recinto de pruebas de 20x20 m · ?todo: todas las expansiones abiertas · ?en=id: empezar en ese lugar o banco.
 const query = new URLSearchParams(location.search);
 let world = null;
 /** Abre las expansiones que ya se han ganado. */
@@ -56,6 +66,7 @@ function openExpansions(tell) {
   }
 }
 let news = '';
+const start = { x: 0, z: 0 };
 
 const menu = createMenu({
   panel: document.getElementById('menu'),
@@ -69,7 +80,7 @@ const menu = createMenu({
 let fishing = null;
 const input = createInput({
   onReset() {
-    Object.assign(boat, createBoat());
+    Object.assign(boat, createBoat(), start);
     Object.assign(previous, boat);
     fishing?.cancel(); // aún cargando: no hay pesca que cancelar
     rig.snap(boat);
@@ -107,6 +118,17 @@ async function run() {
     rig.ground = world.ground;
     rig.blocked = world.area.blocked;
     await stage('la costa');
+    const wanted = [...world.zones, ...world.landmarks].find((o) => o.id === query.get('en'));
+    if (wanted && world.isOpen(wanted.expansion)) {
+      let { x, z } = wanted;
+      for (let i = 0; i < 60 && world.area.clearance(x, z) < 1.6; i++) { // al agua libre más cercana
+        const [nx, nz] = world.area.away(x, z);
+        x += nx * 0.4;
+        z += nz * 0.4;
+      }
+      Object.assign(boat, Object.assign(start, { x, z }));
+      Object.assign(previous, boat);
+    }
     world.detail(boat.x, boat.z, true);
   }
   const area = world?.area ?? createLobbyArea(LOBBY);
@@ -115,7 +137,9 @@ async function run() {
     fishable: world ? (x, z) => area.clearance(x, z) > -0.1 : (x, z, margin) => area.clearance(x, z) > -margin,
     speciesAt: world?.speciesAt,
     patience: world?.patience,
+    predator: () => wildlife?.threat ?? null,
   };
+  let wildlife = null;
   await stage('la caña');
   fishing = createFishingMode({
     canvas,
@@ -130,12 +154,23 @@ async function run() {
     waters,
     onCatch,
   });
-  const wildlife = createWildlife({ view, area, open: Boolean(world), memory: profile.wild, sound, announce: fishing.announce });
+  wildlife = createWildlife({ view, area, habitat: world?.habitat, memory: profile.wild, sound, announce: fishing.announce });
   const touch = createTouchControls(document.getElementById('touch'), {
     onFish: fishing.toggle,
     onActive: fishing.useTouchHelp,
   });
   bindLook(canvas, rig.look, () => !menu.open && !logbook.open && !rig.firstPerson);
+  let chart = null; // solo hay mapa en la bahía
+  if (world) {
+    const opener = setIcon(document.getElementById('map'), 'map', 'Mapa (G)');
+    opener.hidden = false;
+    chart = createChart({
+      panel: document.getElementById('chart'),
+      opener, world, boat, storage,
+      map: golfito.map,
+      canOpen: () => !menu.open && !logbook.open,
+    });
+  }
   const intent = { throttle: 0, steer: 0, brake: false };
   rig.snap(boat);
   await view.prepare(stage);
@@ -199,6 +234,22 @@ async function run() {
     const elapsed = Math.max(0, (now - last) / 1000);
     const dt = Math.min(elapsed, MAX_FRAME);
     last = now;
+
+    if (chart?.isOpen) { // con el mapa abierto la partida espera
+      chart.frame();
+      accumulator = 0;
+      sound.update(dt, 0, 0);
+      sound.ambience(0, view.raining, 0);
+      window.gameFrames++;
+      requestAnimationFrame(frame);
+      return;
+    }
+    if (menu.open) {
+      if (window.gameReady) chart?.prepare(3); // se va dibujando mientras se mira el menú
+    } else if (chart) {
+      chart.prepare(1.5);
+      chart.discovery.look(boat.x, boat.z);
+    }
 
     touch.setFishing(rig.firstPerson);
     const control = menu.open || logbook.open ? IDLE : fishing.control(touch.merge(input, intent));

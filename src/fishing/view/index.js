@@ -175,7 +175,7 @@ export function createFishingView({ scene, shared, absorption, rain }, lineNodes
       }
 
       if (system.catch) prey.prepare(system.catch); // mientras se espera la picada
-      const fleeing = phase === 'broken' && clock < 1.2;
+      const fleeing = phase === 'broken' && !system.stolen && clock < 1.2;
       const landed = phase === 'landed';
       prey.fish.visible = shown && (phase === 'bite' || phase === 'hooked' || landed || fleeing);
       if (!prey.fish.visible) return;
