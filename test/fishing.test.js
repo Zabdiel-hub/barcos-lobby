@@ -120,3 +120,45 @@ test('el sedal queda recto con tensión y con comba cuando cede', () => {
   assert.ok(sag(0, 1) < 0.02, `tenso: ${sag(0, 1)}`);
   assert.ok(sag(0.05, 0) > 0.15, `flojo: ${sag(0.05, 0)}`);
 });
+
+test('el pez sale del agua sin saltos, lo suelta y vuelve a dejar lanzar', () => {
+  for (const [name, length] of [['pequeño', 0.35], ['mediano', 0.9], ['enorme', 3]]) {
+    const { system } = create(7);
+    hookFish(system);
+    system.catch = { ...system.catch, length };
+    system.fish.x = TIP.x;
+    system.fish.z = TIP.z - 1.1; // ya junto al barco
+    system.update(DT, TIP);
+    assert.equal(system.phase, 'landed', name);
+    let last = { ...system.lure };
+    let top = 0;
+    let t = 0;
+    for (; t < 20 && system.phase === 'landed'; t += DT) {
+      system.update(DT, TIP);
+      const { landing } = system;
+      const p = landing.hooked ? system.lure : landing.mouth;
+      const speed = Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z) / DT;
+      assert.ok(speed < 4, `${name}: ${landing.stage} a ${speed} m/s`);
+      top = Math.max(top, p.y);
+      last = { ...p };
+    }
+    assert.equal(system.phase, 'ready', name);
+    assert.ok(t > 6, `demasiado rápido: ${t}`);
+    assert.ok(length > 1.3 ? top < 0.2 : top > 0.6, `${name} sube hasta ${top}`);
+  }
+});
+
+test('un clic mientras se enseña el pez lo devuelve antes al mar', () => {
+  const { system } = create(7);
+  hookFish(system);
+  system.fish.x = TIP.x;
+  system.fish.z = TIP.z - 1.1;
+  let t = 0;
+  for (; t < 20 && system.phase !== 'ready'; t += DT) {
+    system.update(DT, TIP);
+    if (system.landing.stage === 'hold' && system.landing.clock > 1 && !system.held) system.press();
+    const { x, y, z } = system.lure;
+    assert.ok(Number.isFinite(x + y + z + system.fish.heading), `valor imposible en ${system.landing.stage}`);
+  }
+  assert.ok(t < 8, `tarda ${t} s`);
+});

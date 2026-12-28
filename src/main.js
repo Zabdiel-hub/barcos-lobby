@@ -3,6 +3,7 @@ import { createBoat, forwardSpeed, stepBoat } from './boat.js';
 import { CameraController } from './fishing/CameraController.js';
 import { createFishingMode } from './fishing/FishingMode.js';
 import { createInput } from './input.js';
+import { createSound } from './audio/sound.js';
 import { createMenu } from './menu.js';
 import { createTouchControls } from './touch.js';
 import { openContext } from './visual/context.js';
@@ -15,10 +16,14 @@ const boat = createBoat();
 const previous = createBoat();
 const pose = { x: 0, z: 0, heading: 0 };
 const IDLE = Object.freeze({ throttle: 0, steer: 0, brake: false });
+const sound = createSound(document.getElementById('music'));
 const menu = createMenu({
   panel: document.getElementById('menu'),
   play: document.getElementById('play'),
-  onPlay: () => rig.leaveMenu(),
+  onPlay() {
+    rig.leaveMenu();
+    sound.start();
+  },
 });
 
 let fishing = null;
@@ -63,6 +68,7 @@ async function run() {
     },
     rig,
     view,
+    sound,
   });
   const touch = createTouchControls(document.getElementById('touch'), {
     onFish: fishing.toggle,

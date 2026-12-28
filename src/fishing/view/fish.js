@@ -333,6 +333,9 @@ export function createCatch(shared, absorption) {
   let mouth = 0;
   let effort = 0;
   let heading = 0;
+  let arc = 0;
+  const tilt = new THREE.Quaternion();
+  const axis = new THREE.Vector3();
   setShape('snapper');
   return {
     fish,
@@ -352,30 +355,36 @@ export function createCatch(shared, absorption) {
       fish.scale.setScalar(length);
       mouth = 0.5 - (LOOKS[next.species.id].lip ?? 0.01);
     },
-    /** speed: rapidez de nado, que marca el ritmo de la cola · fight: 0..1, coletazos. */
-    swim(speed, dt, fight = 0) {
+    /** speed: rapidez de nado, que marca el ritmo de la cola · fight: 0..1, coletazos · calm: 0..1, casi quieto. */
+    swim(speed, dt, fight = 0, calm = 0) {
       const target = Math.min(1, speed / 3.2);
       effort += (target - effort) * (1 - Math.exp(-6 * dt));
       // Los grandes baten la cola más despacio.
       const tempo = Math.min(1.5, 0.62 / Math.sqrt(length));
       phase += (4 + 26 * effort + 16 * fight) * tempo * dt;
       swim.x = phase;
-      swim.y = 0.022 + 0.05 * effort + 0.075 * fight;
+      swim.y = (0.022 + 0.05 * effort) * (1 - 0.75 * calm) + 0.075 * fight;
     },
     /**
      * Pez con la boca en p. hanging: 0 = nadando, 1 = colgado del sedal.
      * pitch: subida o bajada al saltar · roll: tumbado de costado.
+     * bend: arqueo del cuerpo · sway: balanceo bajo la boca, rad en x y z del mundo.
      */
-    place(p, next, hanging, { pitch = 0, roll = 0, dt = 0 } = {}) {
+    place(p, next, hanging, { pitch = 0, roll = 0, bend = 0, sway = null, dt = 0 } = {}) {
       // El cuerpo se arquea hacia el lado al que gira.
       if (dt > 0) {
         const turn = Math.atan2(Math.sin(next - heading), Math.cos(next - heading)) / dt;
-        const bend = Math.max(-0.55, Math.min(0.55, turn * 0.07)) * (1 - hanging);
-        swim.w += (bend - swim.w) * (1 - Math.exp(-9 * dt));
+        const target = Math.max(-0.55, Math.min(0.55, turn * 0.07)) * (1 - hanging);
+        arc += (target - arc) * (1 - Math.exp(-9 * dt));
       }
       heading = next;
+      swim.w = arc + bend;
       fish.rotation.set(-hanging * Math.PI / 2 - pitch, next, roll);
-      fish.position.set(0, 0, -mouth * length).applyEuler(fish.rotation).add(p);
+      if (sway) { // la cola se va hacia (sway.x, sway.z)
+        const angle = Math.hypot(sway.x, sway.z) * hanging;
+        if (angle > 1e-4) fish.quaternion.premultiply(tilt.setFromAxisAngle(axis.set(-sway.z, 0, sway.x).normalize(), angle));
+      }
+      fish.position.set(0, 0, -mouth * length).applyQuaternion(fish.quaternion).add(p);
     },
   };
 }

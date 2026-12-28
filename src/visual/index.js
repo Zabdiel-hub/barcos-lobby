@@ -125,6 +125,11 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
       water.ring(x, z, strength);
       wake.drop(x, z, -0.05 * strength, 0.75 * strength);
     },
+    /** Una gota que cae desde la altura y. */
+    drip(x, y, z) {
+      spray.drip(x, y, z);
+      wake.drop(x, z, -0.006, 0);
+    },
     /** Algo nada a ras de agua: estela y espuma según la fuerza (0..1). */
     churn(x, z, strength) {
       wake.drop(x, z, 0.014 * strength, strength > 0.35 ? strength * 0.95 : 0);

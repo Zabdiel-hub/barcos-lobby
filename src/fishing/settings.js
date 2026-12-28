@@ -27,7 +27,17 @@ export const LINE = {
   relax: 2.6,           // rapidez con la que cede al soltar
   dangle: 0.11,         // m de sedal colgando de la punta
   landDistance: 1.15,   // m a los que se captura el pez
-  showTime: 5,          // s para admirar la captura
+};
+
+/** Al capturar el pez. Segundos de cada parte. */
+export const LANDING = {
+  draw: 0.9,      // llega a la superficie
+  drawBig: 1.6,   // lo mismo, los que no se izan
+  lift: 2.1,      // sale del agua (más si es largo)
+  hold: 4.5,      // se enseña; un clic lo acorta
+  lower: 1.4,     // vuelve al agua
+  away: 1.5,      // se va nadando
+  gravity: 5.5,   // m/s², para el balanceo
 };
 
 export const FISH = {

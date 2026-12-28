@@ -87,11 +87,17 @@ CameraController.js   Transición entre tercera y primera persona, mirada y sacu
 FishingSystem.js      Estados: cargar, lanzar, esperar, pelear, capturar o romper
 FishingLinePhysics.js Tensión y rotura; cuerda Verlet para la curva del sedal
 FishAI.js             Sprints, quiebros, pausas y cansancio del pez
+FishLanding.js        El pez sale del agua, cuelga, pelea y vuelve al mar
 species.js            Las 18 especies: talla, peso, fuerza, saltos y frecuencia
 FishingMode.js        Une entrada, cámara, simulación, dibujo, sonido y HUD
-hud.js, sound.js      Barra de tensión y avisos; sonidos sintetizados
+hud.js                Barra de tensión y avisos
 view/                 Manos, caña, sedal, pez y señuelo en primera persona
 view/fishLooks.js     Silueta, aletas y colores de cada especie
+
+Sonido (src/audio/)
+sound.js              Agua, coletazos, carrete y botón de música; todo sintetizado
+music.js              Guitarra tranquila generada al vuelo
+room.js               Eco y volumen de efectos y música
 
 test/                 Tests de la física del barco y de la pesca
 ```
@@ -113,6 +119,8 @@ En `src/fishing/settings.js`:
 - **Peleas más cortas:** sube `LINE.reelSpeed` o `FISH.tireRate`.
 - **Pez más rápido:** sube `FISH.sprintSpeed`.
 - **Especies:** `weight` en `species.js` marca lo a menudo que pica cada una. `speciesAt(x, z)` en `FishingSystem` permite limitar especies por zona.
+- **Captura:** `LANDING` marca los segundos de cada parte; `hold` es el tiempo que se enseña el pez.
+- **Música:** tecla M o botón «Música». El volumen es `VOLUME` en `music.js`; el ritmo, `BEAT`.
 - **Espera de la picada:** `BITE.minWait` y `BITE.maxWait`, en segundos.
 - **Distancia de lance:** `CAST.minDistance` y `CAST.maxDistance`.
 - **Altura y ángulo de la vista:** `CAMERA_FP.eye` y `CAMERA_FP.basePitch`.

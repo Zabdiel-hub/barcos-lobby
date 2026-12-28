@@ -3,6 +3,7 @@
 //
 // ready -> charge -> swing -> flight -> wait -> bite -> hooked -> landed | broken -> ready
 import { FishAI } from './FishAI.js';
+import { FishLanding } from './FishLanding.js';
 import { FishingLinePhysics } from './FishingLinePhysics.js';
 import { BITE, CAST, LINE, ROD, TOO_BIG } from './settings.js';
 import { pickCatch } from './species.js';
@@ -23,6 +24,7 @@ export class FishingSystem {
     this.random = random;
     this.line = new FishingLinePhysics();
     this.fish = new FishAI(random);
+    this.landing = new FishLanding(random, emit);
     this.lure = { x: 0, y: 0, z: 0 };
     this.velocity = { x: 0, y: 0, z: 0 };
     this.phase = 'off';
@@ -58,6 +60,7 @@ export class FishingSystem {
 
   press() {
     this.held = true;
+    if (this.phase === 'landed') this.landing.skip();
     if (this.phase === 'ready') {
       this.charge = 0;
       this.enter('charge');
@@ -172,10 +175,11 @@ export class FishingSystem {
           this.emit('snap', { x: lure.x, z: lure.z });
           this.enter('broken');
         } else if (Math.hypot(fish.x - tip.x, fish.z - tip.z) < LINE.landDistance) {
-          this.emit('splash', { x: fish.x, z: fish.z, strength: 1 });
+          this.emit('splash', { x: fish.x, z: fish.z, strength: 0.55 });
           this.emit('landed', this.catch);
           fish.height = fish.rise = 0;
-          line.length = 0.16;
+          this.airborne = false;
+          this.landing.start({ fish, length: this.catch.length * ROD.scale, big: this.alongside, bearing: this.bearing });
           this.enter('landed');
         }
         break;
@@ -190,23 +194,19 @@ export class FishingSystem {
         }
         break;
 
-      case 'landed':
-        if (this.alongside) { // demasiado grande para izarlo: flota de costado, sujeto por el sedal
-          const k = 1 - Math.exp(-2.5 * dt);
-          lure.x += (tip.x + Math.sin(this.bearing) * 0.12 - lure.x) * k;
-          lure.z += (tip.z + Math.cos(this.bearing) * 0.12 - lure.z) * k;
-          lure.y += (this.water(lure.x, lure.z) + 0.012 - lure.y) * (1 - Math.exp(-10 * dt));
-          step(lure, { slack: 0.01, taut: 0.6 });
-        } else {
-          line.length = 0.1;
+      case 'landed': {
+        const { landing } = this;
+        landing.step(dt, tip, lure, fish, this.water);
+        this.reeling = landing.reeling;
+        if (landing.hooked) step(lure, { slack: 0.004, taut: 0.7 });
+        else { // suelto: el sedal se recoge solo hasta quedar colgando
+          line.length = Math.max(LINE.dangle, line.length - 1.6 * dt);
+          line.tension = 0;
           step(null);
-          line.end(lure);
         }
-        if (this.clock > LINE.showTime) {
-          line.reset(tip, LINE.dangle);
-          this.enter('ready');
-        }
+        if (landing.done) this.enter('ready');
         break;
+      }
     }
   }
 

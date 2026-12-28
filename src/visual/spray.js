@@ -76,9 +76,19 @@ export function createSpray(shared) {
     }
   }
 
+  function drip(x, y, z) {
+    const i = next;
+    next = (next + 1) % limit;
+    position.setXYZ(i, x, y, z);
+    velocity.fill(0, i * 3, i * 3 + 3);
+    look.setXY(i, 0.01 + Math.random() * 0.006, 0);
+    life[i] = 1;
+  }
+
   return {
     points,
     burst,
+    drip,
     setLimit(count) {
       limit = Math.min(MAX, count);
       geometry.setDrawRange(0, limit);

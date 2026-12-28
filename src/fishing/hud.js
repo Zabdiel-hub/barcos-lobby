@@ -1,11 +1,12 @@
 // Interfaz de la pesca: ayuda según el momento, avisos breves y tensión del sedal.
-const DRIVE = 'W/S acelerar · A/D timón · Espacio freno · F pescar · R reiniciar · 1/2/3 calidad';
+const DRIVE = 'W/S acelerar · A/D timón · Espacio freno · F pescar · R reiniciar · M música · 1/2/3 calidad';
 const HELP = {
   ready: 'Mantén clic para cargar · suelta para lanzar · mueve el ratón para apuntar · F manejar',
   charge: 'Suelta para lanzar',
   wait: 'Espera la picada · mantén clic para recoger · F manejar',
   bite: '¡Ha picado!',
   landed: '',
+  hold: 'Clic para devolverlo al mar',
   broken: 'F manejar',
   hooked: 'Mantén clic para recoger · suelta para ceder · F manejar',
 };
@@ -16,6 +17,7 @@ const TOUCH_HELP = {
   wait: 'Espera la picada · mantén el dedo para recoger',
   bite: '¡Ha picado!',
   landed: '',
+  hold: 'Toca para devolverlo al mar',
   broken: '',
   hooked: 'Mantén el dedo para recoger · suelta para ceder',
 };
@@ -53,6 +55,7 @@ export function createHud({ help, tension, notice }) {
       notice.classList.add('on');
       noticeTime = time;
     },
+    clear() { noticeTime = Math.min(noticeTime, 0.01); },
     update(dt, active, value) {
       tension.classList.toggle('on', active);
       tension.classList.toggle('danger', active && value > 0.85);

@@ -2,7 +2,7 @@
 // Lee FishingSystem; nunca decide nada del juego.
 import * as THREE from '../../three.js';
 import { createSolidMaterial } from '../../visual/solidMaterial.js';
-import { ROD } from '../settings.js';
+import { LANDING, ROD } from '../settings.js';
 import { SPECIES, pickCatch } from '../species.js';
 import { createCatch } from './fish.js';
 import { createLineMesh } from './line.js';
@@ -39,7 +39,6 @@ export function createFishingView({ scene, shared, absorption }, lineNodes) {
   let crank = 0;
   let time = 0;
   let sink = 0;
-  let roll = 0;
   // Los primeros fotogramas dibujan todo ante la cámara, tapado aún por la pantalla de carga, y
   // cambian una vez de pez: así ni entrar a pescar ni la primera picada dan un tirón.
   let warming = 5;
@@ -82,9 +81,18 @@ export function createFishingView({ scene, shared, absorption }, lineNodes) {
           return [700, 0.55];
         }
         return [40, 0.9];
-      case 'landed':
-        Object.assign(target, { y: -0.2, z: -0.52, lift: 0.68, yaw: 0.32 });
-        return [55, 0.9];
+      case 'landed': { // sube la caña poco a poco: el pez pesa
+        const { stage, clock: t, liftTime, big, struggle, beat } = system.landing;
+        let up = 0;
+        if (stage === 'lift') up = smooth(clamp(t / liftTime, 0, 1));
+        else if (stage === 'hold') up = big ? 0 : 1;
+        else if (stage === 'lower') up = 1 - smooth(clamp(t / LANDING.lower, 0, 1));
+        Object.assign(target, { y: lerp(-0.21, -0.19, up), z: -0.52, lift: lerp(big ? 0.5 : 0.4, 0.72, up), yaw: lerp(0.1, 0.32, up) });
+        target.lift += 0.02 * struggle * Math.sin(beat);
+        target.yaw += 0.012 * struggle * Math.sin(beat - 1);
+        return [38, 1];
+      }
+
       default:
         return [70, 0.9];
     }
@@ -119,9 +127,9 @@ export function createFishingView({ scene, shared, absorption }, lineNodes) {
       rod.pivot.rotation.set(-Math.PI / 2 + pose.lift + breath, pose.yaw + drift, 0);
       rig.updateMatrixWorld();
 
-      if (system.reeling) crank -= dt * (system.phase === 'hooked' ? 13 * (1 - 0.6 * system.fish.pull) : 13);
+      if (system.reeling) crank -= dt * (system.phase === 'hooked' ? 13 * (1 - 0.6 * system.fish.pull) : system.phase === 'landed' ? 6 : 13);
       const force = system.phase === 'hooked' || system.phase === 'bite' ? 0.1 + 0.9 * system.tension
-        : system.phase === 'landed' ? 0.3 : system.phase === 'wait' && system.reeling ? 0.09 : 0.025;
+        : system.phase === 'landed' ? (system.landing.hooked ? 0.3 + 0.14 * system.landing.struggle : 0.03) : system.phase === 'wait' && system.reeling ? 0.09 : 0.025;
       rod.update(dt, pull, force, swing, crank);
     },
 
@@ -151,7 +159,7 @@ export function createFishingView({ scene, shared, absorption }, lineNodes) {
         pull.normalize();
       }
 
-      prey.lure.visible = shown && ['ready', 'charge', 'swing', 'flight', 'wait'].includes(phase);
+      prey.lure.visible = shown && (['ready', 'charge', 'swing', 'flight', 'wait'].includes(phase) || (phase === 'landed' && !system.landing.hooked));
       if (prey.lure.visible) {
         const e = (cord.count - 1) * 3;
         const dx = p[e - 6] - p[e];
@@ -171,22 +179,18 @@ export function createFishingView({ scene, shared, absorption }, lineNodes) {
       prey.fish.visible = shown && (phase === 'bite' || phase === 'hooked' || landed || fleeing);
       if (!prey.fish.visible) return;
       if (landed) {
-        // Se debate a golpes, cada vez más espaciados.
-        const flop = Math.max(0, Math.sin(clock * 2.3)) ** 3 * Math.exp(-clock * 0.22) + 0.7 * Math.exp(-clock * 1.8);
-        const e = (cord.count - 1) * 3;
-        mouth.fromArray(p, e);
-        const broadside = Math.atan2(camera.position.x - mouth.x, camera.position.z - mouth.z) + Math.PI / 2;
-        if (system.alongside) {
-          prey.swim(0.5, dt, 0.35 * flop);
-          roll += (-0.95 - roll) * (1 - Math.exp(-2.5 * dt)); // enseña el costado
-          mouth.fromArray([lure.x, lure.y, lure.z]);
-          prey.place(mouth, broadside, 0, { roll: roll + 0.05 * Math.sin(time * 1.7), dt });
-        } else {
-          prey.swim(0.2, dt, flop);
-          prey.place(mouth, broadside + 0.3 * Math.sin(time * 0.9) + 0.12 * flop * Math.sin(time * 21), 1, { dt });
-        }
+        const { landing } = system;
+        const { hang, struggle, beat } = landing;
+        const from = landing.hooked ? lure : landing.mouth;
+        const free = landing.stage === 'away';
+        prey.swim(free ? landing.speed : 0.8 * (1 - hang), dt, 0.3 * struggle, landing.stage === 'draw' || free ? 0 : 1);
+        prey.place(mouth.set(from.x, from.y - 0.012 * (1 - hang), from.z), fish.heading + 0.1 * struggle * Math.sin(beat - 0.7), hang, {
+          roll: landing.roll + (system.alongside ? 0.05 * Math.sin(time * 1.7) : 0),
+          bend: 0.5 * struggle * Math.sin(beat),
+          sway: landing.sway,
+          dt,
+        });
       } else {
-        roll = 0;
         sink = fleeing ? sink + dt * 0.25 : 0;
         const speed = Math.hypot(fish.vx, fish.vz);
         const air = system.airborne && !fleeing;

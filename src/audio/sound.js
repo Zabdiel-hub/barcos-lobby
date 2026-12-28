@@ -1,0 +1,161 @@
+// Sonidos sintetizados: no hay archivos de audio. El contexto se crea con la primera
+// pulsación, porque el navegador no deja sonar nada antes.
+import { createMusic } from './music.js';
+import { createRoom } from './room.js';
+
+const MUTE_KEY = 'pesca.musica';
+const between = (a, b) => a + Math.random() * (b - a);
+
+/** Efectos sobre cualquier contexto de audio (también uno sin altavoz, para medirlos). */
+export function createEffects(audio, out) {
+  const noise = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+  const data = noise.getChannelData(0);
+  let low = 0;
+  for (let i = 0; i < data.length; i++) { // ruido suave, con más graves que agudos
+    low += (Math.random() * 2 - 1 - low) * 0.35;
+    data[i] = low * 1.6;
+  }
+
+  /** Ráfaga de ruido filtrado cuyo tono va de `from` a `to` Hz. */
+  function burst({ type = 'bandpass', from, to, q = 1, volume, attack = 0.004, length, delay = 0 }) {
+    const t = audio.currentTime + delay;
+    const source = new AudioBufferSourceNode(audio, { buffer: noise, loop: true });
+    const filter = new BiquadFilterNode(audio, { type, frequency: from, Q: q });
+    const gain = new GainNode(audio, { gain: 0 });
+    filter.frequency.setValueAtTime(from, t);
+    filter.frequency.exponentialRampToValueAtTime(to, t + length);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    source.connect(filter).connect(gain).connect(out);
+    source.start(t, Math.random() * 1.5);
+    source.stop(t + length + 0.02);
+  }
+
+  /** Una burbuja al cerrarse: el «plic» del agua. Su tono sube un poco mientras se apaga. */
+  function bubble(pitch, volume, delay = 0) {
+    const t = audio.currentTime + delay;
+    const length = Math.min(0.12, 22 / pitch + 0.012);
+    const tone = new OscillatorNode(audio, { frequency: pitch });
+    const gain = new GainNode(audio, { gain: 0 });
+    tone.frequency.setValueAtTime(pitch, t);
+    tone.frequency.exponentialRampToValueAtTime(pitch * between(1.15, 1.6), t + length);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    tone.connect(gain).connect(out);
+    tone.start(t);
+    tone.stop(t + length + 0.01);
+  }
+
+  function water(strength, spread = 0.5) {
+    burst({ type: 'lowpass', from: 1500, to: 380, q: 0.4, volume: 0.2 * strength, attack: 0.025, length: 0.3 + 0.35 * strength });
+    burst({ from: 2600, to: 1300, q: 0.5, volume: 0.05 * strength, attack: 0.05, length: 0.45 + 0.3 * strength, delay: 0.03 });
+    const count = Math.round(5 + 13 * strength);
+    for (let i = 0; i < count; i++) {
+      const late = Math.random() ** 1.6;
+      bubble(between(380, 1500) * (0.8 + 0.7 * late), between(0.012, 0.04) * strength * (1 - 0.6 * late), late * spread);
+    }
+  }
+
+  return {
+    cast: () => burst({ from: 420, to: 1900, q: 0.9, volume: 0.13, attack: 0.09, length: 0.42 }),
+    water,
+    drip: () => bubble(between(750, 1700), between(0.008, 0.02)),
+    /** Coletazo: golpe sordo y húmedo. size: largo del pez en el mundo. */
+    flop(strength, size) {
+      const deep = 1 / (0.75 + size);
+      for (let i = 0; i < 3; i++) {
+        const delay = i * between(0.11, 0.15);
+        const v = strength * (1 - 0.28 * i);
+        burst({ type: 'lowpass', from: 620 * deep, to: 170, q: 0.5, volume: 0.13 * v, attack: 0.012, length: 0.12, delay });
+        if (Math.random() < 0.6) bubble(between(600, 1200), 0.01 * v, delay + 0.05);
+      }
+    },
+    /** El pez sale: el agua resbala y gotea. */
+    rise() {
+      burst({ type: 'lowpass', from: 700, to: 1500, q: 0.3, volume: 0.1, attack: 0.35, length: 1.3 });
+      for (let i = 0; i < 16; i++) bubble(between(450, 1400), between(0.008, 0.022), 0.2 + 1.5 * Math.random());
+    },
+    snap() {
+      burst({ type: 'highpass', from: 3200, to: 1800, volume: 0.6, attack: 0.001, length: 0.05 });
+      burst({ from: 1300, to: 380, q: 4, volume: 0.4, attack: 0.001, length: 0.16 });
+      burst({ from: 2600, to: 700, q: 1.2, volume: 0.12, attack: 0.03, length: 0.35, delay: 0.03 });
+    },
+    tick: (volume, pitch) => burst({ from: pitch, to: pitch * 0.75, q: 2.5, volume, attack: 0.001, length: 0.02 }),
+  };
+}
+
+export function createSound(button) {
+  let audio = null;
+  let effects = null;
+  let music = null;
+  let click = 0;
+  let playing = false;
+  let muted = false;
+  try { muted = localStorage.getItem(MUTE_KEY) === 'no'; } catch { /* sin almacenamiento */ }
+
+  function unlock() {
+    if (!audio) {
+      const Context = window.AudioContext ?? window.webkitAudioContext;
+      if (!Context) return;
+      audio = new Context();
+      const room = createRoom(audio);
+      effects = createEffects(audio, room.effects);
+      music = createMusic(audio, room.music);
+      music.setMuted(muted);
+    }
+    if (audio.state !== 'running' && !document.hidden) audio.resume().catch(() => {}); // iOS lo rechaza hasta levantar el dedo
+  }
+
+  function label() {
+    button.textContent = muted ? 'Música: no' : 'Música: sí';
+    button.setAttribute('aria-pressed', String(!muted));
+  }
+  function toggleMusic() {
+    muted = !muted;
+    try { localStorage.setItem(MUTE_KEY, muted ? 'no' : 'sí'); } catch { /* sin almacenamiento */ }
+    label();
+    unlock();
+    music?.setMuted(muted);
+    button.blur(); // que Espacio siga siendo el freno
+  }
+  label();
+  button.addEventListener('click', toggleMusic);
+  addEventListener('keydown', (e) => {
+    if (e.code === 'KeyM' && playing && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMusic();
+  });
+  // Con la pestaña o el teléfono en segundo plano no suena nada.
+  document.addEventListener('visibilitychange', () => {
+    if (!audio) return;
+    if (document.hidden) audio.suspend().catch(() => {});
+    else audio.resume().catch(() => {});
+  });
+
+  return {
+    unlock,
+    /** Empieza la música: al pulsar Jugar. */
+    start() {
+      playing = true;
+      unlock();
+    },
+    cast: () => effects?.cast(),
+    splash: (strength) => effects?.water(strength),
+    drip: () => effects?.drip(),
+    flop: (strength, size) => effects?.flop(strength, size),
+    rise: () => effects?.rise(),
+    snap: () => effects?.snap(),
+    /** Se llama en cada fotograma. reel: 0..1, ritmo de la manivela · run: 0..1, línea que saca el pez. */
+    update(dt, reel, run) {
+      if (!audio || audio.state !== 'running') return;
+      if (playing) music.update();
+      // Trinquete del carrete: lento al recoger, rápido cuando el pez saca línea.
+      click -= dt * Math.max(reel, run * 2);
+      if ((reel > 0 || run > 0.05) && click <= 0) {
+        click = 0.06;
+        if (run > reel) effects.tick(0.05 + 0.04 * run, between(1500, 1700));
+        else effects.tick(0.045, between(2000, 2300));
+      }
+    },
+  };
+}

@@ -3,9 +3,8 @@ import { LOBBY } from '../config.js';
 import { forEachWall } from '../lobby.js';
 import { waveHeight } from '../visual/waves.js';
 import { FishingSystem } from './FishingSystem.js';
-import { LINE } from './settings.js';
+import { LANDING } from './settings.js';
 import { createHud } from './hud.js';
-import { createSound } from './sound.js';
 import { createFishingView } from './view/index.js';
 
 const STEP = 1 / 120;
@@ -22,10 +21,9 @@ const DRAG = 2.6; // cuánto gira la vista al arrastrar el dedo de lado a lado
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** canvas y elementos del HUD · rig: CameraController · view: capa visual del barco. */
-export function createFishingMode({ canvas, hud: elements, rig, view }) {
+/** canvas y elementos del HUD · rig: CameraController · view: capa visual del barco · sound: src/audio. */
+export function createFishingMode({ canvas, hud: elements, rig, view, sound }) {
   const hud = createHud(elements);
-  const sound = createSound();
   const water = (x, z) => waveHeight(x, z, view.shared.uTime.value);
   let accumulator = 0;
   let churnTime = 0;
@@ -48,9 +46,21 @@ export function createFishingMode({ canvas, hud: elements, rig, view }) {
       view.splash(x, z, 0.6);
       hud.say('Se rompió el sedal');
     },
-    landed({ species, length, weight }) {
+    landed() {},
+    landing({ stage }) {
+      hud.setPhase(stage === 'hold' ? 'hold' : 'landed');
+      const { species, length, weight } = system.catch;
+      if (stage === 'lift') sound.rise();
+      if (stage === 'away') hud.clear();
+      if (stage !== (system.alongside ? 'hold' : 'lift')) return;
       const kilos = weight.toLocaleString('es-CR', { maximumFractionDigits: weight < 10 ? 1 : 0 });
-      hud.say(`${species.name}\n${kilos} kg · ${Math.round(length * 100)} cm`, LINE.showTime, true);
+      const time = LANDING.hold + (stage === 'lift' ? system.landing.liftTime : 0);
+      hud.say(`${species.name}\n${kilos} kg · ${Math.round(length * 100)} cm`, time, true);
+    },
+    flop: ({ strength, size }) => sound.flop(strength, size),
+    drip({ x, z }) {
+      view.drip(x, system.lure.y - system.landing.length, z);
+      sound.drip();
     },
   };
   const system = new FishingSystem({ water, inside, emit: (name, data) => events[name](data) });
@@ -147,7 +157,8 @@ export function createFishingMode({ canvas, hud: elements, rig, view }) {
           view.splash(fish.x, fish.z, 0.45 + 0.35 * strength);
         }
       }
-      sound.update(dt, system.reeling ? (hooked ? 1 - 0.6 * fish.pull : 1) : 0, hooked && !system.reeling ? Math.max(0, fish.pull - 0.4) / 0.6 : 0);
+      const pace = hooked ? 1 - 0.6 * fish.pull : system.phase === 'landed' ? 0.5 : 1;
+      sound.update(dt, system.reeling ? pace : 0, hooked && !system.reeling ? Math.max(0, fish.pull - 0.4) / 0.6 : 0);
       hud.update(dt, fighting, system.tension);
     },
   };
