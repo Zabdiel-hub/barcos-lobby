@@ -36,6 +36,7 @@ export function createSharedUniforms(noise, lobby) {
     uFoam: { value: new THREE.Vector4(0, 0, 1, 0) }, // mancha de espuma: x, z, radio, cantidad
     uWeather: { value: new THREE.Vector3() },        // lluvia, mojado, nubes (0..1)
     uBoat: { value: new THREE.Vector4(0, 0, 0, 1) }, // x, z, sin, cos
+    uAir: { value: 0 }, // calima por metro: solo en el mapa abierto
     uLobby: { value: new THREE.Vector2(lobby.size / 2, lobby.shape === 'circle' ? 1 : 0) },
   };
 }
@@ -47,6 +48,7 @@ uniform sampler2D uNoise;
 uniform vec3 uSun;
 uniform vec4 uBoat;
 uniform vec2 uLobby;
+uniform float uAir;
 uniform vec3 uSunColor;
 uniform vec3 uSunPos;
 uniform vec3 uSkyHigh;
@@ -100,5 +102,6 @@ vec2 marchFog(vec3 from, vec3 dir, float dist, float jitter) {
     light += n * density;
     weight += density;
   }
+  depth += dist * uAir * (1.0 + 2.2 * uWeather.x);
   return vec2(exp(-depth), light / weight);
 }`;

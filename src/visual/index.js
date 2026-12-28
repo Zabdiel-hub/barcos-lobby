@@ -9,14 +9,14 @@ import { createPlume } from './plume.js';
 import { createPost } from './post.js';
 import { createQualityControl } from './quality.js';
 import { createRain } from './rain.js';
-import { WATER } from './settings.js';
+import { AIR, WATER } from './settings.js';
 import { createSharedUniforms } from './shared.js';
 import { createSky } from './sky.js';
 import { createSpray } from './spray.js';
 import { createWake } from './wake.js';
 import { createWater } from './water.js';
 
-export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) {
+export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, buildWorld }) {
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
   renderer.setClearColor(0x000000, 0);
   const { extensions } = renderer;
@@ -37,15 +37,18 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
   const panga = createPanga(shared, absorption);
   const wake = createWake(renderer);
   const mirror = createMirror(renderer);
-  const water = createWater(shared, wake, mirror);
+  // El mapa, o el lobby de prueba si no hay.
+  const world = buildWorld?.(scene, { shared, absorption }) ?? null;
+  if (world) shared.uAir.value = AIR;
+  const water = createWater(shared, wake, mirror, world?.bay ?? null);
   const spray = createSpray(shared);
-  const perimeter = createPerimeter(shared, absorption, lobby);
+  const perimeter = world ? world.root : createPerimeter(shared, absorption, lobby);
   const post = createPost(renderer, shared);
   const move = createMotion();
   const rain = createRain(shared);
   const plume = createPlume(shared);
   rain.addObject(panga.group, panga.full.geometry, 230, { keep: panga.exposed });
-  rain.addWorld(scene, perimeter.userData.instanced);
+  rain.addWorld(scene, perimeter.userData.instanced ?? []);
   scene.add(panga.group, perimeter, water.mesh, spray.points);
 
   let preset = null;
@@ -79,6 +82,8 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
       post.setQuality(next);
       wake.setResolution(next.wakeResolution);
       water.setQuality(next);
+      mirror.setLand(Boolean(world && next.mirrorLand));
+      world?.setQuality(next);
       spray.setLimit(next.spray);
       rain.setLimit(next.rain);
       panga.setDetailed(next.detailedBoat);
@@ -89,7 +94,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
 
   return {
     /** Lo que necesita otra capa visual para añadir objetos a la escena. */
-    scene, shared, absorption, rain, plume,
+    scene, shared, absorption, rain, plume, world,
     /** Hora del ciclo de día, 0..1. */
     get time() { return sky.time; },
     /** Lluvia, 0..1: para el sonido. */
@@ -118,7 +123,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
       };
       await run('la estela', wake.compile);
       await run('el barco', compileScene(panga.group));
-      await run('el muelle', compileScene(perimeter));
+      await run(world ? 'la bahía' : 'el muelle', compileScene(perimeter));
       await run('el agua', compileScene(water.mesh));
       await run('la pesca', compileScene(scene));
       await run('la luz', () => {
@@ -145,10 +150,11 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
       water.ring(x, z, strength);
       wake.drop(x, z, -0.05 * strength, 0.75 * strength);
     },
-    /** Golpe enorme fuera del lobby: el oleaje entra por ese lado. */
+    /** Golpe enorme y lejano: el oleaje entra por ese lado de la ventana de la estela. */
     shakeWater(x, z) {
-      const k = 11.6 / Math.max(Math.abs(x), Math.abs(z), 11.6);
-      wake.drop(x * k, z * k, -0.12, 0.4);
+      const { x: cx, y: cz } = wake.center.value;
+      const k = 11.6 / Math.max(Math.abs(x - cx), Math.abs(z - cz), 11.6);
+      wake.drop(cx + (x - cx) * k, cz + (z - cz) * k, -0.12, 0.4);
       water.ring(x, z, 1);
     },
     /** Una gota que cae desde la altura y. */
@@ -164,8 +170,9 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
     /**
      * pose: posición interpolada · boat e input: solo lectura · elapsed: tiempo real del fotograma.
      * placeCamera(casco): se llama con el barco ya colocado y antes de dibujar.
+     * idle: en el menú, hay tiempo para preparar mallas.
      */
-    render(pose, boat, input, dt, elapsed, placeCamera) {
+    render(pose, boat, input, dt, elapsed, placeCamera, idle = false) {
       time += dt;
       shared.uTime.value = time;
       sky.update(dt);
@@ -186,6 +193,8 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
         plume.setSize(renderer.domElement.width, renderer.domElement.height, fov);
       }
 
+      world?.update(pose, idle);
+      water.follow(pose.x, pose.z);
       wake.update(pose, motion.foam, dt);
       spray.update(pose, motion, dt);
       plume.update(dt);

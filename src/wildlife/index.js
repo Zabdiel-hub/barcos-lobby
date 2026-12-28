@@ -17,8 +17,8 @@ const OUTSIDE = 3.3;    // m más allá del borde por donde pasa la ballena
 const BREACH = { delay: 24, gravity: 2.5, depth: -2.9, speed: 4.9 };
 const BLOWS = [2.2, 8, 13.8];
 
-/** view: capa visual · lobby: forma y tamaño · memory: del perfil · sound: src/audio · announce: aviso en pantalla. */
-export function createWildlife({ view, lobby, memory, sound, announce }) {
+/** view: capa visual · area: { clearance(x, z), away(x, z) } · open: mapa abierto (la ballena necesita sitio libre; en el lobby pasa por fuera) · memory: del perfil · sound: src/audio · announce: aviso en pantalla. */
+export function createWildlife({ view, area, open, memory, sound, announce }) {
   const { shared, plume } = view;
   const next = createSchedule(memory);
   const forced = new URLSearchParams(location.search).get('animal'); // ?animal=ballena | cocodrilo | tiburon
@@ -29,33 +29,60 @@ export function createWildlife({ view, lobby, memory, sound, announce }) {
     beasts[kind].mesh.position.y = -60; // los primeros fotogramas suben la malla a la gráfica sin que se vea
   }
   const look = new THREE.Vector3();
-  const half = lobby.size / 2;
   let warming = 4;
   let visit = null;
+  let waiting = null; // ballena que no encontró sitio
+  let retry = 0;
   let menace = 0;
   let played = 0; // s desde Jugar: el animal forzado espera a que la cámara se coloque
   let pendingForce = forced ? { ballena: 'whale', cocodrilo: 'crocodile', tiburon: 'shark' }[forced] : null;
 
   const height = (x, z) => waveHeight(x, z, shared.uTime.value);
-  const sizeTo = (x, z) => (lobby.shape === 'circle' ? Math.hypot(x, z) : Math.max(Math.abs(x), Math.abs(z)));
+
+  /** Acerca un punto a la zona con al menos `margin` libre. */
+  function keep(x, z, margin) {
+    for (let i = 0; i < 4; i++) {
+      const d = area.clearance(x, z);
+      if (d >= margin) break;
+      const [nx, nz] = area.away(x, z);
+      x += nx * (margin - d);
+      z += nz * (margin - d);
+    }
+    return [x, z];
+  }
+  /** En la bahía: sitio delante del barco con agua libre a lo largo de todo el recorrido, o null. */
+  function clearLane(boat, a, reach) {
+    for (const d of [10, 12, 14, 8.5, 17]) for (const off of [0, 0.25, -0.25, 0.5, -0.5]) {
+      const x = boat.x + Math.sin(a + off) * d;
+      const z = boat.z + Math.cos(a + off) * d;
+      for (let i = 0; i < 6; i++) {
+        const heading = a + Math.PI / 2 + i * (Math.PI / 6);
+        const free = [-reach, -reach / 2, 0, reach / 2, reach].every((s) => area.clearance(x + Math.sin(heading) * s, z + Math.cos(heading) * s) > 1.6);
+        if (free) return { x, z, heading: heading + (Math.random() < 0.5 ? Math.PI : 0) };
+      }
+    }
+    return null;
+  }
 
   /** Punto del contorno ampliado que se ve desde el barco, y rumbo paralelo al borde. */
-  function outsideAhead(boat, camera, offset) {
+  function outsideAhead(boat, camera, offset, reach) {
     camera.getWorldDirection(look);
     const a = Math.atan2(look.x, look.z) + offset;
+    if (open) return clearLane(boat, a, reach);
     const dx = Math.sin(a);
     const dz = Math.cos(a);
     let d = 0;
-    while (sizeTo(boat.x + dx * d, boat.z + dz * d) < half + OUTSIDE) d += 0.1;
+    while (area.clearance(boat.x + dx * d, boat.z + dz * d) > -OUTSIDE) d += 0.1;
     const x = boat.x + dx * d;
     const z = boat.z + dz * d;
-    const along = lobby.shape === 'circle' ? Math.atan2(-z, x) : Math.abs(x) > Math.abs(z) ? 0 : Math.PI / 2;
+    const along = Math.abs(x) > Math.abs(z) ? 0 : Math.PI / 2;
     return { x, z, heading: along + (Math.random() < 0.5 ? Math.PI : 0) };
   }
 
   // ---------- Ballena ----------
   function startWhale(boat, camera) {
-    const spot = outsideAhead(boat, camera, between(-0.2, 0.2));
+    const spot = outsideAhead(boat, camera, between(-0.2, 0.2), 8);
+    if (!spot) return null; // aquí no cabe: se intenta más tarde
     // Empieza algo antes para que su lomo cruce por delante.
     return { kind: 'whale', clock: 0, ...spot, x: spot.x - Math.sin(spot.heading) * 5, z: spot.z - Math.cos(spot.heading) * 5, blows: 0, jumped: 0, fell: false, roll: Math.random() < 0.5 ? 1 : -1 };
   }
@@ -146,7 +173,7 @@ export function createWildlife({ view, lobby, memory, sound, announce }) {
     } else {
       if (!v.jumped) { // sale donde se esté mirando
         v.jumped = t;
-        Object.assign(v, outsideAhead(boat, camera, between(-0.16, 0.16)));
+        Object.assign(v, outsideAhead(boat, camera, between(-0.16, 0.16), 3) ?? {}); // sin sitio mejor, salta donde está
       }
       const k = t - v.jumped;
       const { gravity, depth, speed } = BREACH;
@@ -197,7 +224,8 @@ export function createWildlife({ view, lobby, memory, sound, announce }) {
   function startHunter(kind, boat, camera) {
     camera.getWorldDirection(look);
     const a = Math.atan2(look.x, look.z) + (Math.random() < 0.5 ? 1 : -1) * between(0.5, 0.9); // llega de lejos, por delante
-    return { kind, clock: 0, x: clamp(boat.x + Math.sin(a) * 6.5, -half + 0.6, half - 0.6), z: clamp(boat.z + Math.cos(a) * 6.5, -half + 0.6, half - 0.6), heading: a + Math.PI, side: Math.random() < 0.5 ? 1 : -1, turn: 0, speed: 0, up: 0, shown: 0, life: between(50, 62) };
+    const [x, z] = keep(boat.x + Math.sin(a) * 6.5, boat.z + Math.cos(a) * 6.5, 0.6);
+    return { kind, clock: 0, x, z, heading: a + Math.PI, side: Math.random() < 0.5 ? 1 : -1, turn: 0, speed: 0, up: 0, shown: 0, life: between(50, 62) };
   }
 
   function updateHunter(v, beast, dt, boat, camera) {
@@ -221,10 +249,7 @@ export function createWildlife({ view, lobby, memory, sound, announce }) {
     const bearing = ahead + off + v.side * (leaving ? 0.1 : 0.55);
     let toX = boat.x + Math.sin(bearing) * radius;
     let toZ = boat.z + Math.cos(bearing) * radius;
-    if (!leaving) {
-      toX = clamp(toX, -half + 0.7, half - 0.7);
-      toZ = clamp(toZ, -half + 0.7, half - 0.7);
-    }
+    if (!leaving || open) [toX, toZ] = keep(toX, toZ, 0.7);
     let want = Math.atan2(toX - v.x, toZ - v.z);
     if (croc && special) want = Math.atan2(-dx, -dz); // gira la cabeza hacia el bote
     if (distance < 1.9) want = Math.atan2(dx, dz);    // nunca lo toca
@@ -239,6 +264,8 @@ export function createWildlife({ view, lobby, memory, sound, announce }) {
       v.x += (dx / (distance || 1)) * (1.35 - distance);
       v.z += (dz / (distance || 1)) * (1.35 - distance);
     }
+
+    if (open) [v.x, v.z] = keep(v.x, v.z, 0.35); // ni la orilla ni los muelles
 
     // A ratos solo se ve la sombra; a ratos asoman lomo y ojos, o la aleta.
     const rise = leaving ? 0 : special ? 1 : beat > 3 && beat < 9 ? 1 : 0;
@@ -270,11 +297,18 @@ export function createWildlife({ view, lobby, memory, sound, announce }) {
       if (warming > 0 && --warming === 0) for (const { mesh } of Object.values(beasts)) mesh.visible = false;
       if (playing && warming === 0) {
         played += dt;
-        const kind = next(time, raining > 0) ?? (played > 3 ? pendingForce : null);
+        retry -= dt;
+        const again = waiting && retry <= 0 && time < 0.55 ? waiting : null; // la ballena, solo de día
+        if (again) waiting = null;
+        const kind = again ?? next(time, raining > 0) ?? (played > 3 ? pendingForce : null);
         if (kind && !visit) {
           visit = kind === 'whale' ? startWhale(boat, camera) : startHunter(kind, boat, camera);
-          beasts[kind].mesh.visible = true;
           pendingForce = null;
+          if (visit) beasts[kind].mesh.visible = true;
+          else {
+            waiting = kind;
+            retry = 6;
+          }
         }
       }
       let target = 0;

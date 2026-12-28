@@ -20,21 +20,24 @@ uniform vec4 uFoam;  // proa, popa, contorno (freno), babor/estribor al girar
 uniform vec4 uDrop;  // pez o impacto: x, z, empuje (m), espuma
 uniform float uTexel;
 uniform float uCourant;
+uniform vec2 uCenter; // la ventana sigue al barco
+uniform vec2 uShift;  // uv que se ha movido desde el paso anterior
 ${HULL_GLSL}
 
 float footprint(vec2 p, vec4 pose) { return ramp(0.1, -0.16, hullDistance(toBoat(p, pose))); }
 
 void main() {
-  vec4 c = texture(uPrevious, vUv);
-  vec4 l = texture(uPrevious, vUv - vec2(uTexel, 0.0));
-  vec4 r = texture(uPrevious, vUv + vec2(uTexel, 0.0));
-  vec4 d = texture(uPrevious, vUv - vec2(0.0, uTexel));
-  vec4 u = texture(uPrevious, vUv + vec2(0.0, uTexel));
+  vec2 from = vUv + uShift;
+  vec4 c = texture(uPrevious, from);
+  vec4 l = texture(uPrevious, from - vec2(uTexel, 0.0));
+  vec4 r = texture(uPrevious, from + vec2(uTexel, 0.0));
+  vec4 d = texture(uPrevious, from - vec2(0.0, uTexel));
+  vec4 u = texture(uPrevious, from + vec2(0.0, uTexel));
   float around = l.r + r.r + d.r + u.r;
 
   float h = c.r + (c.r - c.g) * 0.985 + uCourant * (around - 4.0 * c.r);
   h = mix(h, around * 0.25, 0.012) * 0.997;
-  vec2 p = (vUv - 0.5) * ${WAKE_SIZE.toFixed(1)};
+  vec2 p = (vUv - 0.5) * ${WAKE_SIZE.toFixed(1)} + uCenter;
   h += (footprint(p, uTo) - footprint(p, uFrom)) * ${WATER.wakeHeight.toFixed(4)};
 
   // Los bordes del mapa absorben la onda en vez de reflejarla.
@@ -72,6 +75,8 @@ export function createWake(renderer) {
     uDrop: { value: new THREE.Vector4() },
     uTexel: { value: 1 },
     uCourant: { value: 0 },
+    uCenter: { value: new THREE.Vector2() },
+    uShift: { value: new THREE.Vector2() },
   };
   const material = createPass(shader, uniforms);
   const last = { x: 0, z: 0, heading: 0 };
@@ -89,7 +94,18 @@ export function createWake(renderer) {
     }
   }
 
+  /** Mueve la ventana en téxeles enteros: así la estela no se emborrona al desplazarla. */
+  function follow(x, z) {
+    const size = WAKE_SIZE * texel.value;
+    const { uCenter, uShift } = uniforms;
+    const cx = Math.round(x / size) * size;
+    const cz = Math.round(z / size) * size;
+    uShift.value.set((cx - uCenter.value.x) / WAKE_SIZE, (cz - uCenter.value.y) / WAKE_SIZE);
+    uCenter.value.set(cx, cz);
+  }
+
   return {
+    center: uniforms.uCenter,
     texture,
     texel,
     compile: () => compilePass(renderer, material, write),
@@ -124,6 +140,7 @@ export function createWake(renderer) {
         const b = (i + 1) / steps;
         setPose(uniforms.uFrom.value, lerp(last.x, pose.x, a), lerp(last.z, pose.z, a), lerp(last.heading, pose.heading, a));
         setPose(uniforms.uTo.value, lerp(last.x, pose.x, b), lerp(last.z, pose.z, b), lerp(last.heading, pose.heading, b));
+        follow(uniforms.uTo.value.x, uniforms.uTo.value.y);
         uniforms.uPrevious.value = read.texture;
         runPass(renderer, material, write);
         [read, write] = [write, read];

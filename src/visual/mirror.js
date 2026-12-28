@@ -12,6 +12,7 @@ export function createMirror(renderer) {
   const matrix = new THREE.Matrix4();
   const target = new THREE.Vector3();
   let scale = 0;
+  let land = false;
 
   return {
     uniforms: {
@@ -20,6 +21,9 @@ export function createMirror(renderer) {
       uMirrorMatrix: { value: matrix },
       uResolution: { value: new THREE.Vector2(1, 1) },
     },
+
+    /** Reflejar también terreno y árboles (capa 2). Sin ello, el agua los aproxima. */
+    setLand(on) { land = on; },
 
     setSize(width, height, newScale) {
       scale = newScale;
@@ -45,6 +49,8 @@ export function createMirror(renderer) {
       matrix.multiplyMatrices(virtual.projectionMatrix, virtual.matrixWorldInverse);
 
       passMode.value = 1;
+      virtual.layers.set(1);
+      if (land) virtual.layers.enable(2);
       renderer.setRenderTarget(reflected);
       renderer.render(scene, virtual);
 

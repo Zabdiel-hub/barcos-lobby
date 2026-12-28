@@ -5,7 +5,9 @@ import { CANOPY } from './canopy.js';
 import { MATERIAL } from './settings.js';
 import { COMMON_GLSL, color } from './shared.js';
 
-export const KIND = { paint: 0, wood: 1, cloth: 2, rope: 3, plastic: 4, skin: 5, shirt: 6, cork: 7, gloss: 8, fish: 9, metal: 10, hide: 11 };
+export const KIND = { paint: 0, wood: 1, cloth: 2, rope: 3, plastic: 4, skin: 5, shirt: 6, cork: 7, gloss: 8, fish: 9, metal: 10, hide: 11,
+  // Solo con TOWN: los objetos del mapa.
+  zinc: 12, window: 13, concrete: 14, asphalt: 15, lamp: 16, model: 17, board: 18 };
 
 /** Qué dibuja la pasada actual: 0 = todo, 1 = reflejo (sobre el agua), 2 = parte sumergida. */
 export const passMode = { value: 0 };
@@ -105,6 +107,9 @@ uniform float uAbsorption;
 #ifdef FISH
   uniform sampler2D uSkin; // atlas pintado en fishing/view/fish.js
   uniform vec2 uFish;      // plata, escamas por talla
+#endif
+#ifdef TOWN
+  uniform sampler2D uMap; // textura de un modelo .glb
 #endif
 #ifdef BOAT
   uniform sampler2D uDecals;
@@ -281,6 +286,51 @@ void main() {
       f0 = mix(0.05, 0.05 + 0.55 * uFish.x * (0.4 + 0.6 * bright), body);
       rough = mix(0.34, 0.26 + 0.12 * (glint - 0.5) * fine, body);
     #endif
+  #ifdef TOWN
+  } else if (kind == ${KIND.zinc}) {
+    // Zinc acanalado: óxido que baja desde la cumbrera y chapas de distinto tono.
+    float sheet = floor(vDecal.x / 0.9);
+    float rust = texture(uNoise, vec2(vDecal.x * 0.16 + vDecal.y * 0.37, q.y * 0.8 + sheet * 0.21)).b * 0.6 + broad.r * 0.5;
+    float wavy = 0.5 + 0.5 * cos(vDecal.x * 40.0);
+    albedo *= 0.75 + 0.3 * fract(sin(sheet * 12.9 + vDecal.y) * 43.7) + 0.16 * (wavy - 0.5) * ramp(0.05, 0.01, pixel);
+    albedo = mix(albedo, vec3(0.16, 0.065, 0.028) * (0.6 + 0.8 * mid.r), ramp(0.52, 0.74, rust) * 0.85);
+    height = wavy * 0.012 * ramp(0.03, 0.006, pixel);
+    rough = 0.5 + 0.3 * rust;
+    f0 = 0.12;
+  } else if (kind == ${KIND.board}) {
+    // Tablas horizontales pintadas, con sombra en cada solape.
+    float row = q.y / 0.075;
+    float lap = fract(row);
+    albedo *= (0.82 + 0.22 * texture(uNoise, vec2(q.x + q.z, floor(row) * 0.37)).r) * (0.92 + 0.12 * broad.g);
+    albedo *= 1.0 - 0.38 * ramp(0.2, 0.0, lap) * ramp(0.05, 0.012, pixel);
+    float peel = ramp(0.6, 0.66, mid.b * 0.6 + broad.r * 0.45);
+    albedo = mix(albedo, ${color('bareWood')} * timber, peel * 0.8);
+    albedo = mix(albedo, albedo * vec3(0.55, 0.5, 0.4), ramp(0.5, 0.8, texture(uNoise, vec2((q.x + q.z) * 0.9, q.y * 0.4)).a) * 0.5);
+    rough = 0.75;
+  } else if (kind == ${KIND.window}) {
+    rough = 0.12;
+    f0 = 0.08;
+  } else if (kind == ${KIND.concrete}) {
+    albedo *= 0.7 + 0.35 * broad.r + 0.25 * mid.b;
+    float drip = texture(uNoise, vec2((q.x + q.z) * 0.8, q.y * 0.35)).a;
+    albedo = mix(albedo, albedo * vec3(0.5, 0.44, 0.36), ramp(0.5, 0.8, drip) * 0.6);
+    height = mid.b * 0.003 * detail;
+    rough = 0.9;
+  } else if (kind == ${KIND.asphalt}) {
+    albedo *= 0.75 + 0.35 * broad.r + 0.3 * (mid.b - 0.5);
+    float worn = 0.35 + 0.65 * ramp(0.3, 0.5, broad.g);
+    float across = abs(vDecal.x);
+    float width = 0.035 + fwidth(vDecal.x);
+    albedo = mix(albedo, vec3(0.45, 0.3, 0.05), ramp(width, width * 0.4, across) * step(0.45, fract(vDecal.y * 0.7)) * worn);
+    albedo = mix(albedo, vec3(0.42, 0.41, 0.38), ramp(width, width * 0.4, abs(across - 0.86)) * worn);
+    albedo = mix(albedo, vec3(0.16, 0.13, 0.08), ramp(0.9, 1.0, across + 0.12 * (mid.r - 0.5)));
+    rough = 0.88;
+  } else if (kind == ${KIND.lamp}) {
+    rough = 0.4;
+  } else if (kind == ${KIND.model}) {
+    if (vDecal.x > -8.0) albedo *= texture(uMap, vDecal).rgb;
+    rough = 0.7;
+  #endif
   } else {
     albedo = mix(albedo, ${color('hullCream')}, ramp(-0.004, 0.004, vSurface.z));
     albedo = mix(albedo, albedo * vec3(0.55, 0.47, 0.35), ramp(0.45, 0.75, mid.r) * 0.6 * wear);
@@ -364,6 +414,15 @@ void main() {
   float fresnel = (f0 + (1.0 - f0) * pow(1.0 - nv, 5.0)) * (1.0 - rough) * (1.0 - rough);
   vec3 r = reflect(-v, n);
   lit += fresnel * ao * mix(${color('waterDeep')} * uWaterLight, skyColor(vec3(r.x, max(r.y, 0.0), r.z)), ramp(-0.12, 0.12, r.y));
+
+  #ifdef TOWN
+    // De noche se encienden ventanas (unas sí y otras no), farolas y balizas.
+    if (kind == ${KIND.window} && vDecal.x < 0.62) lit += mix(vec3(1.0, 0.5, 0.16), vec3(0.8, 0.75, 0.6), step(0.5, vDecal.x)) * uSkyTune.y * 0.42;
+    if (kind == ${KIND.lamp}) {
+      float blink = vDecal.y > 0.5 ? step(0.72, fract(uTime * 0.36 + vDecal.y)) : 1.0;
+      lit += vColor * uSkyTune.y * 2.6 * blink;
+    }
+  #endif
 
   // Los ojos del cocodrilo devuelven la poca luz de la noche.
   if (kind == ${KIND.hide} && vDecal.y < -1.5) lit += vec3(0.55, 0.2, 0.05) * uSkyTune.y;

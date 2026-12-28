@@ -47,6 +47,7 @@ export function rope(points, radius, segments = 12, sides = 5) {
 }
 
 /** Acumula piezas con sus atributos de superficie y las funde en una geometría. */
+const tone = new THREE.Color();
 export function createBuilder() {
   const data = { position: [], normal: [], color: [], aSurface: [], aKind: [], aDecal: [] };
   const index = [];
@@ -54,19 +55,34 @@ export function createBuilder() {
 
   /** ao, glow, band y wave: número o función (x, y, z, u, v). decal: (u, v, x, y, z) -> [u, v] del atlas. grain: eje de la veta (0 x, 1 y, 2 z). tint: (x, y, z, u, v) -> [r, g, b], en lugar de color. */
   function add(geometry, { color, tint, ao = 1, glow = 0, band = -1, wave = 0, decal, kind = KIND.paint, grain = 2 }) {
-    const { position, normal, uv } = geometry.attributes;
+    const position = geometry.attributes.position.array;
+    const normal = geometry.attributes.normal.array;
+    const uv = geometry.attributes.uv.array;
     const base = data.position.length / 3;
-    const { r, g, b } = new THREE.Color(color);
-    for (let i = 0; i < position.count; i++) {
-      const p = [position.getX(i), position.getY(i), position.getZ(i), uv.getX(i), uv.getY(i)];
-      data.position.push(p[0], p[1], p[2]);
-      data.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
-      data.color.push(...(tint ? tint(...p) : [r, g, b]));
-      data.aSurface.push(resolve(ao, p), resolve(glow, p), resolve(band, p), resolve(wave, p));
+    const { r, g, b } = tone.set(color ?? 0xffffff);
+    const count = position.length / 3;
+    // Sin arreglos intermedios cuando no hay funciones: el mapa pasa por aquí en plena partida.
+    const varies = tint || decal || [ao, glow, band, wave].some((o) => typeof o === 'function');
+    for (let i = 0, o = 0; i < count; i++, o += 3) {
+      const x = position[o];
+      const y = position[o + 1];
+      const z = position[o + 2];
+      data.position.push(x, y, z);
+      data.normal.push(normal[o], normal[o + 1], normal[o + 2]);
       data.aKind.push(kind, grain);
-      data.aDecal.push(...(decal ? decal(p[3], p[4], p[0], p[1], p[2]) : [-1, -1]));
+      if (!varies) {
+        data.color.push(r, g, b);
+        data.aSurface.push(ao, glow, band, wave);
+        data.aDecal.push(-1, -1);
+        continue;
+      }
+      const p = [x, y, z, uv[i * 2], uv[i * 2 + 1]];
+      if (tint) data.color.push(...tint(...p)); else data.color.push(r, g, b);
+      data.aSurface.push(resolve(ao, p), resolve(glow, p), resolve(band, p), resolve(wave, p));
+      if (decal) data.aDecal.push(...decal(p[3], p[4], x, y, z)); else data.aDecal.push(-1, -1);
     }
-    for (let i = 0; i < geometry.index.count; i++) index.push(geometry.index.getX(i) + base);
+    const faces = geometry.index.array;
+    for (let i = 0; i < faces.length; i++) index.push(faces[i] + base);
     geometry.dispose();
   }
 

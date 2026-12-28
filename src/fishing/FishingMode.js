@@ -1,6 +1,4 @@
 // Une el modo pesca: entrada, cámara, simulación, dibujo, sonido e interfaz.
-import { LOBBY } from '../config.js';
-import { forEachWall } from '../lobby.js';
 import { waveHeight } from '../visual/waves.js';
 import { FishingSystem } from './FishingSystem.js';
 import { LANDING } from './settings.js';
@@ -11,19 +9,14 @@ const STEP = 1 / 120;
 const RAISE_FROM = 0.72; // punto de la transición en el que asoman las manos
 const ANCHORED = Object.freeze({ throttle: 0, steer: 0, brake: true });
 
-function inside(x, z, margin) {
-  let distance = Infinity;
-  forEachWall(LOBBY, x, z, (d) => { distance = Math.min(distance, d); });
-  return distance > -margin;
-}
-
 const DRAG = 2.6; // cuánto gira la vista al arrastrar el dedo de lado a lado
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** canvas y elementos del HUD · rig: CameraController · view: capa visual del barco · sound: src/audio.
+ * waters: zona navegable, { fishable(x, z, margen), speciesAt?, patience? }.
  * onCatch(captura): se llama una vez por pez sacado y devuelve una línea para su ficha. */
-export function createFishingMode({ canvas, hud: elements, rig, view, sound, onCatch = () => '' }) {
+export function createFishingMode({ canvas, hud: elements, rig, view, sound, waters, onCatch = () => '' }) {
   const hud = createHud(elements);
   const water = (x, z) => waveHeight(x, z, view.shared.uTime.value);
   let accumulator = 0;
@@ -65,7 +58,7 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, onC
       sound.drip();
     },
   };
-  const system = new FishingSystem({ water, inside, emit: (name, data) => events[name](data) });
+  const system = new FishingSystem({ water, inside: waters.fishable, speciesAt: waters.speciesAt, patience: waters.patience, emit: (name, data) => events[name](data) });
   const scene = createFishingView(view, system.line.count);
 
   function toggle() {

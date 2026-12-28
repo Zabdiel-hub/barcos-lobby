@@ -10,6 +10,9 @@ import { createProfile } from './profile/profile.js';
 import { createTouchControls } from './touch.js';
 import { openContext } from './visual/context.js';
 import { createPresentation } from './visual/index.js';
+import { OPEN_WATER, createLobbyArea } from './world/area.js';
+import { propRegistry } from './world/golfito_props.js';
+import { buildGolfitoWorld, loadGolfito } from './world/golfito_world.js';
 import { createWildlife } from './wildlife/index.js';
 
 const MAX_FRAME = 0.1; // s: tras una pausa larga no intenta recuperar todo el tiempo
@@ -33,11 +36,25 @@ const logbook = createLogbook({
 function onCatch(fish) {
   const { first, record, caught, total } = profile.record(fish);
   logbook.refresh();
+  openExpansions(true);
   if (first) sound.award();
   if (first && caught === total) return `¡Leyenda de Golfito! Las ${total} especies`;
   if (first) return `Logro nuevo: ${caught} de ${total} especies`;
   return record ? 'Tu récord de esta especie' : '';
 }
+
+// ?lobby: el recinto de pruebas de 20x20 m · ?todo: todas las expansiones abiertas.
+const query = new URLSearchParams(location.search);
+let world = null;
+/** Abre las expansiones que ya se han ganado. */
+function openExpansions(tell) {
+  for (const exp of world?.expansions ?? []) {
+    if (world.isOpen(exp.id) || (!query.has('todo') && profile.caught < exp.unlock_species)) continue;
+    world.setExpansionUnlocked(exp.id, true);
+    if (tell) news = `Zona nueva abierta\n${exp.name}`;
+  }
+}
+let news = '';
 
 const menu = createMenu({
   panel: document.getElementById('menu'),
@@ -72,14 +89,31 @@ function stage(text) {
 async function run() {
   await stage('los gráficos');
   const { canvas, gl } = await openContext(document.getElementById('game'));
+  const golfito = query.has('lobby') ? null : await stage('el mapa de Golfito').then(loadGolfito);
+  const lobby = golfito ? OPEN_WATER : LOBBY; // en la bahía no hay paredes: las orillas las pone el mapa
   await stage('la escena');
   const view = createPresentation({
     canvas,
     gl,
     qualityPanel: document.getElementById('quality'),
-    lobby: LOBBY,
+    lobby,
     camera: rig.camera,
+    buildWorld: golfito && ((scene, options) => buildGolfitoWorld(scene, golfito.map, propRegistry, { ...options, relief: golfito.relief })),
   });
+  if (golfito) {
+    world = Object.assign(view.world, { expansions: golfito.map.expansions });
+    openExpansions(false);
+    rig.ground = world.ground;
+    await stage('la costa');
+    world.detail(boat.x, boat.z, true);
+  }
+  const area = world?.area ?? createLobbyArea(LOBBY);
+  const waters = {
+    // En la bahía el señuelo tiene que caer en agua; en el lobby puede pasar del borde.
+    fishable: world ? (x, z) => area.clearance(x, z) > -0.1 : (x, z, margin) => area.clearance(x, z) > -margin,
+    speciesAt: world?.speciesAt,
+    patience: world?.patience,
+  };
   await stage('la caña');
   fishing = createFishingMode({
     canvas,
@@ -91,9 +125,10 @@ async function run() {
     rig,
     view,
     sound,
+    waters,
     onCatch,
   });
-  const wildlife = createWildlife({ view, lobby: LOBBY, memory: profile.wild, sound, announce: fishing.announce });
+  const wildlife = createWildlife({ view, area, open: Boolean(world), memory: profile.wild, sound, announce: fishing.announce });
   const touch = createTouchControls(document.getElementById('touch'), {
     onFish: fishing.toggle,
     onActive: fishing.useTouchHelp,
@@ -116,6 +151,44 @@ async function run() {
     statsFrames = 0;
   }
 
+  // Nombre del lugar al llegar, y aviso junto a una barrera.
+  let place = null;
+  let placeTime = 0;
+  let warned = null;
+  let boil = 0;
+  function lookAround(dt) {
+    if (!world || menu.open) return;
+    placeTime -= dt;
+    if (news && placeTime <= 0 && !rig.firstPerson) {
+      fishing.announce(news, 4);
+      news = '';
+      placeTime = 4;
+      return;
+    }
+    const line = area.lineNear(boat.x, boat.z, 2.2);
+    if (line && line !== warned) {
+      fishing.announce(line.text, 3.5);
+      placeTime = 3.5;
+    }
+    warned = line;
+    const here = world.zoneAt(boat.x, boat.z) ?? world.landmarkAt(boat.x, boat.z);
+    if (here && here !== place && placeTime <= 0) {
+      fishing.announce(here.species ? `${here.name}\nAquí hay peces` : here.name, 2.6);
+      place = here;
+      placeTime = 4;
+    }
+    // Los peces de un banco se dejan ver en la superficie.
+    boil -= dt;
+    if (here?.species && boil <= 0) {
+      boil = 0.7 + Math.random() * 2.2;
+      const a = Math.random() * 6.283;
+      const d = 2.5 + Math.random() * 6;
+      const x = boat.x + Math.cos(a) * d;
+      const z = boat.z + Math.sin(a) * d;
+      if (area.clearance(x, z) > 0.3) view.splash(x, z, 0.12 + Math.random() * 0.14);
+    }
+  }
+
   let last = performance.now();
   let accumulator = 0;
 
@@ -131,7 +204,8 @@ async function run() {
     accumulator += dt;
     while (accumulator >= FIXED_DT) {
       Object.assign(previous, boat);
-      stepBoat(boat, control, LOBBY, FIXED_DT);
+      stepBoat(boat, control, lobby, FIXED_DT);
+      area.collide(boat, FIXED_DT);
       accumulator -= FIXED_DT;
     }
 
@@ -142,7 +216,8 @@ async function run() {
     pose.heading = previous.heading + (boat.heading - previous.heading) * t;
 
     wildlife.update(dt, { time: view.time, playing: !menu.open, raining: view.raining, boat: pose, camera: rig.camera });
-    view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt));
+    view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt), menu.open);
+    lookAround(dt);
     sound.ambience(forwardSpeed(boat), view.raining, wildlife.menace);
     // iOS puede parar la gráfica sin avisar: se seguiría «dibujando» sobre una pantalla vacía.
     if (window.gameFrames === 5) {

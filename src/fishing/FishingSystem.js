@@ -15,8 +15,9 @@ export class FishingSystem {
    * water(x, z): altura del agua · inside(x, z, margen): dentro de la zona de pesca.
    * speciesAt(x, z): especies que pican ahí; sin ella, todas. Es donde se enchufarán los bancos del mapa.
    */
-  constructor({ water, inside, emit, random = Math.random, speciesAt }) {
+  constructor({ water, inside, emit, random = Math.random, speciesAt, patience }) {
     this.speciesAt = speciesAt;
+    this.patience = patience; // (x, z) => cuánto se alarga la espera ahí
     this.catch = null;    // { species, length, weight } del próximo pez
     this.water = water;
     this.inside = inside;
@@ -124,6 +125,7 @@ export class FishingSystem {
         step(lure, { slack: 0.02 });
         if (lure.y <= this.water(lure.x, lure.z) && this.velocity.y < 0) {
           this.biteIn = BITE.minWait + this.random() * (BITE.maxWait - BITE.minWait);
+          this.biteIn *= this.patience?.(lure.x, lure.z) ?? 1;
           this.catch = pickCatch(this.random, this.speciesAt?.(lure.x, lure.z));
           this.emit('splash', { x: lure.x, z: lure.z, strength: 0.7 });
           this.enter('wait');

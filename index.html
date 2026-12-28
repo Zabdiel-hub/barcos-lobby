@@ -25,6 +25,7 @@
       <div id="loading"><i id="bar"></i><p role="status">Cargando…</p></div>
     </div>
     <button id="menu-awards" type="button"></button>
+    <p class="credit">Mapa: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a></p>
   </main>
   <div id="logbook" role="dialog" aria-modal="true" aria-labelledby="logbook-title" hidden></div>
   <div id="error" role="alert" hidden></div>
@@ -43,7 +44,7 @@
       // Progreso de la carga: nunca una pantalla vacía. src/main.js va diciendo en qué paso está.
       var stage = 'el juego';
       var steps = 0;
-      var STEPS = 10; // llamadas a gameStage hasta la primera imagen
+      var STEPS = 12; // llamadas a gameStage hasta la primera imagen
       window.gameStage = function (text) { stage = text; steps++; stageAt = performance.now(); tick(); };
       window.gameNote = function () {
         try { localStorage.setItem('barcos.paso', stage + ' ' + new Date().toLocaleTimeString()); } catch (e) { /* sin almacenamiento */ }
@@ -70,7 +71,7 @@
           ? /básico no/.test(reason)
             ? 'Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software.'
             : 'El navegador ha cortado los gráficos 3D. Cierra del todo Safari (desliza la app hacia arriba) y vuelve a abrir el juego.'
-          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v19 · ' + system);
+          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v20 · ' + system);
       };
       if (location.protocol === 'file:') {
         handled = true;

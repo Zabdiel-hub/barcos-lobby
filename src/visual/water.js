@@ -11,7 +11,8 @@ import { WAKE_SIZE } from './wake.js';
 const WAKE_GLSL = /* glsl */ `
 uniform sampler2D uWake;
 uniform float uWakeTexel;
-vec2 wakeUv(vec2 p) { return p / ${WAKE_SIZE.toFixed(1)} + 0.5; }
+uniform vec2 uWakeCenter;
+vec2 wakeUv(vec2 p) { return (p - uWakeCenter) / ${WAKE_SIZE.toFixed(1)} + 0.5; }
 float wakeFade(vec2 uv) {
   vec2 e = min(uv, 1.0 - uv);
   return ramp(0.0, 0.04, min(e.x, e.y));
@@ -20,11 +21,13 @@ float wakeFade(vec2 uv) {
 const vertexShader = /* glsl */ `
 varying vec3 vWorld;
 varying float vHeight;
+uniform vec2 uMeshCenter;
 ${COMMON_GLSL}
 ${WAKE_GLSL}
 ${HULL_GLSL}
 void main() {
   vec3 p = position;
+  p.xz += uMeshCenter;
   vec2 uv = wakeUv(p.xz);
   // Pegada al casco la superficie se aplana: la ola nace fuera, no trepa por la borda.
   float lift = ramp(-0.05, 0.3, hullDistance(toBoat(p.xz, uBoat)));
@@ -106,6 +109,24 @@ vec2 drops(vec2 p, float cell, float rate) {
   return d / r * wave * step(fract(h.x * 13.0 + h.y * 7.0), uWeather.x);
 }
 
+#ifdef BAY
+  uniform sampler2D uBay; // fondo, altura del terreno, barro, orilla
+  uniform vec4 uBayRect;
+  vec4 bay(vec2 p) { return textureLod(uBay, (p - uBayRect.xy) * uBayRect.zw, 0.0); }
+
+  // Reflejo aproximado de los cerros: unos pasos por el mapa de alturas en la dirección del rayo.
+  // Desenrollado a propósito, como los anillos.
+  float hillStep(vec2 p, vec3 r, float d) { return ramp(-0.12, 0.1, bay(p + r.xz * d).g * 32.0 / d - r.y); }
+  float hills(vec2 p, vec3 r) {
+    r /= max(length(r.xz), 0.05);
+    float h = hillStep(p, r, 5.0);
+    h = max(h, hillStep(p, r, 11.0));
+    h = max(h, hillStep(p, r, 22.0));
+    h = max(h, hillStep(p, r, 42.0));
+    return max(h, hillStep(p, r, 75.0) * 0.85);
+  }
+#endif
+
 uniform vec4 uBeast;
 uniform vec4 uBeastLook;
 uniform vec3 uBeastBend;
@@ -183,6 +204,17 @@ void main() {
   body += ${color('waterScatter')} * uTune2.x * (0.1 + 0.3 * crest * (0.35 + back)) * mix(0.45, 1.0, sunlit);
   body *= uWaterLight;
 
+  #ifdef BAY
+    // Bajíos: se ve el fondo a través del agua; turquesa sobre arena, marrón junto al manglar.
+    vec4 land = bay(p + grad * 0.35);
+    float deep = land.r * 2.4;
+    float murk = land.b;
+    vec3 clear = exp(-deep * mix(vec3(3.2, 1.25, 1.45), vec3(3.4, 3.8, 5.5), murk));
+    vec3 bed = mix(vec3(0.3, 0.25, 0.165), vec3(0.075, 0.058, 0.036), murk) * (0.75 + 0.5 * texture(uNoise, p * 0.45).g);
+    vec3 tint = mix(vec3(0.02, 0.105, 0.1), vec3(0.052, 0.045, 0.02), murk) * ramp(1.7, 0.25, deep);
+    body = body * (1.0 - 0.6 * clear) + (bed * clear * 0.62 + tint * (0.35 + 0.65 * sunlit)) * uWaterLight * 0.8;
+  #endif
+
   #ifdef MIRROR
     vec2 suv = gl_FragCoord.xy / uResolution + grad * vec2(0.07, 0.05) * min(1.0, 5.0 / dist);
     vec4 sunken = texture(uSunken, suv);
@@ -194,6 +226,9 @@ void main() {
   vec3 r = reflect(-v, n);
   r.y = abs(r.y) + 0.02;
   vec3 mirrored = skyColor(normalize(r));
+  #ifdef BAY
+    mirrored = mix(mirrored, vec3(0.03, 0.042, 0.022) * (uAmbient + uSunColor * 0.35) + mirrored * 0.18, hills(p, r) * 0.9);
+  #endif
   #ifdef MIRROR
     vec2 bend = grad * 0.55 / (1.0 + 4.0 * length(grad)); // acotado: en la ola de proa no se desgarra
     vec4 m = uMirrorMatrix * vec4(vWorld.x + bend.x, 0.0, vWorld.z + bend.y, 1.0);
@@ -228,6 +263,12 @@ void main() {
   float lace = texture(uRipples, drift * 0.42).a * 0.6 + texture(uRipples, drift.yx * 1.05 + 0.3).a * 0.4;
   float patchy = uFoam.w * ramp(1.0, 0.25, length(p - uFoam.xy) / uFoam.z);
   float amount = clamp(max(wake.b * uTune2.y, patchy), 0.0, 1.0);
+  #ifdef BAY
+    // Orilla: una lengua de espuma que va y viene.
+    float beach = (0.5 - land.a) * 12.0;
+    float swash = 0.32 + 0.2 * sin(uTime * 0.75 + texture(uNoise, p * 0.06).r * 14.0);
+    amount = max(amount, 0.62 * ramp(0.42, 0.0, abs(beach - swash)) * (1.0 - 0.75 * murk));
+  #endif
   float foam = ramp(1.0 - amount * 0.95, 1.22 - amount * 0.75, lace) * ramp(0.02, 0.15, amount);
   float light = max(dot(n, uSun), 0.0) * sunlit;
   col = mix(col, vec3(0.62, 0.66, 0.66) * (0.3 * uWaterLight + light * SUN_COLOR * 0.42), foam * 0.92);
@@ -240,16 +281,19 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }`;
 
-/** Rejilla densa en el lobby y progresivamente más abierta hacia la bruma. */
+/** Rejilla densa junto al barco y cada vez más abierta hasta el horizonte. */
 function waterGeometry(segments) {
   const geometry = new THREE.PlaneGeometry(2, 2, segments, segments).rotateX(-Math.PI / 2);
   const p = geometry.attributes.position;
-  const spread = (u) => 13 * u + 57 * u ** 7;
+  const spread = (u) => 13 * u + 57 * u ** 7 + 520 * u ** 15;
   for (let i = 0; i < p.count; i++) p.setXYZ(i, spread(p.getX(i)), 0, spread(p.getZ(i)));
   return geometry;
 }
 
-export function createWater(shared, wake, mirror) {
+/** bay: { texture, rect } del mapa, o null en el lobby de prueba. */
+export function createWater(shared, wake, mirror, bay) {
+  const meshCenter = new THREE.Vector2();
+  let cell = 0.2;
   const material = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
@@ -257,6 +301,9 @@ export function createWater(shared, wake, mirror) {
       ...shared,
       uWake: wake.texture,
       uWakeTexel: wake.texel,
+      uWakeCenter: wake.center,
+      uMeshCenter: { value: meshCenter },
+      ...(bay && { uBay: { value: bay.texture }, uBayRect: { value: bay.rect } }),
       uRipples: { value: createRippleTexture() },
       uTune: { value: new THREE.Vector4(WATER.ripple, WATER.speed, WATER.roughness, WATER.sunGlints) },
       uTune2: { value: new THREE.Vector2(WATER.scatter, WATER.foam) },
@@ -275,10 +322,13 @@ export function createWater(shared, wake, mirror) {
       rings[nextRing].set(x, z, shared.uTime.value, strength);
       nextRing = (nextRing + 1) % rings.length;
     },
+    /** La malla acompaña al barco a saltos de una celda, para que los vértices no bailen. */
+    follow(x, z) { meshCenter.set(Math.round(x / cell) * cell, Math.round(z / cell) * cell); },
     setQuality({ waterSegments, mirrorScale }) {
       mesh.geometry.dispose();
       mesh.geometry = waterGeometry(waterSegments);
-      material.defines = mirrorScale > 0 ? { MIRROR: '' } : {};
+      cell = 26 / waterSegments;
+      material.defines = { ...(mirrorScale > 0 && { MIRROR: '' }), ...(bay && { BAY: '' }) };
       material.needsUpdate = true;
     },
   };

@@ -29,6 +29,8 @@ export class CameraController {
     this.focus = 0;         // rad hacia el pez, relativos al rumbo
     this.trauma = 0;
     this.time = 0;
+    this.ground = null;     // (x, z) => altura del terreno; null en el lobby
+    this.lift = 0;
     this.scenic = new THREE.PerspectiveCamera(); // solo posición y giro
     this.eye = new THREE.Vector3();
     this.above = new THREE.Vector3();
@@ -94,6 +96,11 @@ export class CameraController {
       this.orbit(pose);
       camera.position.lerp(this.scenic.position, m);
       camera.quaternion.slerp(this.scenic.quaternion, m);
+    }
+    if (this.ground) { // junto a la orilla sube para no meterse en el terreno
+      const need = Math.max(0, this.ground(camera.position.x, camera.position.z) + 0.7 - camera.position.y);
+      this.lift += (need - this.lift) * (1 - Math.exp(-(need > this.lift ? 12 : 3) * Math.min(dt, 0.1)));
+      camera.position.y += Math.max(this.lift, need * 0.8);
     }
     if (t > 0) {
       hull.localToWorld(this.eye.set(...CAMERA_FP.eye));

@@ -155,3 +155,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; ove
 #logbook li canvas { width: 100%; height: auto; }
 #logbook li strong { font-size: 15px; font-weight: 400; }
 #logbook li.known strong { color: #f1e6cb; }
+
+/* Atribución del mapa, obligatoria por la licencia de OpenStreetMap */
+#menu .credit { margin: 14px 0 0; font-size: 12px; opacity: 0.65; }
+#menu .credit a { color: inherit; }

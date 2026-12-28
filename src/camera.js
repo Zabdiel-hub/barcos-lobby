@@ -3,7 +3,7 @@ import * as THREE from './three.js';
 import { CAMERA_VIEW as CAMERA } from './visual/settings.js';
 
 export function createFollowCamera() {
-  const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.1, 300);
+  const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.1, 700);
   let x = 0;
   let z = 0;
   let yaw = 0;

@@ -2,7 +2,7 @@
 
 **[Jugar en el navegador](https://zabdiel-hub.github.io/barcos-lobby/)** (ordenador, móvil y tableta)
 
-Beta jugable de un juego de barcos: una panga pesquera de Golfito en un lobby delimitado de 20×20 m, con agua y materiales realistas y un modo pesca en primera persona. Todo es procedural: no hay modelos ni texturas externas. Hecho con [Three.js](https://threejs.org) y módulos ES, sin compilación.
+Beta jugable de un juego de barcos: una panga pesquera en la bahía de Golfito, reconstruida a partir de mapas reales, con agua y materiales realistas y un modo pesca en primera persona. Todo es procedural: no hay modelos ni texturas externas. Hecho con [Three.js](https://threejs.org) y módulos ES, sin compilación.
 
 ## Ejecutar
 
@@ -46,7 +46,7 @@ Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fue
 
 **Logros:** cada especie nueva es un logro. El botón **Logros** enseña las 18 con tu récord de peso y talla. El perfil se guarda en el navegador (`localStorage`): no pasa de un aparato a otro.
 
-**Animales:** casi todas las mañanas pasa una ballena jorobada, sopla y salta fuera del lobby. Cada 3 a 5 noches ronda el barco un cocodrilo americano o un tiburón martillo. No se pescan ni tocan el barco.
+**Animales:** casi todas las mañanas pasa una ballena jorobada, sopla y salta cerca del barco. Cada 3 a 5 noches ronda el barco un cocodrilo americano o un tiburón martillo. No se pescan ni tocan el barco.
 
 El timón necesita que el agua fluya: parado no gira, y marcha atrás el giro se invierte, como en un barco real.
 
@@ -63,7 +63,15 @@ src/camera.js         Cámara de seguimiento (tercera persona)
 Simulación
 src/config.js         Valores de física y lobby
 src/boat.js           Física del barco y colisiones
-src/lobby.js          Geometría del límite: cuadrado o círculo
+src/lobby.js          Límite del recinto de pruebas (?lobby): cuadrado o círculo
+src/world/            Bahía de Golfito
+  golfito_map.json    Expansiones, lugares, bancos, objetos y límites (metros reales)
+  golfito.bin         Costa, altura y manglar horneados con tools/bake-map.pl
+  golfito_world.js    Montaje, niveles de detalle y desbloqueo
+  golfito_props.js    Catálogo de objetos (propRegistry)
+  relief.js, area.js  Forma del terreno; zona navegable y choques
+  terrain.js, foliage.js, canopy.js, birds.js   Dibujo
+  models.js           Lector de .glb y .gltf
 src/input.js          Teclado
 src/touch.js          Mandos táctiles (misma salida que el teclado)
 src/menu.js           Pantalla principal: carga y botón Jugar
@@ -120,11 +128,30 @@ room.js               Eco y volumen de efectos y música
 test/                 Tests de la física, la pesca, el cielo, el perfil y los animales
 ```
 
+## El mapa
+
+La costa, los cerros, los muelles, los manglares y la Ruta 14 salen de datos reales, reducidos para que cruzar la bahía lleve cerca de un minuto. Las casas, los barcos y la posición exacta de las boyas y los bancos son inventados.
+
+- **Expansiones:** la segunda (Isla Pelícano, Kilómetro 5, Bajo Chontales y manglar sur) se abre al pescar 5 especies distintas (`unlock_species`). Desde código: `world.setExpansionUnlocked(id, true)`.
+- **Direcciones de prueba:** `?todo` abre todo y `?lobby` carga el recinto de 20×20 m.
+- **Bancos:** cada uno tiene su lista de especies en `fishing_zones`. Las aves los señalan y ahí pican antes.
+- **Objetos:** se añaden en `props` con `pos` en metros reales (x al este, z al sur, desde 8,62° N 83,165° O). `golfito_props.js` define la forma y el obstáculo de cada tipo.
+- **Modelos propios:** en `models`, por `id` o por tipo de objeto con `pos`:
+
+  ```json
+  "models": { "cargo_ferry": { "url": "modelos/ferri.glb", "scale": 1, "rot_y": 0 } }
+  ```
+
+  La ruta parte de `src/world/`. El modelo va en metros, con la proa en +z. Se leen mallas sin comprimir, sin animaciones y con una sola textura de color. El choque sigue siendo el del objeto original. Si el archivo falla, se usa el hecho con código.
+- **Rendimiento:** `worldReach` en `src/visual/settings.js` fija a qué distancia se ve cada nivel de detalle.
+
+Datos del mapa: © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL). Relieve: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (SRTM y otras fuentes).
+
 ## Ajustar la física
 
 En `src/config.js`:
 
-- **Lobby circular:** `LOBBY.shape = 'circle'` (20 m de diámetro).
+- **Lobby circular (`?lobby`):** `LOBBY.shape = 'circle'` (20 m de diámetro).
 - **Más derrape:** baja `BOAT.lateralDrag`.
 - **Giro más cerrado:** sube `BOAT.maxTurnRate`.
 - **Más inercia al soltar:** baja `BOAT.linearDrag`.

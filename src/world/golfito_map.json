@@ -1,0 +1,94 @@
+{
+  "project": "pesca-matematica",
+  "source": "Costa, manglar, muelles y carretera: © colaboradores de OpenStreetMap (ODbL). Relieve: Terrain Tiles (SRTM).",
+  "origin": { "lon": -83.165, "lat": 8.62 },
+  "units": "metros reales desde origin: x al este, z al sur",
+  "grid": { "file": "golfito.bin", "x": -3400, "z": -3800, "cell": 27.5, "width": 320, "height": 310 },
+  "scale": 0.045,
+  "height_scale": 0.085,
+  "prop_scale": 0.3,
+  "spawn": [0, -1350],
+  "road": [[-1230,-2964],[-1147,-2810],[-1052,-2677],[-906,-2649],[-783,-2653],[-648,-2593],[-531,-2462],[-429,-2339],[-321,-2241],[-213,-2113],[-103,-1990],[19,-1889],[135,-1763],[217,-1604],[353,-1493],[483,-1358],[585,-1245],[701,-1185],[782,-1056],[930,-885],[1030,-768],[1097,-693],[1216,-559],[1341,-415],[1446,-301],[1577,-172],[1694,-109],[1892,0],[1997,83],[2145,211],[2317,355],[2474,488],[2584,592],[2649,727],[2725,908],[2980,1000],[3400,1080],[3900,1230]],
+  "mangrove_extra": [[500, 3550, 900], [3600, 2650, 750], [1500, 4100, 900]],
+  "limits": [
+    { "id": "golfo_dulce", "from": [-2700, -560], "to": [-1450, 1120], "text": "Más allá está el Golfo Dulce abierto" },
+    { "id": "manglar_este", "from": [3560, 2060], "to": [3700, 3420], "text": "El manglar se cierra: no hay paso" },
+    { "id": "rio_coto", "from": [250, 3760], "to": [2720, 3960], "text": "Aquí empieza el delta del río Coto" }
+  ],
+  "expansions": [
+    {
+      "id": "exp_1_norte_marina",
+      "name": "Entrada Norte y Marina",
+      "unlocked_by_default": true,
+      "landmarks": [
+        { "id": "golfito", "name": "Golfito", "pos": [-250, -1700], "radius": 480 },
+        { "id": "playa_cacao", "name": "Playa Cacao", "pos": [-1180, -1250], "radius": 420 },
+        { "id": "puntarenitas", "name": "Puntarenitas", "pos": [-650, -500], "radius": 380 },
+        { "id": "pueblo_civil_km1", "name": "Pueblo Civil", "pos": [800, -650], "radius": 420 },
+        { "id": "san_martin_km3", "name": "San Martín", "pos": [1900, 330], "radius": 450 },
+        { "id": "ensenada_norte", "name": "Manglar de la ensenada", "pos": [-1650, -2150], "radius": 420 }
+      ],
+      "fishing_zones": [
+        { "id": "spot_boca", "name": "Banco de la boca", "pos": [-1330, -170], "radius": 300, "tier": 1, "species": ["crevalle", "rooster", "dorado", "sailfish", "yellowfin", "stripedMarlin", "blackMarlin", "pacificBarracuda", "bluefin", "blueMarlin"] },
+        { "id": "spot_canal_norte", "name": "Banco del canal", "pos": [250, -480], "radius": 270, "tier": 1, "species": ["crevalle", "bigeyeJack", "yellowJack", "pompano", "lookdown", "sawtoothBarracuda"] }
+      ],
+      "props": [
+        { "id": "puerto_golfito", "type": "pier", "path": [[-238, -1812], [70, -1672]], "width": 9, "style": "concrete" },
+        { "id": "puerto_acceso", "type": "pier", "path": [[-290, -1890], [-225, -1800]], "width": 6, "style": "concrete" },
+        { "id": "ferry_01", "type": "cargo_ferry", "pos": [-40, -1590], "rot_y": 1.147 },
+        { "id": "marina_bahia", "type": "pier", "path": [[-590, -1982], [-705, -1760]], "width": 3, "berths": 5 },
+        { "id": "dock_marina_01", "type": "pier", "path": [[-398, -1880], [-385, -1720]], "width": 2.6 },
+        { "id": "samoa", "type": "pier", "path": [[665, -1000], [540, -960]], "width": 2.6, "berths": 2 },
+        { "id": "bote_zancudo", "type": "pier", "path": [[885, -840], [770, -760]], "width": 2.6 },
+        { "id": "bote_jimenez", "type": "pier", "path": [[1010, -655], [890, -550]], "width": 2.6 },
+        { "id": "banana_bay", "type": "pier", "path": [[1400, -270], [1290, -375]], "width": 2.6, "berths": 2 },
+        { "id": "land_sea", "type": "pier", "path": [[1530, -160], [1420, -50]], "width": 2.6, "berths": 3 },
+        { "id": "muelle_km3", "type": "pier", "path": [[1830, 60], [1740, 150]], "width": 2.6 },
+        { "id": "muelle_sm", "type": "pier", "path": [[2185, 275], [2060, 335]], "width": 2.6 },
+        { "id": "muelle_cacao", "type": "pier", "path": [[-1330, -1190], [-1190, -1190]], "width": 2.6 },
+        { "id": "buoy_channel_01", "type": "nav_buoy", "pos": [-820, -900], "color": "red" },
+        { "id": "buoy_channel_02", "type": "nav_buoy", "pos": [-980, -760], "color": "green" },
+        { "id": "buoy_channel_03", "type": "nav_buoy", "pos": [-180, -780], "color": "red" },
+        { "id": "buoy_channel_04", "type": "nav_buoy", "pos": [900, 260], "color": "green" },
+        { "id": "skiff_cacao", "type": "fishing_skiff", "pos": [-1130, -1080], "rot_y": 0.6 },
+        { "id": "skiff_civil", "type": "fishing_skiff", "pos": [640, -620], "rot_y": 2.2 },
+        { "id": "skiff_km3", "type": "fishing_skiff", "pos": [1640, 330], "rot_y": -0.7 },
+        { "id": "town_golfito", "type": "coastal_buildings_row", "from": 5, "to": 14, "rows": 2 },
+        { "id": "town_civil", "type": "coastal_buildings_row", "from": 14, "to": 24, "rows": 2, "stilts": true },
+        { "id": "town_san_martin", "type": "coastal_buildings_row", "from": 24, "to": 34, "rows": 1, "stilts": true },
+        { "id": "casas_cacao", "type": "coastal_buildings_row", "path": [[-1420, -1330], [-1370, -1180], [-1390, -1010]], "rows": 1 },
+        { "id": "ruta_14_norte", "type": "coastal_road_segment", "from": 0, "to": 34 }
+      ]
+    },
+    {
+      "id": "exp_2_bahia_isla",
+      "name": "Bahía Interior, Isla Pelícano y Manglar",
+      "unlocked_by_default": false,
+      "unlock_species": 5,
+      "gate": { "from": [1380, 1300], "to": [2760, 1130] },
+      "landmarks": [
+        { "id": "isla_pelicano", "name": "Isla Pelícano", "pos": [2210, 2100], "radius": 420 },
+        { "id": "km5", "name": "Kilómetro 5", "pos": [2900, 1600], "radius": 420 },
+        { "id": "bajo_chontales", "name": "Bajo Chontales", "pos": [3000, 3080], "radius": 480 },
+        { "id": "manglar_sur", "name": "Manglar sur", "pos": [850, 3500], "radius": 480 }
+      ],
+      "fishing_zones": [
+        { "id": "spot_isla_perimetro", "name": "Banco de Isla Pelícano", "pos": [1850, 2250], "radius": 300, "tier": 2, "species": ["snapper", "rooster", "greatBarracuda", "yellowJack", "bigeyeJack", "sawtoothBarracuda", "crevalle"] },
+        { "id": "spot_manglar_canal", "name": "Canal del manglar", "pos": [1150, 3350], "radius": 270, "tier": 2, "species": ["corvina", "snapper", "lookdown", "pompano", "crevalle"] }
+      ],
+      "props": [
+        { "id": "island_rock_01", "type": "bird_island_cluster", "pos": [2070, 2150], "rot_y": 1.1 },
+        { "id": "island_rock_02", "type": "bird_island_cluster", "pos": [2330, 2010], "rot_y": 3.4, "scale": 0.7 },
+        { "id": "muelle_km5", "type": "pier", "path": [[2700, 1020], [2590, 1150]], "width": 2.6 },
+        { "id": "muelle_oeste", "type": "pier", "path": [[930, 2560], [1070, 2500]], "width": 2.6 },
+        { "id": "buoy_inner_01", "type": "nav_buoy", "pos": [1750, 1600], "color": "red" },
+        { "id": "skiff_01", "type": "fishing_skiff", "pos": [2480, 2380], "rot_y": 0.8 },
+        { "id": "skiff_02", "type": "fishing_skiff", "pos": [1500, 3050], "rot_y": -1.9 },
+        { "id": "coastal_houses_01", "type": "coastal_buildings_row", "path": [[2960, 1330], [3150, 1500], [3300, 1720]], "rows": 1, "stilts": true },
+        { "id": "casas_chontales", "type": "coastal_buildings_row", "path": [[2900, 3420], [3100, 3400], [3330, 3480]], "rows": 1 },
+        { "id": "route14_segment_01", "type": "coastal_road_segment", "from": 34, "to": 37 }
+      ]
+    }
+  ],
+  "models": {}
+}
