@@ -9,6 +9,16 @@ const HELP = {
   broken: 'F manejar',
   hooked: 'Mantén clic para recoger · suelta para ceder · F manejar',
 };
+const TOUCH_DRIVE = 'Palanca para navegar';
+const TOUCH_HELP = {
+  ready: 'Mantén el dedo para cargar, desliza para apuntar y suelta',
+  charge: 'Suelta para lanzar',
+  wait: 'Espera la picada · mantén el dedo para recoger',
+  bite: '¡Ha picado!',
+  landed: '',
+  broken: '',
+  hooked: 'Mantén el dedo para recoger · suelta para ceder',
+};
 const NOTICE_TIME = 1.8;
 
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
@@ -21,12 +31,20 @@ export function createHud({ help, tension, notice }) {
   const bar = document.createElement('i');
   tension.append(bar);
   let noticeTime = 0;
-  help.textContent = DRIVE;
+  let touch = false;
+  let current = 'off';
+  function setPhase(phase) {
+    current = phase;
+    if (phase === 'off') help.textContent = touch ? TOUCH_DRIVE : DRIVE;
+    else help.textContent = (touch ? TOUCH_HELP : HELP)[phase] ?? help.textContent;
+  }
+  setPhase('off');
 
   return {
-    setPhase(phase) {
-      if (phase === 'off') help.textContent = DRIVE;
-      else if (HELP[phase]) help.textContent = HELP[phase];
+    setPhase,
+    useTouch() {
+      touch = true;
+      setPhase(current);
     },
     say(text) {
       notice.textContent = text;

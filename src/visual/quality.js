@@ -1,5 +1,6 @@
 // Selector de calidad (teclas 1/2/3 y botones) y resolución adaptativa.
-import { DEFAULT_QUALITY, QUALITY } from './settings.js';
+import { isTouchDevice } from '../touch.js';
+import { DEFAULT_QUALITY, QUALITY, TOUCH_QUALITY } from './settings.js';
 
 const KEY = 'barcos.visual.3'; // subir el número si cambia el coste de los presets
 const NAMES = Object.keys(QUALITY);
@@ -18,7 +19,7 @@ function load() {
 /** onQuality(preset) y onScale(0..1) aplican los cambios. */
 export function createQualityControl(panel, { onQuality, onScale }) {
   const saved = load();
-  let name = NAMES.includes(saved.quality) ? saved.quality : DEFAULT_QUALITY;
+  let name = NAMES.includes(saved.quality) ? saved.quality : isTouchDevice() ? TOUCH_QUALITY : DEFAULT_QUALITY;
   const scales = { ...saved.scales }; // resolución que este equipo ya demostró aguantar
   let scale = 1;
   let time = 0;

@@ -17,6 +17,8 @@ function inside(x, z, margin) {
   return distance > -margin;
 }
 
+const DRAG = 2.6; // cuánto gira la vista al arrastrar el dedo de lado a lado
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** canvas y elementos del HUD · rig: CameraController · view: capa visual del barco. */
@@ -72,23 +74,42 @@ export function createFishingMode({ canvas, hud: elements, rig, view }) {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyF' || e.code === 'KeyE') toggle();
   });
+  // Con ratón la vista sigue al cursor; con el dedo se arrastra desde donde se toca.
+  let finger = null;
+  let last = { x: 0, y: 0 };
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || system.phase === 'off') return;
+    if (e.button !== 0 || system.phase === 'off' || finger !== null) return;
+    finger = e.pointerId;
+    last = { x: e.clientX, y: e.clientY };
     sound.unlock();
     system.press();
   });
-  addEventListener('pointerup', (e) => {
-    if (e.button === 0) release();
-  });
-  addEventListener('pointercancel', release);
-  addEventListener('blur', release);
+  function lift(e) {
+    if (e.pointerId !== undefined && e.pointerId !== finger) return; // otro dedo
+    finger = null;
+    release();
+    sound.unlock(); // iOS solo activa el audio al levantar el dedo
+  }
+  addEventListener('pointerup', (e) => { if (e.button === 0) lift(e); });
+  addEventListener('pointercancel', lift);
+  addEventListener('blur', lift);
   addEventListener('pointermove', (e) => {
     if (!rig.firstPerson) return;
+    if (e.pointerType === 'touch') {
+      if (e.pointerId !== finger) return;
+      rig.pointer.x = clamp(rig.pointer.x + ((e.clientX - last.x) / innerWidth) * DRAG, -1, 1);
+      rig.pointer.y = clamp(rig.pointer.y + ((e.clientY - last.y) / innerHeight) * DRAG, -1, 1);
+      last = { x: e.clientX, y: e.clientY };
+      return;
+    }
     rig.pointer.x = (e.clientX / innerWidth) * 2 - 1;
     rig.pointer.y = (e.clientY / innerHeight) * 2 - 1;
   });
 
   return {
+    toggle,
+    useTouchHelp: hud.useTouch,
+
     /** Mandos que recibe el barco: los del jugador, o el ancla mientras se pesca. */
     control: (input) => (rig.firstPerson ? ANCHORED : input),
 

@@ -1,5 +1,7 @@
 # Barcos · Lobby beta
 
+**[Jugar en el navegador](https://zabdiel-hub.github.io/barcos-lobby/)** (ordenador, móvil y tableta)
+
 Beta jugable de un juego de barcos: una panga pesquera de Golfito en un lobby delimitado de 20×20 m, con agua y materiales realistas y un modo pesca en primera persona. Todo es procedural: no hay modelos ni texturas externas. Hecho con [Three.js](https://threejs.org) y módulos ES, sin compilación.
 
 ## Ejecutar
@@ -38,6 +40,8 @@ Abre <http://localhost:5173>. Abrir `index.html` directamente no funciona: los m
 
 Tras unos segundos pica un pargo. Recoger sube la tensión, y mucho más si el pez está esprintando. Al 100 % el sedal se rompe: suelta en los sprints y recoge en las pausas.
 
+**En móvil o tableta:** palanca para navegar, botones de freno y de pescar. Pescando, mantén el dedo para cargar o recoger, deslízalo para apuntar y suelta para lanzar o ceder. Empieza en calidad Bajo; se cambia arriba a la derecha.
+
 El timón necesita que el agua fluya: parado no gira, y marcha atrás el giro se invierte, como en un barco real.
 
 ## Estructura
@@ -55,6 +59,7 @@ src/config.js         Valores de física y lobby
 src/boat.js           Física del barco y colisiones
 src/lobby.js          Geometría del límite: cuadrado o círculo
 src/input.js          Teclado
+src/touch.js          Mandos táctiles (misma salida que el teclado)
 
 Presentación (src/visual/)
 settings.js           Todos los ajustes visuales y presets de calidad

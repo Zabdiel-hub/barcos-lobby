@@ -4,9 +4,16 @@ import * as THREE from 'three';
 import { createFollowCamera } from '../camera.js';
 import { CAMERA_FP, LOOK } from './settings.js';
 
+const MIN_ASPECT = 0.8;
 const NEAR = 0.02; // las manos quedan a pocos centímetros
 const ease = (t) => t * t * t * (t * (6 * t - 15) + 10);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/** En pantallas verticales abre el ángulo para que quepan los lados del barco y las manos. */
+function widen(fov, aspect) {
+  if (aspect >= MIN_ASPECT) return fov;
+  return (Math.atan(Math.tan((fov * Math.PI) / 360) * (MIN_ASPECT / aspect)) * 360) / Math.PI;
+}
 
 export class CameraController {
   constructor() {
@@ -80,7 +87,7 @@ export class CameraController {
       camera.rotateZ(shake * 0.045 * Math.sin(w * 53 + 2));
     }
 
-    const fov = follow.camera.fov + (CAMERA_FP.fov - follow.camera.fov) * t;
+    const fov = widen(follow.camera.fov + (CAMERA_FP.fov - follow.camera.fov) * t, camera.aspect);
     const near = t > 0 ? NEAR : follow.camera.near;
     if (fov !== camera.fov || near !== camera.near) {
       camera.fov = fov;

@@ -88,6 +88,7 @@ export const POST = {
 };
 
 export const DEFAULT_QUALITY = 'medio';
+export const TOUCH_QUALITY = 'bajo'; // calidad inicial en móviles y tabletas
 
 // megapixels: tope de píxeles dibujados, sea cual sea la pantalla (es lo que más pesa).
 // 0 desactiva msaa, mirrorScale y aoSamples. fogSteps debe ser al menos 1.

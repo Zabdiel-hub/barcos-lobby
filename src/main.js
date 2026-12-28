@@ -3,6 +3,7 @@ import { createBoat, forwardSpeed, stepBoat } from './boat.js';
 import { CameraController } from './fishing/CameraController.js';
 import { createFishingMode } from './fishing/FishingMode.js';
 import { createInput } from './input.js';
+import { createTouchControls } from './touch.js';
 import { createPresentation } from './visual/index.js';
 
 const MAX_FRAME = 0.1; // s: tras una pausa larga no intenta recuperar todo el tiempo
@@ -38,6 +39,11 @@ const fishing = createFishingMode({
   rig,
   view,
 });
+const touch = createTouchControls(document.getElementById('touch'), {
+  onFish: fishing.toggle,
+  onActive: fishing.useTouchHelp,
+});
+const intent = { throttle: 0, steer: 0, brake: false };
 rig.snap(boat);
 
 const stats = document.getElementById('stats');
@@ -62,7 +68,8 @@ function frame(now) {
   const dt = Math.min(elapsed, MAX_FRAME);
   last = now;
 
-  const control = fishing.control(input);
+  touch.setFishing(rig.firstPerson);
+  const control = fishing.control(touch.merge(input, intent));
 
   // Física a paso fijo: se comporta igual a 30, 60 o 144 Hz.
   accumulator += dt;
