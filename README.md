@@ -40,7 +40,7 @@ El juego empieza en la pantalla principal: pulsa **Jugar** (o Intro) cuando term
 | Mantener clic izquierdo | Cargar el lance; con el señuelo en el agua, recoger |
 | Soltar clic izquierdo | Lanzar; con un pez, ceder sedal |
 
-Tras unos segundos pica un pargo. Recoger sube la tensión, y mucho más si el pez está esprintando. Al 100 % el sedal se rompe: suelta en los sprints y recoge en las pausas.
+Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fuerza y saltos. Los peces de más de 1,3 m no se izan: quedan tumbados junto al barco. Recoger sube la tensión, y mucho más si el pez está esprintando. Al 100 % el sedal se rompe: suelta en los sprints y recoge en las pausas.
 
 **En móvil o tableta:** palanca para navegar, botones de freno y de pescar. Pescando, mantén el dedo para cargar o recoger, deslízalo para apuntar y suelta para lanzar o ceder. Empieza en calidad Bajo; se cambia arriba a la derecha.
 
@@ -87,9 +87,11 @@ CameraController.js   Transición entre tercera y primera persona, mirada y sacu
 FishingSystem.js      Estados: cargar, lanzar, esperar, pelear, capturar o romper
 FishingLinePhysics.js Tensión y rotura; cuerda Verlet para la curva del sedal
 FishAI.js             Sprints, quiebros, pausas y cansancio del pez
+species.js            Las 18 especies: talla, peso, fuerza, saltos y frecuencia
 FishingMode.js        Une entrada, cámara, simulación, dibujo, sonido y HUD
 hud.js, sound.js      Barra de tensión y avisos; sonidos sintetizados
 view/                 Manos, caña, sedal, pez y señuelo en primera persona
+view/fishLooks.js     Silueta, aletas y colores de cada especie
 
 test/                 Tests de la física del barco y de la pesca
 ```
@@ -110,6 +112,7 @@ En `src/fishing/settings.js`:
 - **Más fácil:** baja `LINE.tensionPull` (tensión que añade el pez) o sube `LINE.relax` (rapidez con la que cede).
 - **Peleas más cortas:** sube `LINE.reelSpeed` o `FISH.tireRate`.
 - **Pez más rápido:** sube `FISH.sprintSpeed`.
+- **Especies:** `weight` en `species.js` marca lo a menudo que pica cada una. `speciesAt(x, z)` en `FishingSystem` permite limitar especies por zona.
 - **Espera de la picada:** `BITE.minWait` y `BITE.maxWait`, en segundos.
 - **Distancia de lance:** `CAST.minDistance` y `CAST.maxDistance`.
 - **Altura y ángulo de la vista:** `CAMERA_FP.eye` y `CAMERA_FP.basePitch`.

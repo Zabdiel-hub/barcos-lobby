@@ -5,7 +5,7 @@ const HELP = {
   charge: 'Suelta para lanzar',
   wait: 'Espera la picada · mantén clic para recoger · F manejar',
   bite: '¡Ha picado!',
-  landed: 'F manejar',
+  landed: '',
   broken: 'F manejar',
   hooked: 'Mantén clic para recoger · suelta para ceder · F manejar',
 };
@@ -46,10 +46,12 @@ export function createHud({ help, tension, notice }) {
       touch = true;
       setPhase(current);
     },
-    say(text) {
+    /** big: ficha de la captura, arriba para no tapar pez ni manos. */
+    say(text, time = NOTICE_TIME, big = false) {
+      notice.classList.toggle('catch', big);
       notice.textContent = text;
       notice.classList.add('on');
-      noticeTime = NOTICE_TIME;
+      noticeTime = time;
     },
     update(dt, active, value) {
       tension.classList.toggle('on', active);

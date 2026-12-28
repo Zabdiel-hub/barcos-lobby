@@ -5,7 +5,7 @@ import { CANOPY } from './canopy.js';
 import { MATERIAL } from './settings.js';
 import { COMMON_GLSL, color } from './shared.js';
 
-export const KIND = { paint: 0, wood: 1, cloth: 2, rope: 3, plastic: 4, skin: 5, shirt: 6, cork: 7, gloss: 8, fish: 9 };
+export const KIND = { paint: 0, wood: 1, cloth: 2, rope: 3, plastic: 4, skin: 5, shirt: 6, cork: 7, gloss: 8, fish: 9, metal: 10 };
 
 /** Qué dibuja la pasada actual: 0 = todo, 1 = reflejo (sobre el agua), 2 = parte sumergida. */
 export const passMode = { value: 0 };
@@ -26,20 +26,33 @@ varying vec3 vWorld;
 varying vec3 vLocal;
 varying vec2 vKind;
 varying float vSeed;
-#ifdef SWIM
-  uniform vec2 uSwim; // fase, amplitud
+#ifdef FISH
+  uniform vec4 uSwim; // fase, amplitud, ondas por talla, giro
+#endif
+#ifdef ARM
+  uniform mat3 uBend;  // giro del antebrazo respecto a la mano
+  uniform vec3 uWrist;
 #endif
 ${COMMON_GLSL}
 
 void main() {
   vec3 p = position;
-  #ifdef SWIM
-    p.x += aSurface.w * sin(uSwim.x + p.z * 16.0) * uSwim.y * 2.6;
+  vec3 n = normal;
+  #ifdef FISH
+    // Onda que recorre el cuerpo hacia la cola, más el arco del giro. La normal acompaña.
+    float phase = uSwim.x + p.z * uSwim.z;
+    float back = max(0.25 - p.z, 0.0);
+    p.x += aSurface.w * sin(phase) * uSwim.y + uSwim.w * back * back;
+    float slope = aSurface.w * cos(phase) * uSwim.z * uSwim.y - 2.0 * uSwim.w * back;
+    n.z -= slope * n.x;
+    p.y += max(aSurface.z, 0.0) * sin(uSwim.x * 0.37) * 0.55; // pectorales
+  #elif defined(ARM)
+    p = mix(p, uBend * (p - uWrist) + uWrist, aSurface.w);
+    n = normalize(mix(n, uBend * n, aSurface.w));
   #else
   p.x += aSurface.w * sin(uTime * 5.0 + p.z * 22.0) * 0.022; // bandera
   #endif
   vec4 local = vec4(p, 1.0);
-  vec3 n = normal;
   vSeed = 0.0;
   #ifdef USE_INSTANCING
     local = instanceMatrix * local;
@@ -52,7 +65,11 @@ void main() {
     world.y += w.x + dot(world.xz - instanceMatrix[3].xz, w.yz) * 2.0;
   #endif
   vWorld = world.xyz;
+  #ifdef ARM
+    vLocal = position; // la textura no resbala al doblar la muñeca
+  #else
   vLocal = p;
+  #endif
   vNormalL = normal;
   vNormalW = mat3(modelMatrix) * n;
   vColor = color;
@@ -74,6 +91,10 @@ varying vec2 vKind;
 varying float vSeed;
 uniform int uPass;
 uniform float uAbsorption;
+#ifdef FISH
+  uniform sampler2D uSkin; // atlas pintado en fishing/view/fish.js
+  uniform vec2 uFish;      // plata, escamas por talla
+#endif
 #ifdef BOAT
   uniform sampler2D uDecals;
   uniform mat3 uBoatRotation;
@@ -117,6 +138,7 @@ void main() {
   vec3 albedo = vColor;
   float rough = 0.85;
   float height = 0.0;
+  float f0 = 0.04; // reflejo de frente
   float wear = ${MATERIAL.wear.toFixed(3)};
 
   // Madera: veta, fibras y grietas. Es también lo que aparece bajo la pintura saltada.
@@ -170,14 +192,27 @@ void main() {
     height = strand * 0.0012;
     rough = 0.95;
   } else if (kind == ${KIND.skin}) {
-    // Piel curtida: poros, pliegues finos y rubor en nudillos (vSurface.z).
-    float pores = texture(uNoise, q.xy * 9.0 + q.z * 5.0).b;
-    float lines = texture(uNoise, vec2(q.y * 11.0, (q.x + q.z) * 4.0)).a;
-    float tan_ = texture(uNoise, q.yz * 2.3 + q.x).r;
-    albedo *= 0.8 + 0.3 * tan_ + 0.14 * (pores - 0.5) - 0.12 * ramp(0.42, 0.25, lines);
-    albedo = mix(albedo, albedo * vec3(1.16, 0.8, 0.74), clamp(vSurface.z, 0.0, 1.0) * 0.6);
-    height = pores * 0.00028 + lines * 0.00022;
-    rough = 0.52 + 0.12 * pores;
+    if (vDecal.y < -1.5) { // uña
+      albedo *= 0.92 + 0.12 * mid.r;
+      rough = 0.3;
+      height = 0.0;
+    } else {
+      // Piel curtida: poros, retícula de pliegues finos, venas y rubor (vSurface.z).
+      float grainA = texture(uNoise, vec2(q.y * 15.0, (q.x + q.z) * 15.0)).b;
+      float grainB = texture(uNoise, vec2((q.x - q.z) * 21.0, q.y * 21.0) + 0.37).b;
+      float pore = (grainA + grainB) * 0.5;
+      vec4 patches = texture(uNoise, q.yz * 1.9 + q.x * 0.7);
+      float vein = ramp(0.05, 0.0, abs(texture(uNoise, vec2(q.y * 1.3, (q.x + q.z) * 2.2) + 0.71).r - 0.5)) * ramp(0.25, 0.0, vSurface.z);
+      float crease = 0.0;
+      if (vDecal.y > 0.0) crease = ramp(0.15, 0.7, vDecal.y) * ramp(0.1, 1.0, 0.5 + 0.5 * cos(vDecal.x * 2900.0 + (grainA - 0.5) * 4.0));
+      albedo *= (0.84 + 0.3 * patches.r) * (0.93 + 0.14 * pore) * (1.0 - 0.22 * crease);
+      albedo = mix(albedo, albedo * vec3(1.13, 0.82, 0.76), clamp(vSurface.z, 0.0, 1.0) * 0.55);
+      albedo = mix(albedo, albedo * vec3(0.88, 0.97, 1.0), vein * 0.35);
+      float freckle = ramp(0.76, 0.83, texture(uNoise, q.xy * 3.1 + q.z * 2.0).b);
+      albedo *= 1.0 - 0.14 * freckle;
+      height = (pore * 0.00022 - crease * 0.00022) * ramp(0.0009, 0.0003, pixel) + vein * 0.0002;
+      rough = 0.46 + 0.16 * patches.g;
+    }
   } else if (kind == ${KIND.shirt}) {
     // Camisa de algodón: trama fina, descolorida por el sol.
     float weave = sin(q.y * 2600.0) * sin((q.x + q.z) * 2600.0);
@@ -185,25 +220,47 @@ void main() {
     height = texture(uNoise, q.yx * 2.1 + q.z).r * 0.004;
     rough = 0.95;
   } else if (kind == ${KIND.cork}) {
-    float pits = texture(uNoise, vec2(q.y * 5.0, atan(q.x, q.z) * 0.32)).b;
-    albedo *= 0.75 + 0.5 * texture(uNoise, q.yx * 4.0).r;
-    albedo *= 1.0 - 0.5 * ramp(0.42, 0.3, pits);
-    height = ramp(0.3, 0.42, pits) * 0.0004;
-    rough = 0.8;
+    // Corcho: anillos prensados de 2 cm, grano fino, poros pequeños y mugre donde se agarra.
+    float ring = floor(q.y / 0.021);
+    float turn = atan(q.x, q.z) * 0.95493; // vueltas enteras de ruido: sin costura
+    vec2 cork = vec2(turn + ring * 0.37, q.y * 9.0);
+    float pits = texture(uNoise, cork).b * 0.6 + texture(uNoise, cork * vec2(2.0, 2.3) + 0.4).b * 0.4;
+    float joint = ramp(0.0009, 0.0002, abs(fract(q.y / 0.021 + 0.5) - 0.5) * 0.021);
+    albedo *= 0.8 + 0.3 * texture(uNoise, vec2(turn, q.y * 5.0 + ring * 0.3)).r + 0.12 * (fract(ring * 0.618) - 0.5);
+    albedo *= 1.0 - 0.4 * ramp(0.31, 0.22, pits) - 0.16 * joint;
+    albedo = mix(albedo, albedo * vec3(0.62, 0.55, 0.5), ramp(0.09, 0.0, abs(q.y)) * 0.5);
+    height = ramp(0.2, 0.31, pits) * 0.00016;
+    rough = 0.78;
   } else if (kind == ${KIND.gloss}) {
     rough = 0.24 + 0.2 * mid.r;
+  } else if (kind == ${KIND.metal}) {
+    // Aluminio anodizado con roces: refleja el cielo en lugar de tener color propio.
+    float scratch = texture(uNoise, vec2(q.y * 2.0, (q.x + q.z) * 26.0)).a;
+    f0 = 0.62;
+    albedo *= 0.32;
+    rough = 0.2 + 0.16 * mid.r + 0.12 * ramp(0.6, 0.85, scratch);
   } else if (kind == ${KIND.fish}) {
-    // Escamas al tresbolillo, lomo oscuro y vientre claro.
-    vec2 s = vec2(q.z, q.y) * 170.0;
-    s.x += 0.5 * mod(floor(s.y), 2.0);
-    vec2 cell = fract(s) - 0.5;
-    float scale = ramp(0.62, 0.3, length(cell + vec2(0.18, 0.0)));
-    float fine = ramp(0.004, 0.001, pixel);
-    albedo = mix(albedo, albedo * vec3(0.45, 0.4, 0.42), ramp(0.016, 0.06, q.y));
-    albedo = mix(albedo, vec3(0.62, 0.5, 0.44), ramp(0.004, -0.045, q.y) * 0.75);
-    albedo *= mix(1.0, 0.72 + 0.4 * scale, fine) * (0.85 + 0.3 * mid.r);
-    height = scale * 0.0004 * fine;
-    rough = 0.3;
+    #ifdef FISH
+      albedo = texture(uSkin, vDecal).rgb;
+      albedo *= 0.35 + 0.42 * dot(albedo, vec3(0.33)); // más contraste: el sol aquí es fuerte
+      float body = step(vDecal.y, 0.5);
+      // Escamas al tresbolillo detrás de la cabeza, cada una con su propio brillo.
+      vec2 s = vec2(q.z, q.y * 1.1) * uFish.y;
+      s.x += 0.5 * mod(floor(s.y), 2.0);
+      vec2 cell = fract(s) - 0.5;
+      float scale = ramp(0.68, 0.25, length(cell + vec2(0.2, 0.0)));
+      float fine = ramp(0.45, 0.12, pixel * uFish.y) * body * ramp(0.27, 0.2, q.z) * step(1.0, uFish.y);
+      float glint = fract(sin(dot(floor(s), vec2(12.99, 78.23))) * 437.58);
+      albedo *= mix(1.0, 0.84 + 0.2 * scale + 0.12 * (glint - 0.5), fine) * (0.9 + 0.2 * mid.r);
+      height = (scale * 0.00025 * fine + mid.b * 0.0002) * body;
+      // Plata e irisación: rosas y verdes que cambian con el ángulo.
+      float facing = max(dot(n, normalize(cameraPosition - vWorld)), 0.0);
+      float bright = ramp(0.04, 0.45, dot(albedo, vec3(0.33)));
+      vec3 film = 0.5 + 0.5 * cos(6.2832 * (facing * 1.1 + q.y * 2.0 + vec3(0.0, 0.33, 0.67)));
+      albedo *= mix(vec3(1.0), 0.78 + 0.44 * film, 0.5 * uFish.x * body);
+      f0 = mix(0.05, 0.05 + 0.55 * uFish.x * (0.4 + 0.6 * bright), body);
+      rough = mix(0.34, 0.26 + 0.12 * (glint - 0.5) * fine, body);
+    #endif
   } else {
     albedo = mix(albedo, ${color('hullCream')}, ramp(-0.004, 0.004, vSurface.z));
     albedo = mix(albedo, albedo * vec3(0.55, 0.47, 0.35), ramp(0.45, 0.75, mid.r) * 0.6 * wear);
@@ -245,11 +302,13 @@ void main() {
   vec3 v = normalize(cameraPosition - vWorld);
   float ndl = dot(n, uSun);
   float sun = max(ndl, 0.0) * shade;
+  vec3 direct = vec3(sun);
+  if (kind == ${KIND.skin}) direct = clamp((ndl + vec3(0.2, 0.1, 0.07)) / (1.0 + vec3(0.2, 0.1, 0.07)), 0.0, 1.0) * shade * mix(1.0, vSurface.x, 0.6);
 
   // Ambiente: cielo por arriba, agua verdosa por abajo.
   float up = n.y * 0.5 + 0.5;
   vec3 ambient = mix(${color('waterScatter')} * 0.45 + 0.03, vec3(0.42, 0.5, 0.58), up);
-  vec3 lit = albedo * (SUN_COLOR * sun * 0.8 + ambient * ao);
+  vec3 lit = albedo * (SUN_COLOR * direct * 0.8 + ambient * ao);
 
   // Cáusticas: el sol rebota en las olas y baila sobre el casco y el envés del toldo.
   vec2 cuv = vWorld.xz * 0.9 + vec2(vWorld.y * 1.3, vWorld.y * 0.7);
@@ -266,11 +325,11 @@ void main() {
   float nh = max(dot(n, h), 0.0);
   float nv = max(dot(n, v), 0.05);
   float k = nh * nh * (a2 - 1.0) + 1.0;
-  float spec = a2 / (3.14159 * k * k) * (0.04 + 0.96 * pow(1.0 - max(dot(v, h), 0.0), 5.0)) * 0.25 / max(nv, 0.25);
+  float spec = a2 / (3.14159 * k * k) * (f0 + (1.0 - f0) * pow(1.0 - max(dot(v, h), 0.0), 5.0)) * 0.25 / max(nv, 0.25);
   lit += SUN_COLOR * min(spec, 4.0) * sun;
-  float fresnel = (0.04 + 0.96 * pow(1.0 - nv, 5.0)) * (1.0 - rough) * (1.0 - rough);
+  float fresnel = (f0 + (1.0 - f0) * pow(1.0 - nv, 5.0)) * (1.0 - rough) * (1.0 - rough);
   vec3 r = reflect(-v, n);
-  lit += fresnel * ao * (r.y > 0.0 ? skyColor(r) : ${color('waterDeep')});
+  lit += fresnel * ao * mix(${color('waterDeep')}, skyColor(vec3(r.x, max(r.y, 0.0), r.z)), ramp(-0.12, 0.12, r.y));
 
   gl_FragColor = vec4(lit, uPass == 2 ? exp(min(vWorld.y, 0.0) * uAbsorption) : 1.0);
 }`;

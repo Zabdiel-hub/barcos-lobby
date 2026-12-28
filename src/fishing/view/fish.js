@@ -1,51 +1,278 @@
-// Pargo y señuelo. El pez mira a +Z y nada doblando el cuerpo en el shader.
+// Peces y señuelo. Cada especie se construye al necesitarla: cuerpo, aletas y piel pintada.
+// La malla mide 1 de talla y mira a +Z; nada doblando el cuerpo en el shader.
 import * as THREE from '../../three.js';
 import { createBuilder, surface } from '../../visual/geometry.js';
 import { PALETTE as C } from '../../visual/settings.js';
 import { KIND, createSolidMaterial } from '../../visual/solidMaterial.js';
+import { ROD } from '../settings.js';
+import { LOOKS } from './fishLooks.js';
 
-const LENGTH = 0.42;
-const zAt = (s) => (0.5 - s) * LENGTH; // s: 0 = hocico, 1 = base de la cola
-const bump = (s, peak, sharp) => (s / peak) ** sharp * Math.exp((sharp * (1 - (s / peak) ** 2)) / 2);
-const top = (s) => 0.073 * bump(s, 0.34, 0.75) * (1 - 0.35 * s) + 0.004;
-const bottom = (s) => 0.062 * bump(s, 0.38, 0.8) * (1 - 0.35 * s) + 0.003;
-const half = (s) => 0.036 * bump(s, 0.33, 0.7) * (1 - 0.55 * s) + 0.002;
-const sway = (z) => Math.max(0, 0.32 - z / LENGTH) ** 1.6;
+const RINGS = 64;
+const AROUND = 40;
+const zAt = (s) => 0.5 - s;
+const lerp = (a, b, t) => a + (b - a) * t;
 
-function buildFish() {
+/** Curva suave por puntos [x, y] (Hermite monótona: no se pasa de largo entre puntos). */
+function curve(points) {
+  const n = points.length;
+  const slope = points.slice(1).map(([x, y], i) => (y - points[i][1]) / (x - points[i][0]));
+  const tangent = points.map((_, i) => {
+    if (i === 0) return slope[0];
+    if (i === n - 1) return slope[n - 2];
+    return slope[i - 1] * slope[i] <= 0 ? 0 : (2 * slope[i - 1] * slope[i]) / (slope[i - 1] + slope[i]);
+  });
+  return (x) => {
+    let i = 0;
+    while (i < n - 2 && x > points[i + 1][0]) i++;
+    const [x0, y0] = points[i];
+    const [x1, y1] = points[i + 1];
+    const h = x1 - x0;
+    const t = Math.min(1, Math.max(0, (x - x0) / h));
+    const u = 1 - t;
+    return y0 * (1 + 2 * t) * u * u + tangent[i] * h * t * u * u + y1 * t * t * (3 - 2 * t) - tangent[i + 1] * h * t * t * u;
+  };
+}
+
+// Celdas del atlas: [x, y, ancho, alto] en fracciones.
+const CELL = { body: [0, 0, 1, 0.5], dorsal: [0, 0.5, 0.5, 0.25], anal: [0.5, 0.5, 0.5, 0.25], tail: [0, 0.75, 0.5, 0.25], side: [0.5, 0.75, 0.5, 0.25] };
+const inCell = (cell, u, v) => {
+  const [x, y, w, h] = CELL[cell];
+  return [x + w * (0.012 + 0.976 * Math.min(1, Math.max(0, u))), y + h * (0.02 + 0.96 * Math.min(1, Math.max(0, v)))];
+};
+
+function buildFish(look) {
   const { add, build } = createBuilder();
-  const wave = (x, y, z) => sway(z);
-  add(surface(30, 20, (s, v) => {
+  const top = curve(look.top);
+  const bottom = curve(look.bottom);
+  const end = look.top[look.top.length - 1][0];
+  const w = look.width;
+  const half = curve(look.widths ?? [[0, w * 0.22], [0.06, w * 0.55], [0.17, w * 0.92], [0.33, w], [0.58, w * 0.74], [0.8, w * 0.27], [end, w * 0.16]]);
+  // Cuánto se mueve cada parte: los atunes solo la cola; las barracudas, medio cuerpo.
+  const wave = (x, y, z) => {
+    const s = 0.5 - z;
+    const start = lerp(0.12, 0.62, look.stiff);
+    return 0.06 + Math.max(0, (s - start) / (1 - start)) ** 1.5;
+  };
+  const skin = (cell, map = (u, v) => [u, v]) => ({ color: 0xffffff, kind: KIND.fish, wave, decal: (u, v) => inCell(cell, ...map(u, v)) });
+
+  // Cuerpo: el primer anillo se cierra en un punto para que el hocico no quede abierto.
+  const body = surface(RINGS, AROUND, (u, v) => {
+    const s = u === 0 ? 0 : end * (0.004 + 0.996 * u ** 1.25);
     const a = v * Math.PI * 2;
     const c = Math.cos(a);
-    return [Math.sin(a) * half(s) * (0.85 + 0.15 * Math.abs(c)), c * (c > 0 ? top(s) : bottom(s)), zAt(s * 0.94)];
-  }), { color: C.fish, wave, kind: KIND.fish });
+    const t = top(s);
+    const b = bottom(s);
+    const middle = (t - b) / 2;
+    if (u === 0) return [0, middle, zAt(0) + 0.002];
+    const tall = (t + b) / 2;
+    return [Math.sin(a) * half(s) * (0.9 + 0.1 * Math.abs(c)), middle + c * tall, zAt(s)];
+  });
+  const { normal } = body.attributes;
+  for (let j of [0, AROUND]) for (let i = 0; i <= RINGS; i++) { // sin costura en el lomo
+    const k = j * (RINGS + 1) + i;
+    const m = Math.hypot(normal.getY(k), normal.getZ(k)) || 1;
+    normal.setXYZ(k, 0, normal.getY(k) / m, normal.getZ(k) / m);
+  }
+  add(body, skin('body', (u, v) => [end * u ** 1.25, v < 0.5 ? v * 2 : 2 - v * 2]));
 
-  // Aletas: láminas finas, dentadas en el borde.
-  const fin = (s0, s1, base, height, lean, spikes) => add(surface(16, 4, (u, v) => {
-    const s = s0 + (s1 - s0) * u;
-    const crest = Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.12)) ** 0.6 * (1 - 0.12 * Math.abs(Math.sin(u * Math.PI * spikes)));
-    return [0, base(s) + height * crest * v, zAt(s) - lean * v];
-  }), { color: C.fishFin, glow: 0.6, wave, kind: KIND.fish });
-  fin(0.26, 0.8, (s) => top(s) * 0.92, 0.042, 0.02, 9);
-  fin(0.6, 0.8, (s) => -bottom(s) * 0.9, -0.034, 0.02, 4);
-  add(surface(8, 10, (u, v) => { // cola ahorquillada
-    const y = (v - 0.5) * 2;
-    return [0, y * (0.014 + 0.064 * u), zAt(0.92) - u * (0.042 + 0.048 * Math.abs(y) ** 1.4)];
-  }), { color: C.fishFin, glow: 0.6, wave, kind: KIND.fish });
-  for (const side of [-1, 1]) {
-    add(surface(6, 4, (u, v) => [side * (half(0.3) * 0.9 + 0.028 * u), -0.008 - 0.022 * u + (v - 0.5) * 0.028 * (0.4 + u), zAt(0.3) - 0.048 * u]), {
-      color: C.fishFin, glow: 0.6, kind: KIND.fish,
+  for (const fin of look.fins) {
+    const up = fin.on === 'top' ? 1 : -1;
+    const base = fin.on === 'top' ? top : bottom;
+    const shape = curve(fin.shape);
+    add(surface(fin.sail ? 44 : 30, 6, (u, v) => {
+      const s = lerp(fin.from, fin.to, u);
+      // Entre espina y espina la membrana cede: borde festoneado.
+      const notch = fin.spikes ? 1 - 0.16 * Math.abs(Math.sin(u * Math.PI * fin.spikes)) ** 0.7 : 1;
+      const h = shape(u) * notch * v;
+      const ripple = 0.0035 * Math.sin(u * 21) * v; // no son planas
+      return [ripple, up * (base(s) * 0.93 + h), zAt(s) - h * fin.lean];
+    }), { ...skin(fin.on === 'top' ? 'dorsal' : 'anal'), glow: 0.7 });
+  }
+  if (look.comb) { // espinas largas del pez gallo
+    const { from, to, heights } = look.comb;
+    heights.forEach((h, i) => {
+      const s = lerp(from, to, i / (heights.length - 1));
+      add(surface(2, 14, (u, v) => {
+        const wide = 0.016 * (1 - v) ** 0.8 + 0.0015;
+        return [0.004 * Math.sin(v * 5 + i), top(s) * 0.93 + h * v, zAt(s) + (0.5 - u) * wide - h * (0.18 * v + 0.75 * v ** 2.6)];
+      }), { ...skin('dorsal', (u, v) => [i / heights.length + 0.05, v]), glow: 0.5 });
     });
-    add(new THREE.SphereGeometry(0.0095, 12, 10).scale(0.45, 1, 1).translate(side * half(0.13) * 0.95, 0.017, zAt(0.125)), { color: C.gold, kind: KIND.gloss });
-    add(new THREE.SphereGeometry(0.0056, 10, 8).scale(0.6, 1, 1).translate(side * (half(0.13) * 0.95 + 0.003), 0.017, zAt(0.125)), { color: 0x080808, kind: KIND.gloss });
+  }
+  if (look.finlets) {
+    const [from, to, count] = look.finlets;
+    for (let i = 0; i < count; i++) for (const up of [1, -1]) {
+      const s = lerp(from, to, i / (count - 1)) + (up < 0 ? 0.03 : 0);
+      if (s > end - 0.01) continue;
+      const y = (up > 0 ? top(s) : bottom(s)) * 0.9;
+      add(surface(3, 2, (u, v) => [0, up * (y + 0.021 * v * (1 - 0.5 * u)), zAt(s) - 0.018 * u - 0.012 * v]), { ...skin('anal', () => [0.6, 0.85]), glow: 0.4 });
+    }
+  }
+
+  const { span, sweep, notch } = look.tail;
+  add(surface(8, 28, (u, v) => { // cola: lóbulos barridos con horquilla
+    const y = (v - 0.5) * 2;
+    const a = Math.abs(y);
+    const lead = sweep * a ** 1.25;
+    const trail = notch + (sweep - notch) * a ** 1.5 + 0.02 * (1 - a);
+    return [0.006 * Math.sin(y * 9) * u, y * span, zAt(end - 0.022) - lerp(lead, Math.max(lead + 0.002, trail), u)];
+  }), { ...skin('tail'), glow: 0.5 });
+
+  for (const side of [-1, 1]) {
+    const p = look.pectoral;
+    add(surface(14, 6, (u, v) => { // pectorales, algo separadas del cuerpo
+      const chord = p.width * (1 - u) ** (p.sickle ? 0.9 : 0.5) * (0.5 + 0.9 * Math.min(1, u * 4 + 0.3)) + 0.002;
+      return [side * (half(p.at) * 0.93 + u * p.length * 0.3), p.y - u * p.length * 0.22 - (p.sickle ?? 0) * 0.05 * u * u * p.length + (v - 0.5) * chord, zAt(p.at) - u * p.length * 0.92];
+    }), { ...skin('side'), glow: 0.6, band: (x) => Math.abs(x) - half(p.at) * 0.93 });
+    const q = look.pelvic;
+    add(surface(8, 3, (u, v) => [
+      side * (half(q.at) * 0.3 + u * q.length * 0.12),
+      -bottom(q.at) * 0.96 - u * q.length * (q.thin ? 0.3 : 0.42),
+      zAt(q.at) - u * q.length * 0.85 + (v - 0.5) * (q.thin ? 0.006 : q.length * 0.38) * (1 - u * 0.8),
+    ]), { ...skin('side'), glow: 0.5 });
+
+    // Ojo: globo con iris, pupila y brillo húmedo.
+    const [s, y, r] = look.eye;
+    const middle = (top(s) - bottom(s)) / 2;
+    const tall = (top(s) + bottom(s)) / 2;
+    const x = half(s) * Math.sqrt(Math.max(0.05, 1 - ((y - middle) / tall) ** 2));
+    const eye = (radius, out, flat, color) => add(new THREE.SphereGeometry(radius, 20, 14).scale(flat, 1, 1).translate(side * (x * 0.93 + out), y, zAt(s)), { color, kind: KIND.gloss, wave });
+    eye(r * 1.12, -0.001, 0.3, 0x1a1a18);
+    eye(r, 0.0006, 0.36, look.iris);
+    eye(r * 0.58, r * 0.3, 0.3, 0x050505);
   }
   return build();
 }
 
+function random(seed) {
+  let s = seed;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}
+
+const SIZE = 1024;
+function paintSkin(look, canvas) {
+  const c = canvas.getContext('2d', { willReadFrequently: true });
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  const H = SIZE / 2;
+  const [, , , bodyHeight] = CELL.body;
+  const X = (s) => (0.012 + 0.976 * s) * SIZE;
+  const Y = (t) => (0.02 + 0.96 * t) * bodyHeight * SIZE;
+  const p = { c, X, Y, rnd: random(977) };
+
+  c.save();
+  c.beginPath();
+  c.rect(0, 0, SIZE, H);
+  c.clip();
+  const shade = c.createLinearGradient(0, 0, 0, H);
+  for (const [t, color] of look.colors) shade.addColorStop(t, color);
+  c.fillStyle = shade;
+  c.fillRect(0, 0, SIZE, H);
+  // Manchas suaves: ningún costado es de un solo tono.
+  for (let i = 0; i < 260; i++) {
+    const x = p.rnd() * SIZE;
+    const y = p.rnd() * H;
+    const r = 14 + p.rnd() * 46;
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    const tone = p.rnd() < 0.5 ? '0,0,0' : '255,250,235';
+    g.addColorStop(0, `rgba(${tone},.075)`);
+    g.addColorStop(1, `rgba(${tone},0)`);
+    c.fillStyle = g;
+    c.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  look.paint?.(p);
+
+  // Rasgos comunes: boca, orificio nasal, opérculo y línea lateral.
+  const tAt = (s, y) => { // altura -> coordenada del atlas
+    const top = curve(look.top)(s);
+    const bottom = curve(look.bottom)(s);
+    const m = (top - bottom) / 2;
+    return Math.acos(Math.max(-1, Math.min(1, (y - m) / ((top + bottom) / 2)))) / Math.PI;
+  };
+  const [eyeS, eyeY, eyeR] = look.eye;
+  const [mouthS, mouthDrop] = look.mouth;
+  const lip = look.lip ?? 0.002;
+  const line = [];
+  for (let i = 0; i <= 6; i++) {
+    const s = lerp(lip, mouthS, i / 6);
+    line.push([s, tAt(s, -mouthDrop * (0.35 + 0.65 * (i / 6)) + (look.lip ? 0.004 : 0.006))]);
+  }
+  const darker = (points, width, alpha, blur) => stroke(p, points, width, `rgba(18,14,12,${alpha})`, blur);
+  darker(line, 0.0045, 0.85, 0);
+  const gill = eyeS + (look.lip ? 0.055 : 0.105);
+  const arc = (s0, reach, from, to) => Array.from({ length: 15 }, (_, i) => {
+    const t = i / 14;
+    return [s0 + reach * Math.sin(Math.PI * t ** 0.85) - reach * 0.8 * t, from + (to - from) * t];
+  });
+  const edge = arc(gill - 0.012, 0.03, 0.24, 0.86);
+
+  darker(edge, 0.016, 0.16, 1);
+  darker(edge, 0.0028, 0.42, 0);
+  stroke(p, edge.map(([s, t]) => [s - 0.006, t]), 0.0035, 'rgba(255,248,230,.3)', 0);
+  darker(arc(gill - 0.048, 0.024, 0.36, 0.78), 0.0035, 0.2, 0);
+  c.fillStyle = 'rgba(15,12,10,.7)';
+  c.beginPath();
+  c.ellipse(X(eyeS - eyeR * 1.9), Y(tAt(eyeS - eyeR * 1.9, eyeY + eyeR * 0.5)), 3.4, 5, 0, 0, 7);
+  c.fill();
+  if (!look.lip) {
+    const lateral = [];
+    for (let i = 0; i <= 8; i++) lateral.push([lerp(gill + 0.02, 0.87, i / 8), 0.36 + 0.13 * Math.min(1, i / 5)]);
+    darker(lateral, 0.0025, 0.35, 0);
+  }
+  c.restore();
+
+  // Aletas: degradado de la base al borde y radios finos.
+  for (const [name, [base, tip]] of Object.entries(look.fin)) {
+    const [cx, cy, cw, ch] = CELL[name].map((v) => v * SIZE);
+    c.save();
+    c.beginPath();
+    c.rect(cx, cy, cw, ch);
+    c.clip();
+    const along = name === 'tail' || name === 'side'; // radios a lo ancho de la celda
+    const g = along ? c.createLinearGradient(cx, 0, cx + cw, 0) : c.createLinearGradient(0, cy, 0, cy + ch);
+    g.addColorStop(0, base);
+    g.addColorStop(1, tip);
+    c.fillStyle = g;
+    c.fillRect(cx, cy, cw, ch);
+    const rays = along ? 52 : 84;
+    for (let i = 0; i < rays; i++) {
+      const k = (i + 0.5) / rays;
+      c.strokeStyle = i % 2 ? 'rgba(0,0,0,.15)' : 'rgba(255,245,220,.1)';
+      c.lineWidth = along ? 2 : 2.6;
+      c.beginPath();
+      if (along) {
+        c.moveTo(cx, cy + ch * (0.5 + (k - 0.5) * 0.8));
+        c.lineTo(cx + cw, cy + ch * k);
+      } else {
+        c.moveTo(cx + cw * k, cy);
+        c.lineTo(cx + cw * k, cy + ch);
+      }
+      c.stroke();
+    }
+    if (name === 'dorsal' && look.fins.some((f) => f.sail)) {
+      c.fillStyle = 'rgba(6,8,24,.75)';
+      for (let i = 0; i < 90; i++) {
+        c.beginPath();
+        c.arc(cx + cw * p.rnd(), cy + ch * (0.12 + 0.8 * p.rnd()), 2.5 + 3 * p.rnd(), 0, 7);
+        c.fill();
+      }
+    }
+    c.restore();
+  }
+}
+function stroke(p, points, width, color, blur) {
+  const { c, X, Y } = p;
+  c.lineCap = c.lineJoin = 'round';
+  c.strokeStyle = color;
+  for (let i = blur ? 3 : 1; i > 0; i--) {
+    c.lineWidth = width * SIZE * (blur ? i / 3 : 1);
+    c.beginPath();
+    points.forEach(([s, t], k) => (k ? c.lineTo(X(s), Y(t)) : c.moveTo(X(s), Y(t))));
+    c.stroke();
+  }
+}
+
 function buildLure() {
   const { add, build } = createBuilder();
-  const body = new THREE.SphereGeometry(1, 16, 12);
+  const body = new THREE.SphereGeometry(1, 28, 20);
   add(body, { color: C.lure, kind: KIND.gloss });
   const g = build();
   // Mitad roja y mitad crema, con vientre afinado.
@@ -56,9 +283,43 @@ function buildLure() {
   return g.scale(0.0125, 0.0145, 0.036);
 }
 
+/** Malla reutilizable de pez: setSpecies cambia forma, piel y movimiento. */
+export function createFishMesh(shared, absorption) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SIZE;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.flipY = false;
+  texture.anisotropy = 4;
+  const uniforms = {
+    uAbsorption: absorption,
+    uSwim: { value: new THREE.Vector4(0, 0.03, 7, 0) }, // fase, amplitud, ondas por talla, giro
+    uSkin: { value: texture },
+    uFish: { value: new THREE.Vector2(0.5, 80) },       // plata, escamas por talla
+  };
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), createSolidMaterial(shared, { defines: { DRY: '', FISH: '' }, uniforms }));
+  let look = null;
+  return {
+    mesh,
+    uniforms,
+    get look() { return look; },
+    setShape(id) {
+      look = LOOKS[id];
+      mesh.geometry.dispose();
+      mesh.geometry = buildFish(look);
+      uniforms.uFish.value.set(look.sheen, look.scales);
+      uniforms.uSwim.value.z = lerp(9.5, 4.5, look.stiff);
+    },
+    paint() {
+      paintSkin(look, canvas);
+      texture.needsUpdate = true;
+    },
+  };
+}
+
 export function createCatch(shared, absorption) {
-  const uSwim = { value: new THREE.Vector2(0, 0.02) }; // fase, amplitud (m)
-  const fish = new THREE.Mesh(buildFish(), createSolidMaterial(shared, { defines: { DRY: '', SWIM: '' }, uniforms: { uAbsorption: absorption, uSwim } }));
+  const { mesh: fish, uniforms, setShape, paint } = createFishMesh(shared, absorption);
+  const swim = uniforms.uSwim.value;
   const lure = new THREE.Mesh(buildLure(), createSolidMaterial(shared, { defines: { DRY: '' }, uniforms: { uAbsorption: absorption } }));
   fish.rotation.order = 'YXZ';
   for (const mesh of [fish, lure]) {
@@ -66,18 +327,55 @@ export function createCatch(shared, absorption) {
     mesh.visible = false;
   }
   let phase = 0;
+  let current = null;
+  let painted = null;
+  let length = 0.4;
+  let mouth = 0;
+  let effort = 0;
+  let heading = 0;
+  setShape('snapper');
   return {
     fish,
     lure,
-    /** speed: rapidez de nado, que marca el ritmo de la cola. */
-    swim(speed, dt) {
-      phase += (5 + speed * 9) * dt;
-      uSwim.value.set(phase, 0.016 + 0.012 * Math.min(1, speed / 3));
+    /** Prepara la próxima captura. Forma y piel van en fotogramas distintos para no dar tirones. */
+    prepare(next) {
+      if (next === current) {
+        if (painted !== current) {
+          paint();
+          painted = current;
+        }
+        return;
+      }
+      current = next;
+      setShape(next.species.id);
+      length = next.length * ROD.scale;
+      fish.scale.setScalar(length);
+      mouth = 0.5 - (LOOKS[next.species.id].lip ?? 0.01);
     },
-    /** Pez con la boca en p. hanging: 0 = nadando, 1 = colgado del sedal. */
-    place(p, heading, hanging) {
-      fish.rotation.set(-hanging * Math.PI / 2, heading, 0);
-      fish.position.set(0, 0, -LENGTH * 0.49).applyEuler(fish.rotation).add(p);
+    /** speed: rapidez de nado, que marca el ritmo de la cola · fight: 0..1, coletazos. */
+    swim(speed, dt, fight = 0) {
+      const target = Math.min(1, speed / 3.2);
+      effort += (target - effort) * (1 - Math.exp(-6 * dt));
+      // Los grandes baten la cola más despacio.
+      const tempo = Math.min(1.5, 0.62 / Math.sqrt(length));
+      phase += (4 + 26 * effort + 16 * fight) * tempo * dt;
+      swim.x = phase;
+      swim.y = 0.022 + 0.05 * effort + 0.075 * fight;
+    },
+    /**
+     * Pez con la boca en p. hanging: 0 = nadando, 1 = colgado del sedal.
+     * pitch: subida o bajada al saltar · roll: tumbado de costado.
+     */
+    place(p, next, hanging, { pitch = 0, roll = 0, dt = 0 } = {}) {
+      // El cuerpo se arquea hacia el lado al que gira.
+      if (dt > 0) {
+        const turn = Math.atan2(Math.sin(next - heading), Math.cos(next - heading)) / dt;
+        const bend = Math.max(-0.55, Math.min(0.55, turn * 0.07)) * (1 - hanging);
+        swim.w += (bend - swim.w) * (1 - Math.exp(-9 * dt));
+      }
+      heading = next;
+      fish.rotation.set(-hanging * Math.PI / 2 - pitch, next, roll);
+      fish.position.set(0, 0, -mouth * length).applyEuler(fish.rotation).add(p);
     },
   };
 }

@@ -3,6 +3,7 @@
 import * as THREE from '../../three.js';
 import { createSolidMaterial } from '../../visual/solidMaterial.js';
 import { ROD } from '../settings.js';
+import { SPECIES, pickCatch } from '../species.js';
 import { createCatch } from './fish.js';
 import { createLineMesh } from './line.js';
 import { createRod } from './rod.js';
@@ -15,12 +16,13 @@ const smooth = (t) => t * t * (3 - 2 * t);
 const IDLE = { x: 0.135, y: -0.2, z: -0.5, lift: 0.6, yaw: 0.1 };
 const BACK = { x: 0.23, y: -0.13, z: -0.34, lift: 2.05, yaw: -0.12 };
 const KEYS = Object.keys(IDLE);
+const WARM_UP = pickCatch(Math.random, SPECIES.filter((s) => s.id === 'dorado'));
 
 export function createFishingView({ scene, shared, absorption }, lineNodes) {
   const material = createSolidMaterial(shared, { defines: { DRY: '' }, uniforms: { uAbsorption: absorption } });
   const rig = new THREE.Group();
   rig.scale.setScalar(ROD.scale);
-  const rod = createRod(material);
+  const rod = createRod(material, (uniforms) => createSolidMaterial(shared, { defines: { DRY: '', ARM: '' }, uniforms: { uAbsorption: absorption, ...uniforms } }));
   rig.add(rod.pivot);
   rig.visible = false;
   const line = createLineMesh(shared, rod.path.length - 1 + lineNodes);
@@ -37,9 +39,10 @@ export function createFishingView({ scene, shared, absorption }, lineNodes) {
   let crank = 0;
   let time = 0;
   let sink = 0;
-  // Los primeros fotogramas dibujan todo fuera de la vista: así los shaders se compilan al
-  // cargar y no dan un tirón en la primera picada.
-  let warming = 3;
+  let roll = 0;
+  // Los primeros fotogramas dibujan todo ante la cámara, tapado aún por la pantalla de carga, y
+  // cambian una vez de pez: así ni entrar a pescar ni la primera picada dan un tirón.
+  let warming = 5;
   const parts = [rig, line.mesh, prey.fish, prey.lure];
   for (const part of parts) part.traverse((o) => { o.frustumCulled = false; });
 
@@ -108,11 +111,12 @@ export function createFishingView({ scene, shared, absorption }, lineNodes) {
       swing.yaw = pose.yaw - before.yaw;
 
       // La respiración evita que las manos parezcan pegadas a la pantalla.
-      const breath = Math.sin(time * 1.5) * 0.0035;
+      const breath = Math.sin(time * 1.5) * 0.0035 + Math.sin(time * 0.63 + 1) * 0.002;
+      const drift = Math.sin(time * 0.81) * 0.0022 + Math.sin(time * 2.3 + 2) * 0.0007; // pulso
       rig.position.copy(camera.position);
       rig.quaternion.copy(camera.quaternion);
-      rod.pivot.position.set(pose.x, pose.y + breath - (1 - smooth(raise)) * 0.45, pose.z);
-      rod.pivot.rotation.set(-Math.PI / 2 + pose.lift + breath, pose.yaw, 0);
+      rod.pivot.position.set(pose.x + drift, pose.y + breath - (1 - smooth(raise)) * 0.45, pose.z);
+      rod.pivot.rotation.set(-Math.PI / 2 + pose.lift + breath, pose.yaw + drift, 0);
       rig.updateMatrixWorld();
 
       if (system.reeling) crank -= dt * (system.phase === 'hooked' ? 13 * (1 - 0.6 * system.fish.pull) : 13);
@@ -125,9 +129,11 @@ export function createFishingView({ scene, shared, absorption }, lineNodes) {
     draw(system, camera, viewportHeight, raise, dt) {
       if (warming > 0) {
         warming--;
+        prey.prepare(WARM_UP);
         for (const part of parts) {
-          part.visible = true;
-          part.position.y = warming ? -60 : 0;
+          part.visible = warming > 0;
+          if (warming) camera.getWorldDirection(part.position).multiplyScalar(3).add(camera.position);
+          else part.position.set(0, 0, 0);
         }
         return;
       }
@@ -159,24 +165,44 @@ export function createFishingView({ scene, shared, absorption }, lineNodes) {
         }
       }
 
+      if (system.catch) prey.prepare(system.catch); // mientras se espera la picada
       const fleeing = phase === 'broken' && clock < 1.2;
-      const hanging = phase === 'landed';
-      prey.fish.visible = shown && (phase === 'bite' || phase === 'hooked' || hanging || fleeing);
+      const landed = phase === 'landed';
+      prey.fish.visible = shown && (phase === 'bite' || phase === 'hooked' || landed || fleeing);
       if (!prey.fish.visible) return;
-      if (hanging) {
-        prey.swim(clock < 1.4 ? 2.6 : 1.1, dt);
+      if (landed) {
+        // Se debate a golpes, cada vez más espaciados.
+        const flop = Math.max(0, Math.sin(clock * 2.3)) ** 3 * Math.exp(-clock * 0.22) + 0.7 * Math.exp(-clock * 1.8);
         const e = (cord.count - 1) * 3;
-        const heading = Math.atan2(camera.position.x - p[e], camera.position.z - p[e + 2]) + Math.PI / 2 + 0.25 * Math.sin(time * 2.2);
-        prey.place(mouth.fromArray(p, e), heading, 1);
+        mouth.fromArray(p, e);
+        const broadside = Math.atan2(camera.position.x - mouth.x, camera.position.z - mouth.z) + Math.PI / 2;
+        if (system.alongside) {
+          prey.swim(0.5, dt, 0.35 * flop);
+          roll += (-0.95 - roll) * (1 - Math.exp(-2.5 * dt)); // enseña el costado
+          mouth.fromArray([lure.x, lure.y, lure.z]);
+          prey.place(mouth, broadside, 0, { roll: roll + 0.05 * Math.sin(time * 1.7), dt });
+        } else {
+          prey.swim(0.2, dt, flop);
+          prey.place(mouth, broadside + 0.3 * Math.sin(time * 0.9) + 0.12 * flop * Math.sin(time * 21), 1, { dt });
+        }
       } else {
+        roll = 0;
         sink = fleeing ? sink + dt * 0.25 : 0;
-        prey.swim(Math.hypot(fish.vx, fish.vz), dt);
+        const speed = Math.hypot(fish.vx, fish.vz);
+        const air = system.airborne && !fleeing;
+        prey.swim(speed, dt, air ? 0.5 : 0);
+        const reach = system.catch.length * ROD.scale * 0.45;
         prey.place(mouth.set(
-          fleeing ? fish.x + Math.sin(fish.heading) * 0.2 : lure.x,
-          lure.y - sink - 0.012,
-          fleeing ? fish.z + Math.cos(fish.heading) * 0.2 : lure.z,
-        ), fish.heading, 0);
+          fleeing ? fish.x + Math.sin(fish.heading) * reach : lure.x,
+          fleeing ? system.water(fish.x, fish.z) - 0.08 - sink : lure.y - (air ? 0 : 0.012),
+          fleeing ? fish.z + Math.cos(fish.heading) * reach : lure.z,
+        ), fish.heading, 0, {
+          pitch: air ? Math.atan2(fish.rise, Math.max(speed, 1.2)) : 0,
+          roll: air ? 0.5 * Math.sin(time * 9) : 0,
+          dt,
+        });
       }
     },
   };
 }
+

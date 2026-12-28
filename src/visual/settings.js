@@ -39,14 +39,14 @@ export const PALETTE = {
   leaf: 0xa8562c,
 
   // Pesca
-  skin: 0x84604a,
-  nail: 0xa88a78,
+  skin: 0x7c6152,
+  nail: 0x94756a,
   sleeve: 0x6d8088,
   cork: 0xb08a5c,
   blank: 0x1d2224,
   wrap: 0x5c2620,
   reel: 0x2a2e31,
-  reelTrim: 0x9a9384,
+  reelTrim: 0xa8a59c,
   spool: 0xa9b3a8,
   fish: 0xb5564a,
   fishFin: 0x9c4038,

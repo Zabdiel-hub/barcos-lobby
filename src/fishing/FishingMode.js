@@ -3,6 +3,7 @@ import { LOBBY } from '../config.js';
 import { forEachWall } from '../lobby.js';
 import { waveHeight } from '../visual/waves.js';
 import { FishingSystem } from './FishingSystem.js';
+import { LINE } from './settings.js';
 import { createHud } from './hud.js';
 import { createSound } from './sound.js';
 import { createFishingView } from './view/index.js';
@@ -26,7 +27,6 @@ export function createFishingMode({ canvas, hud: elements, rig, view }) {
   const hud = createHud(elements);
   const sound = createSound();
   const water = (x, z) => waveHeight(x, z, view.shared.uTime.value);
-  let caught = 0;
   let accumulator = 0;
   let churnTime = 0;
   let pose = null;
@@ -48,9 +48,9 @@ export function createFishingMode({ canvas, hud: elements, rig, view }) {
       view.splash(x, z, 0.6);
       hud.say('Se rompió el sedal');
     },
-    landed() {
-      caught++;
-      hud.say(caught === 1 ? '¡Primer pargo!' : `¡Pargo! Llevas ${caught}`);
+    landed({ species, length, weight }) {
+      const kilos = weight.toLocaleString('es-CR', { maximumFractionDigits: weight < 10 ? 1 : 0 });
+      hud.say(`${species.name}\n${kilos} kg · ${Math.round(length * 100)} cm`, LINE.showTime, true);
     },
   };
   const system = new FishingSystem({ water, inside, emit: (name, data) => events[name](data) });
@@ -138,7 +138,7 @@ export function createFishingMode({ canvas, hud: elements, rig, view }) {
       const { fish } = system;
       const speed = Math.hypot(fish.vx, fish.vz);
       const hooked = system.phase === 'hooked';
-      if (hooked && speed > 0.5) {
+      if (hooked && speed > 0.5 && !system.airborne) {
         const strength = Math.min(1, speed / 3.2);
         view.churn(fish.x, fish.z, strength);
         churnTime -= dt * strength;

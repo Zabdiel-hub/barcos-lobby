@@ -1,14 +1,14 @@
 // Caña y carrete en primera persona, con las manos. La caña se dobla en la CPU: su
 // punta es el origen del sedal, así que malla y simulación comparten la misma curva.
 import * as THREE from '../../three.js';
-import { createBuilder, rod as cylinder } from '../../visual/geometry.js';
+import { createBuilder, rod as cylinder, rope } from '../../visual/geometry.js';
 import { PALETTE as C } from '../../visual/settings.js';
 import { KIND } from '../../visual/solidMaterial.js';
 import { ROD } from '../settings.js';
 import { buildLeftHand, buildRightHand } from './hands.js';
 
-const RINGS = 30;
-const SIDES = 8;
+const RINGS = 48;
+const SIDES = 14;
 const BASE = 0.13;                                   // donde el blank sale de la empuñadura
 const GUIDES = [0.2, 0.38, 0.54, 0.68, 0.8, 0.91, 1]; // fracción del blank
 const REEL_Z = -0.075;
@@ -21,28 +21,58 @@ function buildHandle() {
   const { add, build } = createBuilder();
   const cork = { color: C.cork, kind: KIND.cork, grain: 1 };
   const metal = { color: C.reel, kind: KIND.gloss };
-  const profile = [[0.012, -0.30], [0.0155, -0.285], [0.0145, -0.2], [0.0125, -0.09], [0.0135, -0.02], [0.0135, 0.05], [0.0115, 0.10], [0.0070, 0.13]];
-  add(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 18), cork);
-  add(cylinder([0, -0.31, 0], [0, -0.297, 0], 0.0135, 16), metal);
-  for (const y of [0.055, -0.052]) add(cylinder([0, y, 0], [0, y + 0.007, 0], 0.0150, 18), metal);
-  add(cylinder([0, 0.122, 0], [0, 0.145, 0], 0.0082, 14), { color: C.wrap, kind: KIND.gloss });
-  // Pie, cuerpo y bobina del carrete.
-  add(cylinder([0, 0, -0.012], [0, 0.006, REEL_Z + 0.018], 0.0055, 10), metal);
-  add(new THREE.SphereGeometry(1, 18, 12).scale(0.017, 0.026, 0.020).translate(0, 0.002, REEL_Z), metal);
-  add(cylinder([0, 0.02, REEL_Z], [0, 0.036, REEL_Z], 0.0235, 22), metal);
-  add(cylinder([0, 0.036, REEL_Z], [0, 0.057, REEL_Z], 0.0180, 22), { color: C.spool, kind: KIND.rope });
-  add(cylinder([0, 0.057, REEL_Z], [0, 0.062, REEL_Z], 0.0222, 22), { color: C.reelTrim, kind: KIND.gloss });
-  add(cylinder([0, 0.062, REEL_Z], [0, 0.071, REEL_Z], 0.0110, 16), metal);
-  add(cylinder([-0.012, 0.004, REEL_Z], [CRANK.x, 0.004, REEL_Z], 0.0045, 10), metal);
+  const trim = { color: C.reelTrim, kind: KIND.metal };
+  const lathe = (points, x, z, options, sides = 32) => add(
+    new THREE.LatheGeometry(new THREE.SplineCurve(points.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(points.length * 5), sides).translate(x, 0, z), options);
+  lathe([[0.0118, -0.298], [0.0152, -0.286], [0.0156, -0.262], [0.0140, -0.2], [0.0124, -0.12], [0.0126, -0.06]], 0, 0, cork); // culata
+  lathe([[0.0136, 0.052], [0.0134, 0.075], [0.0118, 0.104], [0.0086, 0.126], [0.0066, 0.132]], 0, 0, cork); // empuñadura delantera
+  lathe([[0.0001, -0.3125], [0.0095, -0.312], [0.0138, -0.306], [0.0142, -0.297], [0.0128, -0.294]], 0, 0, { color: C.wrap, kind: KIND.gloss });
+  // Portacarretes: tubo oscuro con rosca y dos anillos metálicos.
+  lathe([[0.0126, -0.062], [0.0132, -0.05], [0.0128, 0.0], [0.0132, 0.044], [0.0134, 0.054]], 0, 0, metal);
+  for (let i = 0; i < 7; i++) add(new THREE.TorusGeometry(0.0131, 0.0006, 6, 28).rotateX(Math.PI / 2).translate(0, 0.022 + i * 0.0026, 0), metal);
+  for (const [y, h] of [[-0.064, 0.005], [0.046, 0.008], [0.129, 0.003]]) {
+    const r = y > 0.1 ? 0.0078 : 0.0146;
+    lathe([[r * 0.9, y], [r, y + h * 0.2], [r, y + h * 0.8], [r * 0.9, y + h]], 0, 0, trim);
+  }
+  lathe([[0.0064, 0.130], [0.0072, 0.136], [0.0066, 0.158], [0.0054, 0.166]], 0, 0, { color: C.wrap, kind: KIND.gloss });
+  // Carrete: pie curvo, cuerpo con tapa de engranajes y eje de la manivela.
+  add(rope([[0, -0.022, -0.0125], [0, 0, -0.0145], [0, 0.024, -0.0125]], 0.0036, 14, 10), metal);
+  add(rope([[0, 0.0, -0.014], [0, -0.003, -0.032], [0, -0.002, REEL_Z + 0.012]], 0.0048, 18, 12), metal);
+  add(new THREE.SphereGeometry(1, 32, 22).scale(0.0150, 0.0225, 0.0190).translate(0, -0.001, REEL_Z), metal);
+  for (const side of [-1, 1]) {
+    add(cylinder([side * 0.009, -0.002, REEL_Z], [side * 0.0165, -0.002, REEL_Z], 0.0145, 32), metal);
+    add(new THREE.TorusGeometry(0.0128, 0.0011, 8, 32).rotateY(Math.PI / 2).translate(side * 0.0166, -0.002, REEL_Z), trim);
+  }
+  add(cylinder([-0.014, 0.004, REEL_Z], [CRANK.x, 0.004, REEL_Z], 0.0040, 16), trim);
+  return build();
+}
+
+/** Rotor con brazos, asa y bobina. Gira alrededor del eje Y del carrete. */
+function buildRotor() {
+  const { add, build } = createBuilder();
+  const metal = { color: C.reel, kind: KIND.gloss };
+  const trim = { color: C.reelTrim, kind: KIND.metal };
+  const lathe = (points, options) => add(new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), 36), options);
+  lathe([[0.010, 0.017], [0.0185, 0.019], [0.0215, 0.024], [0.0218, 0.034], [0.0200, 0.036]], metal);
+  lathe([[0.0175, 0.034], [0.0205, 0.036], [0.0205, 0.0385], [0.0165, 0.040]], trim);
+  lathe([[0.0165, 0.040], [0.0180, 0.047], [0.0165, 0.056]], { color: C.spool, kind: KIND.rope }); // sedal enrollado
+  lathe([[0.0160, 0.0555], [0.0212, 0.0575], [0.0216, 0.0595], [0.0190, 0.0620], [0.0120, 0.0635]], trim);
+  lathe([[0.0125, 0.0630], [0.0120, 0.0690], [0.0090, 0.0725], [0.0001, 0.0732]], metal);
+  for (const side of [-1, 1]) {
+    add(rope([[side * 0.0205, 0.024, 0], [side * 0.0262, 0.033, 0], [side * 0.0268, 0.047, 0]], 0.0031, 12, 10), metal);
+    add(new THREE.SphereGeometry(0.0042, 16, 12).translate(side * 0.0268, 0.049, 0), trim);
+  }
+  add(rope([[-0.0268, 0.050, 0], [-0.0230, 0.058, 0.0150], [0, 0.063, 0.0265], [0.0230, 0.058, 0.0150], [0.0268, 0.050, 0]], 0.0009, 40, 8), trim);
   return build();
 }
 
 function buildCrank() { // gira alrededor de X; pomo a distancia `arm`
   const { add, build } = createBuilder();
-  const metal = { color: C.reelTrim, kind: KIND.gloss };
-  add(cylinder([0, -0.008, 0], [0, CRANK.arm, 0], 0.0033, 8), metal);
-  add(cylinder([0, CRANK.arm, 0], [CRANK.knob * 0.5, CRANK.arm, 0], 0.0026, 8), metal);
-  add(new THREE.SphereGeometry(1, 14, 10).scale(0.0100, 0.0075, 0.0075).translate(CRANK.knob, CRANK.arm, 0), { color: C.wrap, kind: KIND.gloss });
+  const metal = { color: C.reelTrim, kind: KIND.metal };
+  add(rope([[0, -0.007, 0], [-0.0015, 0.008, 0], [-0.0035, 0.024, 0], [-0.002, CRANK.arm, 0]], 0.0029, 20, 12), metal);
+  add(new THREE.SphereGeometry(0.0052, 20, 14), metal);
+  add(cylinder([0, CRANK.arm, 0], [CRANK.knob * 0.5, CRANK.arm, 0], 0.0022, 14), metal);
+  add(new THREE.SphereGeometry(1, 26, 18).scale(0.0100, 0.0075, 0.0075).translate(CRANK.knob, CRANK.arm, 0), { color: C.wrap, kind: KIND.gloss });
   return build();
 }
 
@@ -74,12 +104,45 @@ function createBlank(material) {
 
 function buildGuide() { // anilla unitaria con pie, colgando hacia -Z
   const { add, build } = createBuilder();
-  add(new THREE.TorusGeometry(0.42, 0.09, 6, 14).rotateX(Math.PI / 2).translate(0, 0, -0.62), { color: C.reelTrim, kind: KIND.gloss });
-  add(cylinder([0, -0.5, 0], [0, 0, -0.24], 0.08, 5), { color: C.reelTrim, kind: KIND.gloss });
+  add(new THREE.TorusGeometry(0.42, 0.065, 10, 28).rotateX(Math.PI / 2).translate(0, 0, -0.62), { color: C.reelTrim, kind: KIND.metal });
+  for (const side of [-1, 1]) add(rope([[side * 0.05, -0.75, -0.02], [side * 0.12, -0.3, -0.14], [side * 0.3, 0, -0.34]], 0.045, 10, 7), { color: C.reelTrim, kind: KIND.metal });
   return build();
 }
 
-export function createRod(material) {
+/** Hilo de atado que sujeta cada anilla: manguito unitario alrededor de la caña. */
+function buildWrap() {
+  const { add, build } = createBuilder();
+  add(new THREE.LatheGeometry([[1, -0.5], [1.16, -0.44], [1.16, 0.44], [1, 0.5]].map(([r, y]) => new THREE.Vector2(r, y)), 16), { color: C.wrap, kind: KIND.gloss });
+  return build();
+}
+
+/** Brazo: la mano sigue a la caña y el antebrazo apunta al codo. */
+function createArm({ geometry, wrist, arm }, createMaterial) {
+  const bend = new THREE.Matrix3();
+  const mesh = new THREE.Mesh(geometry, createMaterial({ uBend: { value: bend }, uWrist: { value: wrist } }));
+  const rest = arm.clone().normalize();
+  const want = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  const none = new THREE.Quaternion();
+  const matrix = new THREE.Matrix4();
+  return {
+    mesh,
+    /** elbow: posición del codo en los ejes del padre de la caña. */
+    reach(elbow, pivot) {
+      want.copy(elbow).sub(pivot.position).applyQuaternion(turn.copy(pivot.quaternion).invert());
+      want.sub(mesh.position).applyQuaternion(turn.copy(mesh.quaternion).invert()).sub(wrist).normalize();
+      turn.setFromUnitVectors(rest, want);
+      const angle = 2 * Math.acos(Math.min(1, Math.abs(turn.w)));
+      if (angle > 0.95) turn.slerp(none, 1 - 0.95 / angle); // la muñeca no da más
+      bend.setFromMatrix4(matrix.makeRotationFromQuaternion(turn));
+    },
+  };
+}
+
+// Codos en reposo, en ejes de cámara (m reales).
+const ELBOW = { right: new THREE.Vector3(0.235, -0.5, -0.17), left: new THREE.Vector3(-0.13, -0.5, -0.2) };
+
+export function createRod(material, createArmMaterial) {
   const pivot = new THREE.Group();
   pivot.rotation.order = 'YXZ';
   const blank = createBlank(material);
@@ -87,8 +150,16 @@ export function createRod(material) {
   guides.frustumCulled = false;
   const crank = new THREE.Mesh(buildCrank(), material);
   crank.position.set(CRANK.x, 0.004, REEL_Z);
-  const left = new THREE.Mesh(buildLeftHand(), material);
-  pivot.add(new THREE.Mesh(buildHandle(), material), new THREE.Mesh(buildRightHand(), material), crank, left, blank, guides);
+  const rotor = new THREE.Mesh(buildRotor(), material);
+  rotor.position.z = REEL_Z;
+  const wraps = new THREE.InstancedMesh(buildWrap(), material, GUIDES.length);
+  wraps.frustumCulled = false;
+  const rightArm = createArm(buildRightHand(), createArmMaterial);
+  const leftArm = createArm(buildLeftHand(), createArmMaterial);
+  const left = leftArm.mesh;
+  pivot.add(new THREE.Mesh(buildHandle(), material), rotor, rightArm.mesh, crank, left, blank, guides, wraps);
+  const elbow = new THREE.Vector3();
+
 
   const bend = { x: 0, z: 0, vx: 0, vz: 0 };
   const centers = Array.from({ length: RINGS + 1 }, () => new THREE.Vector3());
@@ -162,20 +233,36 @@ export function createRod(material) {
       position.needsUpdate = normal.needsUpdate = true;
 
       pivot.updateMatrixWorld();
-      this.path[0].set(0, 0.05, REEL_Z + 0.019).applyMatrix4(pivot.matrixWorld);
+      const spin = crankAngle * 2.3;
+      rotor.rotation.y = spin;
+      this.path[0].set(Math.cos(spin) * 0.0268, 0.05, REEL_Z - Math.sin(spin) * 0.0268).applyMatrix4(pivot.matrixWorld); // sale del guiahílos
       GUIDES.forEach((t, i) => {
         const c = centers[Math.round(t * RINGS)];
         directionAt(t, direction);
         quaternion.setFromUnitVectors(Y, direction);
         const drop = guideDrop(t);
         guides.setMatrixAt(i, matrix.compose(c, quaternion, size.setScalar(drop * 1.3)));
+        const wide = radiusAt(t) * 1.05;
+        wraps.setMatrixAt(i, matrix.compose(point.copy(c).addScaledVector(direction, -drop * 0.8), quaternion, size.set(wide, 0.014 + drop * 0.5, wide)));
         this.path[i + 1].set(0, 0, -drop * 0.8).applyQuaternion(quaternion).add(c).applyMatrix4(pivot.matrixWorld);
       });
-      guides.instanceMatrix.needsUpdate = true;
+      guides.instanceMatrix.needsUpdate = wraps.instanceMatrix.needsUpdate = true;
       this.tip.copy(this.path[GUIDES.length]);
 
       crank.rotation.x = crankAngle;
       left.position.set(CRANK.x + CRANK.knob, 0.004 + Math.cos(crankAngle) * CRANK.arm, REEL_Z + Math.sin(crankAngle) * CRANK.arm);
+      left.rotation.set(0.16 * Math.sin(crankAngle), 0, 0.09 * Math.cos(crankAngle)); // la muñeca acompaña la vuelta
+
+      // Los codos casi no se mueven: es la muñeca la que se dobla.
+      const lifted = pivot.rotation.x + Math.PI / 2 - 0.6;
+      elbow.copy(ELBOW.right);
+      elbow.x += (pivot.position.x - 0.135) * 0.6;
+      elbow.y += (pivot.position.y + 0.2) * 0.75 + Math.max(0, lifted) * 0.1;
+      elbow.z += (pivot.position.z + 0.5) * 0.6;
+      rightArm.reach(elbow, pivot);
+      elbow.x += ELBOW.left.x - ELBOW.right.x;
+      elbow.z += ELBOW.left.z - ELBOW.right.z;
+      leftArm.reach(elbow, pivot);
     },
   };
 }

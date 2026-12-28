@@ -27,11 +27,13 @@ export const LINE = {
   relax: 2.6,           // rapidez con la que cede al soltar
   dangle: 0.11,         // m de sedal colgando de la punta
   landDistance: 1.15,   // m a los que se captura el pez
+  showTime: 5,          // s para admirar la captura
 };
 
 export const FISH = {
   sprintSpeed: [2.6, 4.2],
   cruiseSpeed: 1.0,
+  gravity: 5.5,        // m/s², en los saltos
   acceleration: 16,
   sector: 1.05,        // rad a cada lado de la dirección del lance
   maxDistance: 5,
@@ -57,3 +59,6 @@ export const CAMERA_MENU = {
   start: 2.3,       // rad: de entrada se ve la proa
   transition: 1.8,  // s hasta la vista de manejo
 };
+
+/** Talla real (m) desde la que el pez no se iza: se queda tumbado junto al barco. */
+export const TOO_BIG = 1.3;

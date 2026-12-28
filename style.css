@@ -18,6 +18,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; ove
 @keyframes danger { to { box-shadow: 0 0 0 2px rgb(208 70 52 / .7); } }
 @media (prefers-reduced-motion: reduce) { #tension.danger { animation: none; } }
 #notice {
+  white-space: pre-line;
   position: fixed; left: 0; right: 0; bottom: 84px; text-align: center; pointer-events: none; opacity: 0;
   font: 19px/1.4 Georgia, 'Times New Roman', serif; color: #f1e6cb; text-shadow: 0 1px 6px rgb(8 14 18 / .9);
   transition: opacity .3s;
@@ -108,3 +109,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; ove
   #loading { left: 50%; margin-left: -130px; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) { #menu, #menu::before, #play, #bar { transition: none; } }
+#notice.catch, .touch #notice.catch { top: calc(9vh + env(safe-area-inset-top)); bottom: auto; font-size: 17px; }
+#notice.catch::first-line { font-size: 28px; color: #e0bd78; }
+@media (orientation: portrait) { .touch #notice.catch { top: calc(132px + env(safe-area-inset-top)); } }

@@ -52,7 +52,7 @@ export function createBuilder() {
   const index = [];
   const resolve = (option, p) => (typeof option === 'function' ? option(...p) : option);
 
-  /** ao, glow, band y wave: número o función (x, y, z, u, v). decal: (u, v) -> [u, v] del atlas. grain: eje de la veta (0 x, 1 y, 2 z). */
+  /** ao, glow, band y wave: número o función (x, y, z, u, v). decal: (u, v, x, y, z) -> [u, v] del atlas. grain: eje de la veta (0 x, 1 y, 2 z). */
   function add(geometry, { color, ao = 1, glow = 0, band = -1, wave = 0, decal, kind = KIND.paint, grain = 2 }) {
     const { position, normal, uv } = geometry.attributes;
     const base = data.position.length / 3;
@@ -64,7 +64,7 @@ export function createBuilder() {
       data.color.push(r, g, b);
       data.aSurface.push(resolve(ao, p), resolve(glow, p), resolve(band, p), resolve(wave, p));
       data.aKind.push(kind, grain);
-      data.aDecal.push(...(decal ? decal(p[3], p[4]) : [-1, -1]));
+      data.aDecal.push(...(decal ? decal(p[3], p[4], p[0], p[1], p[2]) : [-1, -1]));
     }
     for (let i = 0; i < geometry.index.count; i++) index.push(geometry.index.getX(i) + base);
     geometry.dispose();

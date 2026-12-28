@@ -20,6 +20,18 @@ export function limb(x, y, z, a, b) {
   return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - (a[3] + (b[3] - a[3]) * t);
 }
 
+/** Falange: como limb, pero más fina a media altura que en las articulaciones. */
+export function phalanx(x, y, z, a, b, pinch) {
+  const bx = b[0] - a[0];
+  const by = b[1] - a[1];
+  const bz = b[2] - a[2];
+  const px = x - a[0];
+  const py = y - a[1];
+  const pz = z - a[2];
+  const t = Math.min(1, Math.max(0, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz)));
+  return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - (a[3] + (b[3] - a[3]) * t - pinch * 4 * t * (1 - t));
+}
+
 /** Cadena de cápsulas fundidas. */
 export function chain(x, y, z, joints, k = 0.004) {
   let d = limb(x, y, z, joints[0], joints[1]);
@@ -30,16 +42,29 @@ export function chain(x, y, z, joints, k = 0.004) {
 export function meshField(field, min, max, cell) {
   const n = [0, 1, 2].map((i) => Math.ceil((max[i] - min[i]) / cell) + 1);
   const at = (i, j, k) => i + n[0] * (j + n[1] * k);
+  // Primero a saltos de 4: lejos de la superficie no hace falta mirar punto por punto.
   const values = new Float32Array(n[0] * n[1] * n[2]);
-  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) {
-    values[at(i, j, k)] = field(min[0] + i * cell, min[1] + j * cell, min[2] + k * cell);
+  const B = 4;
+  const far = cell * B * 1.5;
+  for (let k = 0; k < n[2]; k += B) for (let j = 0; j < n[1]; j += B) for (let i = 0; i < n[0]; i += B) {
+    const c = (B - 1) / 2;
+    const d = field(min[0] + (i + c) * cell, min[1] + (j + c) * cell, min[2] + (k + c) * cell);
+    for (let kk = k; kk < Math.min(k + B, n[2]); kk++) for (let jj = j; jj < Math.min(j + B, n[1]); jj++) for (let ii = i; ii < Math.min(i + B, n[0]); ii++) {
+      values[at(ii, jj, kk)] = Math.abs(d) > far ? d : field(min[0] + ii * cell, min[1] + jj * cell, min[2] + kk * cell);
+    }
   }
 
   const positions = [];
   const normals = [];
   const index = [];
   const ids = new Int32Array(values.length).fill(-1);
-  const e = cell * 0.5;
+  // Normal: gradiente de la rejilla, interpolado. Mucho más barato que volver a evaluar el campo.
+  const slope = (i, j, k, a) => {
+    const o = at(i, j, k);
+    const s = a === 0 ? 1 : a === 1 ? n[0] : n[0] * n[1];
+    const c = [i, j, k][a];
+    return values[o + (c < n[a] - 1 ? s : 0)] - values[o - (c > 0 ? s : 0)];
+  };
   for (let k = 0; k < n[2] - 1; k++) for (let j = 0; j < n[1] - 1; j++) for (let i = 0; i < n[0] - 1; i++) {
     let mask = 0;
     for (let c = 0; c < 8; c++) if (values[at(i + (c & 1), j + ((c >> 1) & 1), k + (c >> 2))] < 0) mask |= 1 << c;
@@ -62,12 +87,13 @@ export function meshField(field, min, max, cell) {
     const p = [min[0] + (i + x / count) * cell, min[1] + (j + y / count) * cell, min[2] + (k + z / count) * cell];
     ids[at(i, j, k)] = positions.length / 3;
     positions.push(...p);
-    const g = new THREE.Vector3(
-      field(p[0] + e, p[1], p[2]) - field(p[0] - e, p[1], p[2]),
-      field(p[0], p[1] + e, p[2]) - field(p[0], p[1] - e, p[2]),
-      field(p[0], p[1], p[2] + e) - field(p[0], p[1], p[2] - e),
-    ).normalize();
-    normals.push(g.x, g.y, g.z);
+    const g = [0, 0, 0];
+    for (let c = 0; c < 8; c++) {
+      const w = (c & 1 ? x / count : 1 - x / count) * ((c >> 1) & 1 ? y / count : 1 - y / count) * (c >> 2 ? z / count : 1 - z / count);
+      for (let a = 0; a < 3; a++) g[a] += w * slope(i + (c & 1), j + ((c >> 1) & 1), k + (c >> 2), a);
+    }
+    const m = Math.hypot(g[0], g[1], g[2]) || 1;
+    normals.push(g[0] / m, g[1] / m, g[2] / m);
   }
 
   // Un cuadrado por cada arista de la rejilla que cruza la superficie.
