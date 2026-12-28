@@ -47,26 +47,24 @@
         handled = true;
         showError('Los gráficos 3D no están disponibles en este navegador. En iPhone, comprueba que el modo de aislamiento (Ajustes > Privacidad y seguridad) no esté activado.');
       }
-      // Tras publicar una versión, el navegador puede mezclar módulos viejos guardados con los
-      // nuevos y no arrancar. Se vuelven a descargar todos y se recarga, una sola vez.
-      function repair() {
-        try {
-          if (Date.now() - Number(sessionStorage.getItem('repair') || 0) < 60000) return false;
-          sessionStorage.setItem('repair', Date.now());
-        } catch (e) { return false; }
-        var seen = {};
-        function refresh(url) {
-          if (seen[url]) return;
-          seen[url] = true;
-          return fetch(url, { cache: 'reload' }).then(function (r) { return r.text(); }).then(function (code) {
-            var found = code.match(/from '\.[^']+'/g) || [];
-            return Promise.all(found.map(function (m) { return refresh(new URL(m.slice(6, -1), url).href); }));
-          });
-        }
-        var again = function () { location.reload(); };
-        Promise.all([refresh(new URL('src/main.js', location.href).href), fetch('style.css', { cache: 'reload' })]).then(again, again);
-        return true;
+      // El navegador guarda los módulos unos minutos y, tras publicar una versión, mezclaría viejos
+      // y nuevos. Antes de arrancar se revisan todos: si no han cambiado, casi no cuesta nada.
+      var seen = {};
+      function refresh(url) {
+        if (seen[url]) return;
+        seen[url] = true;
+        return fetch(url, { cache: 'no-cache' }).then(function (r) { return r.text(); }).then(function (code) {
+          var found = code.match(/from '\.[^']+'/g) || [];
+          return Promise.all(found.map(function (m) { return refresh(new URL(m.slice(6, -1), url).href); }));
+        });
       }
+      function start() {
+        var script = document.createElement('script');
+        script.type = 'module';
+        script.src = 'src/main.js';
+        document.body.append(script);
+      }
+      if (!handled) refresh(new URL('src/main.js', location.href).href).then(start, start);
       function onProblem(reason) {
         if (handled) return;
         if (window.gameFrames) { // ya en marcha: solo importa si el juego se ha parado
@@ -76,8 +74,7 @@
           }, 1500);
           return;
         }
-        if (repair()) handled = true;
-        else window.gameFailed(reason);
+        window.gameFailed(reason);
       }
       addEventListener('error', function (e) {
         var target = e.target;
@@ -90,6 +87,5 @@
       });
     })();
   </script>
-  <script type="module" src="src/main.js"></script>
 </body>
 </html>
