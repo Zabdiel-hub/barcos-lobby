@@ -29,14 +29,14 @@
       window.gameFailed = function (reason) {
         if (handled) return;
         handled = true;
-        showError('El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · v8 · ' + system);
+        var blocked = /gráficos cortados|sin WebGL/.test(reason);
+        showError(blocked
+          ? 'El navegador no deja usar los gráficos 3D ahora mismo. Cierra del todo Safari (desliza la app hacia arriba) y vuelve a abrir el juego.'
+          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · v9 · ' + system);
       };
       if (location.protocol === 'file:') {
         handled = true;
         showError('Abre el juego con jugar.bat o un servidor local, no con doble clic en este archivo.');
-      } else if (!document.createElement('canvas').getContext('webgl2')) {
-        handled = true;
-        showError('Los gráficos 3D no están disponibles en este navegador. En iPhone, comprueba que el modo de aislamiento (Ajustes > Privacidad y seguridad) no esté activado.');
       }
       // El navegador guarda los módulos unos minutos y, tras publicar una versión, mezclaría viejos
       // y nuevos. Antes de arrancar se revisan todos: si no han cambiado, casi no cuesta nada.
@@ -58,6 +58,7 @@
       if (!handled) refresh(new URL('src/main.js', location.href).href).then(start, start);
       function onProblem(reason) {
         if (handled) return;
+        if (window.gameLost && window.gameLost()) return; // src/visual/context.js recarga o avisa
         if (window.gameFrames) { // ya en marcha: solo importa si el juego se ha parado
           var before = window.gameFrames;
           setTimeout(function () {

@@ -13,21 +13,8 @@ import { createSpray } from './spray.js';
 import { createWake } from './wake.js';
 import { createWater } from './water.js';
 
-/** true si no ha habido otro corte de gráficos en el último minuto. */
-function firstLoss() {
-  try {
-    const last = Number(sessionStorage.getItem('barcos.corte') ?? 0);
-    sessionStorage.setItem('barcos.corte', Date.now());
-    return Date.now() - last > 60000;
-  } catch {
-    return false;
-  }
-}
-
-export function createPresentation({ canvas, qualityPanel, lobby, camera }) {
-  const renderer = new THREE.WebGLRenderer({
-    canvas, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance',
-  });
+export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
   renderer.setClearColor(0x000000, 0);
   const { extensions } = renderer;
   if (!extensions.has('EXT_color_buffer_float') && !extensions.has('EXT_color_buffer_half_float')) {
@@ -39,12 +26,6 @@ export function createPresentation({ canvas, qualityPanel, lobby, camera }) {
     console.error(log);
     window.gameFailed?.('efecto: ' + String(log).slice(0, 220));
   };
-  canvas.addEventListener('webglcontextlost', () => {
-    // iOS también cierra los gráficos de las pestañas en segundo plano: ahí basta con recargar.
-    if (document.hidden) document.addEventListener('visibilitychange', () => location.reload(), { once: true });
-    else if (firstLoss()) location.reload(); // un corte suelto se resuelve empezando de nuevo
-    else window.gameFailed?.('gráficos cerrados por el navegador');
-  });
 
   const shared = createSharedUniforms(createNoiseTexture(), lobby);
   const absorption = { value: WATER.absorption };

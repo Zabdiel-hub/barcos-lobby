@@ -4,6 +4,7 @@ import { CameraController } from './fishing/CameraController.js';
 import { createFishingMode } from './fishing/FishingMode.js';
 import { createInput } from './input.js';
 import { createTouchControls } from './touch.js';
+import { openContext } from './visual/context.js';
 import { createPresentation } from './visual/index.js';
 
 const MAX_FRAME = 0.1; // s: tras una pausa larga no intenta recuperar todo el tiempo
@@ -22,9 +23,10 @@ const input = createInput({
   },
 });
 
-const canvas = document.getElementById('game');
+const { canvas, gl } = await openContext(document.getElementById('game'));
 const view = createPresentation({
   canvas,
+  gl,
   qualityPanel: document.getElementById('quality'),
   lobby: LOBBY,
   camera: rig.camera,

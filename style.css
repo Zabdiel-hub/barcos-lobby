@@ -63,4 +63,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; ove
   .touch #notice { bottom: 148px; }
 }
 #error, .touch #error { user-select: text; -webkit-user-select: text; }
-#error { z-index: 2; }
+#error { z-index: 2; overflow-wrap: anywhere; }
