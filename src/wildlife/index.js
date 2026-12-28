@@ -1,0 +1,295 @@
+// Animales salvajes: visitas nocturnas de un cocodrilo o un tiburón y la ballena de día.
+// Son solo ambiente: no se pescan, no tocan el barco y no cambian nada de la simulación.
+import * as THREE from '../three.js';
+import { waveHeight } from '../visual/waves.js';
+import { BEASTS, createBeast } from './beasts.js';
+import { createSchedule } from './schedule.js';
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const smooth = (a, b, v) => {
+  const t = clamp((v - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const between = (a, b) => a + Math.random() * (b - a);
+
+const OUTSIDE = 3.3;    // m más allá del borde por donde pasa la ballena
+const BREACH = { delay: 24, gravity: 2.5, depth: -2.9, speed: 4.9 };
+const BLOWS = [2.2, 8, 13.8];
+
+/** view: capa visual · lobby: forma y tamaño · memory: del perfil · sound: src/audio · announce: aviso en pantalla. */
+export function createWildlife({ view, lobby, memory, sound, announce }) {
+  const { shared, plume } = view;
+  const next = createSchedule(memory);
+  const forced = new URLSearchParams(location.search).get('animal'); // ?animal=ballena | cocodrilo | tiburon
+  const beasts = {};
+  for (const kind of Object.keys(BEASTS)) {
+    beasts[kind] = createBeast(kind, shared, view.absorption);
+    view.scene.add(beasts[kind].mesh);
+    beasts[kind].mesh.position.y = -60; // los primeros fotogramas suben la malla a la gráfica sin que se vea
+  }
+  const look = new THREE.Vector3();
+  const half = lobby.size / 2;
+  let warming = 4;
+  let visit = null;
+  let menace = 0;
+  let played = 0; // s desde Jugar: el animal forzado espera a que la cámara se coloque
+  let pendingForce = forced ? { ballena: 'whale', cocodrilo: 'crocodile', tiburon: 'shark' }[forced] : null;
+
+  const height = (x, z) => waveHeight(x, z, shared.uTime.value);
+  const sizeTo = (x, z) => (lobby.shape === 'circle' ? Math.hypot(x, z) : Math.max(Math.abs(x), Math.abs(z)));
+
+  /** Punto del contorno ampliado que se ve desde el barco, y rumbo paralelo al borde. */
+  function outsideAhead(boat, camera, offset) {
+    camera.getWorldDirection(look);
+    const a = Math.atan2(look.x, look.z) + offset;
+    const dx = Math.sin(a);
+    const dz = Math.cos(a);
+    let d = 0;
+    while (sizeTo(boat.x + dx * d, boat.z + dz * d) < half + OUTSIDE) d += 0.1;
+    const x = boat.x + dx * d;
+    const z = boat.z + dz * d;
+    const along = lobby.shape === 'circle' ? Math.atan2(-z, x) : Math.abs(x) > Math.abs(z) ? 0 : Math.PI / 2;
+    return { x, z, heading: along + (Math.random() < 0.5 ? Math.PI : 0) };
+  }
+
+  // ---------- Ballena ----------
+  function startWhale(boat, camera) {
+    const spot = outsideAhead(boat, camera, between(-0.2, 0.2));
+    // Empieza algo antes para que su lomo cruce por delante.
+    return { kind: 'whale', clock: 0, ...spot, x: spot.x - Math.sin(spot.heading) * 5, z: spot.z - Math.cos(spot.heading) * 5, blows: 0, jumped: 0, fell: false, roll: Math.random() < 0.5 ? 1 : -1 };
+  }
+
+  function blow(v, beast, strength = 1) {
+    // Chorro de la jorobada: bajo, ancho y en forma de árbol.
+    const reach = beast.length * 0.33;
+    const x = v.x + Math.sin(v.heading) * reach;
+    const z = v.z + Math.cos(v.heading) * reach;
+    v.spout = { x, z, left: 0.75, strength };
+    sound.whaleBlow(strength);
+  }
+  function spout(v, dt) {
+    const s = v.spout;
+    if (!s) return;
+    s.left -= dt;
+    s.debt = (s.debt ?? 0) + dt * 130 * s.strength;
+    for (; s.debt >= 1; s.debt--) {
+      const a = Math.random() * 6.283;
+      const up = between(0.7, 4.1) * s.strength;
+      const out = 0.3 * up * Math.random() ** 0.6; // se abre al subir
+      const mist = Math.random() < 0.72;
+      plume.emit({
+        x: s.x, y: 0.28, z: s.z, vx: Math.cos(a) * out, vy: up, vz: Math.sin(a) * out,
+        size: mist ? between(0.18, 0.34) : between(0.02, 0.04), grow: mist ? 0.7 : 0, life: mist ? between(1.6, 3.2) : 1.5,
+        alpha: mist ? 0.3 : 0.7, fall: mist ? 0.55 : 3.4, drag: mist ? 1.25 : 0.3, drop: mist ? 0 : 1,
+      });
+    }
+    if (s.left <= 0) v.spout = null;
+  }
+  /** Cortina de agua alrededor de un punto. along: rumbo del cuerpo · long: medio largo de la zona. */
+  function curtain(x, z, along, long, count, power) {
+    for (let i = 0; i < count; i++) {
+      const f = between(-long, long);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const out = side * between(0.5, 2) * power;
+      const mist = Math.random() < 0.6;
+      plume.emit({
+        x: x + Math.sin(along) * f + Math.cos(along) * side * 0.4, y: 0.05, z: z + Math.cos(along) * f - Math.sin(along) * side * 0.4,
+        vx: Math.cos(along) * out + between(-0.3, 0.3), vy: between(0.8, mist ? 4.4 : 5) * power * (1 - 0.35 * Math.abs(f) / long), vz: -Math.sin(along) * out + between(-0.3, 0.3),
+        size: mist ? between(0.35, 0.9) : between(0.04, 0.12), grow: mist ? 0.7 : 0, life: mist ? between(1.5, 3) : 2.6,
+        alpha: mist ? 0.5 : 0.9, fall: mist ? 2 : 3.4, drag: mist ? 0.9 : 0.15, drop: mist ? 0 : 1,
+      });
+    }
+  }
+  const foam = (x, z, radius, amount) => shared.uFoam.value.set(x, z, radius, amount);
+
+  function updateWhale(v, beast, dt, boat, camera) {
+    const { mesh, swim, body } = beast;
+    const t = (v.clock += dt);
+    const cruise = t < 15.5 ? 0.85 : 0.6;
+    swim.x -= dt * 1.7;
+    swim.w = 0;
+    body.y = 0.06 * Math.sin(t * 0.9);
+    let y;
+    let pitch;
+    let roll = 0.03 * Math.sin(t * 0.7);
+    shared.uFoam.value.w = Math.max(0, shared.uFoam.value.w - dt * 0.16);
+
+    if (t < BREACH.delay) {
+      v.x += Math.sin(v.heading) * cruise * dt;
+      v.z += Math.cos(v.heading) * cruise * dt;
+      // Cada respiración: sube la cabeza, sopla, arquea el lomo y se hunde.
+      let up = 0;
+      pitch = 0;
+      BLOWS.forEach((at, i) => {
+        const k = t - at;
+        up = Math.max(up, smooth(-1.6, 0.1, k) * smooth(3.4, 1.2, k));
+        pitch += 0.13 * smooth(-1.6, -0.2, k) * smooth(1, 0, k) - 0.13 * smooth(0.4, 1.6, k) * smooth(3.6, 2, k);
+        if (k >= 0 && v.blows === i) {
+          v.blows++;
+          blow(v, beast);
+          foam(v.x, v.z, 1.5, 0.35);
+          if (i === 0) announce('Una ballena jorobada', 3);
+        }
+      });
+      y = -0.95 + 0.62 * up;
+      // Tras el último soplido se sumerge y enseña la cola.
+      const dive = smooth(15, 17.4, t);
+      pitch -= 1.12 * dive;
+      swim.w = -0.35 * smooth(14.6, 15.8, t) * smooth(18, 16.4, t);
+      y += -0.15 * dive - 0.5 * Math.max(0, t - 17.6) ** 1.5;
+      if (!v.fluke && t > 19.6) {
+        v.fluke = true;
+        sound.splash(0.25);
+        foam(v.x - Math.sin(v.heading) * 1.4, v.z - Math.cos(v.heading) * 1.4, 1.2, 0.5);
+      }
+    } else {
+      if (!v.jumped) { // sale donde se esté mirando
+        v.jumped = t;
+        Object.assign(v, outsideAhead(boat, camera, between(-0.16, 0.16)));
+      }
+      const k = t - v.jumped;
+      const { gravity, depth, speed } = BREACH;
+      y = depth + speed * k - 0.5 * gravity * k * k;
+      const flight = (2 * speed) / gravity; // vuelve a la profundidad de salida
+      const u = clamp(k / flight, 0, 1);
+      v.x += Math.sin(v.heading) * 0.55 * dt;
+      v.z += Math.cos(v.heading) * 0.55 * dt;
+      pitch = 1.38 - 1.3 * smooth(0.3, 0.92, u);           // casi vertical; se vence hacia delante
+      roll = v.roll * 2.35 * smooth(0.12, 0.85, u);         // gira y cae de espaldas
+      swim.w = 0.28 * smooth(0.1, 0.5, u);                  // el lomo se arquea
+      body.y = 0.34 * smooth(0.12, 0.4, u);                 // abre las pectorales
+      const nose = y + Math.sin(pitch) * beast.length * 0.5;
+      if (!v.out && nose > 0.1) {
+        v.out = true;
+        curtain(v.x, v.z, v.heading, 0.6, 70, 0.75);
+        foam(v.x, v.z, 1.5, 0.9);
+        sound.whaleBreach(0.45);
+      }
+      if (v.out && !v.fell) { // el agua le resbala mientras sube
+        v.debt = (v.debt ?? 0) + dt * 55 * smooth(1, 0.55, u);
+        for (; v.debt >= 1; v.debt--) {
+          const f = between(-0.35, 0.45) * beast.length;
+          const h = y + Math.sin(pitch) * f;
+          if (h > 0.1) plume.emit({ x: v.x + Math.sin(v.heading) * Math.cos(pitch) * f + between(-0.45, 0.45), y: h, z: v.z + Math.cos(v.heading) * Math.cos(pitch) * f + between(-0.45, 0.45), vx: 0, vy: 0.6, vz: 0, size: between(0.03, 0.08), life: 1.6, alpha: 0.7, fall: 3, drag: 0.2, drop: 1 });
+        }
+      }
+      if (v.out && !v.fell && u > 0.6 && y < 0.25) { // el golpe
+        v.fell = true;
+        curtain(v.x, v.z, v.heading, 2.5, 260, 1.15);
+        foam(v.x, v.z, 3, 1);
+        sound.whaleBreach(1);
+        view.shakeWater(v.x, v.z);
+      }
+      if (v.fell) { // se frena y se hunde despacio
+        v.sink = (v.sink ?? Math.max(-0.35, y)) - dt * 0.42;
+        y = v.sink;
+      }
+      if (v.fell && y < -3) return false;
+    }
+    mesh.position.set(v.x, y + 0.6 * height(v.x, v.z), v.z);
+    mesh.rotation.set(-pitch, v.heading, roll);
+    spout(v, dt);
+    return true;
+  }
+
+  // ---------- Cocodrilo y tiburón ----------
+  function startHunter(kind, boat, camera) {
+    camera.getWorldDirection(look);
+    const a = Math.atan2(look.x, look.z) + (Math.random() < 0.5 ? 1 : -1) * between(0.5, 0.9); // llega de lejos, por delante
+    return { kind, clock: 0, x: clamp(boat.x + Math.sin(a) * 6.5, -half + 0.6, half - 0.6), z: clamp(boat.z + Math.cos(a) * 6.5, -half + 0.6, half - 0.6), heading: a + Math.PI, side: Math.random() < 0.5 ? 1 : -1, turn: 0, speed: 0, up: 0, shown: 0, life: between(50, 62) };
+  }
+
+  function updateHunter(v, beast, dt, boat, camera) {
+    const { mesh, swim } = beast;
+    const croc = v.kind === 'crocodile';
+    const t = (v.clock += dt);
+    const leaving = t > v.life;
+    const dx = v.x - boat.x;
+    const dz = v.z - boat.z;
+    const distance = Math.hypot(dx, dz);
+
+    // Etapas: ronda, y de vez en cuando se queda quieto mirando (el cocodrilo) o acelera (el tiburón).
+    const beat = t % 19;
+    const special = !leaving && beat > 11 && beat < 16.5;
+    const radius = leaving ? 14 : croc ? 2.9 : 3 + 0.6 * Math.sin(t * 0.31);
+    // Va y viene por el lado hacia el que se mira.
+    camera.getWorldDirection(look);
+    const ahead = Math.atan2(look.x, look.z);
+    const off = wrap(Math.atan2(dx, dz) - ahead);
+    if (Math.abs(off) > 0.7) v.side = -Math.sign(off);
+    const bearing = ahead + off + v.side * (leaving ? 0.1 : 0.55);
+    let toX = boat.x + Math.sin(bearing) * radius;
+    let toZ = boat.z + Math.cos(bearing) * radius;
+    if (!leaving) {
+      toX = clamp(toX, -half + 0.7, half - 0.7);
+      toZ = clamp(toZ, -half + 0.7, half - 0.7);
+    }
+    let want = Math.atan2(toX - v.x, toZ - v.z);
+    if (croc && special) want = Math.atan2(-dx, -dz); // gira la cabeza hacia el bote
+    if (distance < 1.9) want = Math.atan2(dx, dz);    // nunca lo toca
+    const cruise = croc ? (special ? 0.03 : leaving ? 0.6 : 0.42) : special ? 1.5 : 0.75;
+    v.speed += (cruise - v.speed) * (1 - Math.exp(-dt * 0.9));
+    const turn = clamp(wrap(want - v.heading) * 1.4, -1, 1) * (croc ? 0.6 : 0.95);
+    v.turn += (turn - v.turn) * (1 - Math.exp(-dt * 2.2));
+    v.heading += v.turn * dt;
+    v.x += Math.sin(v.heading) * v.speed * dt;
+    v.z += Math.cos(v.heading) * v.speed * dt;
+    if (distance < 1.35) { // si el bote se le echa encima, se aparta
+      v.x += (dx / (distance || 1)) * (1.35 - distance);
+      v.z += (dz / (distance || 1)) * (1.35 - distance);
+    }
+
+    // A ratos solo se ve la sombra; a ratos asoman lomo y ojos, o la aleta.
+    const rise = leaving ? 0 : special ? 1 : beat > 3 && beat < 9 ? 1 : 0;
+    v.up += (rise - v.up) * (1 - Math.exp(-dt * (croc ? 0.9 : 1.3)));
+    if (rise === 1 && !v.rose) sound.predator(croc);
+    v.rose = rise === 1;
+    v.shown += ((leaving ? 0 : 1) - v.shown) * (1 - Math.exp(-dt * (leaving ? 0.45 : 0.8)));
+    const y = height(v.x, v.z) + (croc ? -0.26 + 0.222 * v.up : -0.36 + 0.265 * v.up) - (1 - v.shown) * 0.3;
+
+    swim.x += dt * (croc ? 1.2 + 6 * v.speed : 2.5 + 4 * v.speed);
+    swim.y = beast.sway * (croc ? 0.12 + clamp(v.speed / 0.42, 0, 1.1) : 0.7 + 0.4 * v.speed);
+    swim.w = -v.turn * 0.32;
+    mesh.position.set(v.x, y, v.z);
+    mesh.rotation.set(0, v.heading, croc ? 0 : -v.turn * 0.16);
+    shared.uBeast.value.set(v.x, v.z, Math.sin(v.heading), Math.cos(v.heading));
+    shared.uBeastLook.value.set(beast.length, croc ? 0 : 1, swim.x, v.shown * (0.72 + 0.2 * v.up));
+    shared.uBeastBend.value.set(swim.y, swim.z, swim.w);
+    if (v.speed > 0.2 && v.up > 0.3) view.churn(v.x + Math.sin(v.heading) * beast.length * 0.3, v.z + Math.cos(v.heading) * beast.length * 0.3, Math.min(0.33, 0.3 * v.speed) * v.up);
+    v.menace = v.shown * smooth(9, 3, distance);
+    return t < v.life + 9;
+  }
+
+  return {
+    /** Lo que inquieta ahora mismo, 0..1: para el sonido. */
+    get menace() { return menace; },
+
+    /** time: hora del ciclo · playing: ya se ha pulsado Jugar. */
+    update(dt, { time, playing, raining, boat, camera }) {
+      if (warming > 0 && --warming === 0) for (const { mesh } of Object.values(beasts)) mesh.visible = false;
+      if (playing && warming === 0) {
+        played += dt;
+        const kind = next(time, raining > 0) ?? (played > 3 ? pendingForce : null);
+        if (kind && !visit) {
+          visit = kind === 'whale' ? startWhale(boat, camera) : startHunter(kind, boat, camera);
+          beasts[kind].mesh.visible = true;
+          pendingForce = null;
+        }
+      }
+      let target = 0;
+      if (visit) {
+        const beast = beasts[visit.kind];
+        const alive = visit.kind === 'whale' ? updateWhale(visit, beast, dt, boat, camera) : updateHunter(visit, beast, dt, boat, camera);
+        target = visit.menace ?? 0;
+        if (!alive) {
+          beast.mesh.visible = false;
+          shared.uBeastLook.value.w = 0;
+          visit = null;
+          target = 0;
+        }
+      } else if (shared.uFoam.value.w > 0) shared.uFoam.value.w = Math.max(0, shared.uFoam.value.w - dt * 0.16);
+      menace += (target - menace) * (1 - Math.exp(-dt * 0.5));
+    },
+  };
+}

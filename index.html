@@ -12,6 +12,7 @@
   <div id="stats"></div>
   <div id="quality"></div>
   <button id="music" type="button"></button>
+  <button id="awards" type="button"></button>
   <div id="touch"></div>
   <div id="help"></div>
   <div id="tension" aria-hidden="true"></div>
@@ -23,7 +24,9 @@
       <button id="play" type="button" disabled>Jugar</button>
       <div id="loading"><i id="bar"></i><p role="status">Cargando…</p></div>
     </div>
+    <button id="menu-awards" type="button"></button>
   </main>
+  <div id="logbook" role="dialog" aria-modal="true" aria-labelledby="logbook-title" hidden></div>
   <div id="error" role="alert" hidden></div>
   <script>
     // Script clásico a propósito: avisa aunque el navegador no pueda cargar los módulos.
@@ -67,7 +70,7 @@
           ? /básico no/.test(reason)
             ? 'Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software.'
             : 'El navegador ha cortado los gráficos 3D. Cierra del todo Safari (desliza la app hacia arriba) y vuelve a abrir el juego.'
-          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v18 · ' + system);
+          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v19 · ' + system);
       };
       if (location.protocol === 'file:') {
         handled = true;

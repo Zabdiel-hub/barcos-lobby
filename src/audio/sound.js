@@ -3,6 +3,7 @@
 import { createMusic } from './music.js';
 import { createRoom } from './room.js';
 import { createSea } from './sea.js';
+import { createSuspense } from './suspense.js';
 
 const MUTE_KEY = 'pesca.musica';
 const between = (a, b) => a + Math.random() * (b - a);
@@ -49,6 +50,21 @@ export function createEffects(audio, out) {
     tone.stop(t + length + 0.01);
   }
 
+  /** Nota de marimba con cola: para los logros. */
+  function chime(pitch, volume, delay) {
+    const t = audio.currentTime + delay;
+    for (const [ratio, level, length] of [[1, 1, 1.1], [3.93, 0.25, 0.3]]) {
+      const tone = new OscillatorNode(audio, { frequency: pitch * ratio });
+      const gain = new GainNode(audio, { gain: 0 });
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(volume * level, t + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+      tone.connect(gain).connect(out);
+      tone.start(t);
+      tone.stop(t + length + 0.02);
+    }
+  }
+
   function water(strength, spread = 0.5) {
     burst({ type: 'lowpass', from: 1500, to: 380, q: 0.4, volume: 0.2 * strength, attack: 0.025, length: 0.3 + 0.35 * strength });
     burst({ from: 2600, to: 1300, q: 0.5, volume: 0.05 * strength, attack: 0.05, length: 0.45 + 0.3 * strength, delay: 0.03 });
@@ -83,6 +99,26 @@ export function createEffects(audio, out) {
       burst({ from: 1300, to: 380, q: 4, volume: 0.4, attack: 0.001, length: 0.16 });
       burst({ from: 2600, to: 700, q: 1.2, volume: 0.12, attack: 0.03, length: 0.35, delay: 0.03 });
     },
+    /** Logro nuevo: arpegio de marimba. */
+    award: () => [523.3, 659.3, 784, 1046.5].forEach((pitch, i) => chime(pitch, 0.05, 0.35 + i * 0.11)),
+    /** Soplido de la ballena: aire a presión, lejano y ronco. */
+    whaleBlow(strength) {
+      burst({ from: 420, to: 900, q: 0.5, volume: 0.17 * strength, attack: 0.07, length: 1.15 });
+      burst({ from: 2300, to: 1200, q: 0.4, volume: 0.05 * strength, attack: 0.1, length: 1.5 });
+      burst({ type: 'lowpass', from: 260, to: 110, q: 0.6, volume: 0.13 * strength, attack: 0.05, length: 0.7 });
+    },
+    /** La ballena rompe la superficie (0,45) o cae (1). */
+    whaleBreach(strength) {
+      burst({ type: 'lowpass', from: 170, to: 45, q: 0.7, volume: 0.6 * strength, attack: 0.03, length: 1.5 });
+      burst({ type: 'lowpass', from: 1900, to: 300, q: 0.3, volume: 0.27 * strength, attack: 0.06, length: 2.4 });
+      burst({ from: 3000, to: 1500, q: 0.4, volume: 0.07 * strength, attack: 0.25, length: 2.8, delay: 0.15 });
+      for (let i = 0; i < 26 * strength; i++) bubble(between(300, 1100), between(0.008, 0.024) * strength, 0.4 + 2 * Math.random());
+    },
+    /** Algo asoma en la oscuridad: agua que se abre, y el gruñido sordo si es el cocodrilo. */
+    predator(croc) {
+      burst({ type: 'lowpass', from: 320, to: 620, q: 0.4, volume: 0.05, attack: 0.5, length: 1.6 });
+      if (croc) for (let i = 0; i < 9; i++) burst({ type: 'lowpass', from: 150, to: 85, q: 2.5, volume: 0.13 * Math.sin((Math.PI * (i + 1)) / 10), attack: 0.02, length: 0.085, delay: 0.5 + i * 0.075 });
+    },
     tick: (volume, pitch) => burst({ from: pitch, to: pitch * 0.75, q: 2.5, volume, attack: 0.001, length: 0.02 }),
   };
 }
@@ -93,6 +129,8 @@ export function createSound(button) {
   let music = null;
   let room = null;
   let sea = null;
+  let suspense = null;
+  let song = '';
   let click = 0;
   let playing = false;
   let muted = false;
@@ -105,14 +143,19 @@ export function createSound(button) {
       audio = new Context();
       room = createRoom(audio);
       effects = createEffects(audio, room.effects);
-      music = createMusic(audio, room.music);
+      music = createMusic(audio, room.music, {
+        onSong(name) {
+          song = name;
+          label();
+        },
+      });
       music.setMuted(muted);
     }
     if (audio.state !== 'running' && !document.hidden) audio.resume().catch(() => {}); // iOS lo rechaza hasta levantar el dedo
   }
 
   function label() {
-    button.textContent = muted ? 'Música: no' : 'Música: sí';
+    button.textContent = muted ? 'Música: no' : `Música: ${song || 'sí'}`;
     button.setAttribute('aria-pressed', String(!muted));
   }
   function toggleMusic() {
@@ -148,11 +191,18 @@ export function createSound(button) {
     flop: (strength, size) => effects?.flop(strength, size),
     rise: () => effects?.rise(),
     snap: () => effects?.snap(),
-    /** Mar y lluvia. speed: m/s del barco · rain: 0..1. Se llama en cada fotograma. */
-    ambience(speed, rain) {
+    award: () => effects?.award(),
+    whaleBlow: (strength) => effects?.whaleBlow(strength),
+    whaleBreach: (strength) => effects?.whaleBreach(strength),
+    predator: (croc) => effects?.predator(croc),
+    /** Mar, lluvia y suspenso. speed: m/s del barco · rain y menace: 0..1. Se llama en cada fotograma. */
+    ambience(speed, rain, menace) {
       if (!playing || !audio || audio.state !== 'running') return;
       sea ??= createSea(audio, room.sea);
       sea.update(speed, rain);
+      if (menace > 0.01) suspense ??= createSuspense(audio, room.effects);
+      suspense?.update(menace);
+      music.soften(menace);
     },
     /** Se llama en cada fotograma. reel: 0..1, ritmo de la manivela · run: 0..1, línea que saca el pez. */
     update(dt, reel, run) {

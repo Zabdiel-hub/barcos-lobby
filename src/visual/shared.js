@@ -29,6 +29,11 @@ export function createSharedUniforms(noise, lobby) {
     uAmbient: { value: new THREE.Color() },
     uWaterLight: { value: new THREE.Color() },
     uSkyTune: { value: new THREE.Vector3(1, 0, 1) }, // resplandor, estrellas, exposición
+    // Animales salvajes: los mueve src/wildlife.
+    uBeast: { value: new THREE.Vector4() },     // x, z, seno y coseno del rumbo
+    uBeastLook: { value: new THREE.Vector4() }, // largo, 0 cocodrilo o 1 tiburón, fase, opacidad
+    uBeastBend: { value: new THREE.Vector3() }, // amplitud, ondas, arco
+    uFoam: { value: new THREE.Vector4(0, 0, 1, 0) }, // mancha de espuma: x, z, radio, cantidad
     uWeather: { value: new THREE.Vector3() },        // lluvia, mojado, nubes (0..1)
     uBoat: { value: new THREE.Vector4(0, 0, 0, 1) }, // x, z, sin, cos
     uLobby: { value: new THREE.Vector2(lobby.size / 2, lobby.shape === 'circle' ? 1 : 0) },

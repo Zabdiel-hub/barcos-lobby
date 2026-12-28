@@ -5,7 +5,7 @@ import { CANOPY } from './canopy.js';
 import { MATERIAL } from './settings.js';
 import { COMMON_GLSL, color } from './shared.js';
 
-export const KIND = { paint: 0, wood: 1, cloth: 2, rope: 3, plastic: 4, skin: 5, shirt: 6, cork: 7, gloss: 8, fish: 9, metal: 10 };
+export const KIND = { paint: 0, wood: 1, cloth: 2, rope: 3, plastic: 4, skin: 5, shirt: 6, cork: 7, gloss: 8, fish: 9, metal: 10, hide: 11 };
 
 /** Qué dibuja la pasada actual: 0 = todo, 1 = reflejo (sobre el agua), 2 = parte sumergida. */
 export const passMode = { value: 0 };
@@ -29,6 +29,10 @@ varying float vSeed;
 #ifdef FISH
   uniform vec4 uSwim; // fase, amplitud, ondas por talla, giro
 #endif
+#ifdef BEAST
+  uniform vec4 uSwim; // fase, amplitud, ondas por largo, arco
+  uniform vec2 uBody; // 1 = ondula en vertical (ballena), giro de las pectorales
+#endif
 #ifdef ARM
   uniform mat3 uBend;  // giro del antebrazo respecto a la mano
   uniform vec3 uWrist;
@@ -46,6 +50,13 @@ void main() {
     float slope = aSurface.w * cos(phase) * uSwim.z * uSwim.y - 2.0 * uSwim.w * back;
     n.z -= slope * n.x;
     p.y += max(aSurface.z, 0.0) * sin(uSwim.x * 0.37) * 0.55; // pectorales
+  #elif defined(BEAST)
+    float phase = uSwim.x + p.z * uSwim.z;
+    float shift = aSurface.w * sin(phase) * uSwim.y + uSwim.w * p.z * p.z;
+    float slope = aSurface.w * cos(phase) * uSwim.z * uSwim.y + 2.0 * uSwim.w * p.z;
+    p.y += max(aSurface.z, 0.0) * uBody.y;
+    if (uBody.x > 0.5) { p.y += shift; n.z -= slope * n.y; }
+    else { p.x += shift; n.z -= slope * n.x; }
   #elif defined(ARM)
     p = mix(p, uBend * (p - uWrist) + uWrist, aSurface.w);
     n = normalize(mix(n, uBend * n, aSurface.w));
@@ -239,6 +250,15 @@ void main() {
     f0 = 0.62;
     albedo *= 0.32;
     rough = 0.2 + 0.16 * mid.r + 0.12 * ramp(0.6, 0.85, scratch);
+  } else if (kind == ${KIND.hide}) {
+    // Piel de animal grande, siempre mojada: manchas, rozaduras y surcos.
+    albedo *= 0.72 + 0.4 * broad.r + 0.25 * (mid.g - 0.5);
+    float scar = ramp(0.7, 0.85, texture(uNoise, g * vec2(1.3, 9.0) + 0.17).a);
+    albedo = mix(albedo, albedo * 1.7 + 0.01, scar * 0.3);
+    float groove = ramp(0.34, 0.06, abs(fract(vDecal.x) - 0.5)) * clamp(vDecal.y, 0.0, 1.0);
+    albedo *= 1.0 - 0.62 * groove;
+    height = mid.b * 0.004 * ramp(0.0012, 0.0004, pixel) - groove * 0.016 * ramp(0.006, 0.002, pixel);
+    rough = 0.36 + 0.2 * mid.r + 0.2 * ramp(0.0008, 0.003, pixel); // de lejos, sin puntitos de brillo
   } else if (kind == ${KIND.fish}) {
     #ifdef FISH
       albedo = texture(uSkin, vDecal).rgb;
@@ -344,6 +364,9 @@ void main() {
   float fresnel = (f0 + (1.0 - f0) * pow(1.0 - nv, 5.0)) * (1.0 - rough) * (1.0 - rough);
   vec3 r = reflect(-v, n);
   lit += fresnel * ao * mix(${color('waterDeep')} * uWaterLight, skyColor(vec3(r.x, max(r.y, 0.0), r.z)), ramp(-0.12, 0.12, r.y));
+
+  // Los ojos del cocodrilo devuelven la poca luz de la noche.
+  if (kind == ${KIND.hide} && vDecal.y < -1.5) lit += vec3(0.55, 0.2, 0.05) * uSkyTune.y;
 
   gl_FragColor = vec4(lit, uPass == 2 ? exp(min(vWorld.y, 0.0) * uAbsorption) : 1.0);
 }`;

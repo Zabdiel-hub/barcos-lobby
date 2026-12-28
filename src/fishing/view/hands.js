@@ -6,24 +6,35 @@ import { PALETTE as C } from '../../visual/settings.js';
 import { KIND } from '../../visual/solidMaterial.js';
 import { blend, chain, limb, meshField, phalanx } from './sdf.js';
 
-// Derecha: envuelve la empuñadura (eje Y en el origen), pulgar por encima.
-const finger = (y, r, reach = 1) => [
-  [0.031, y * 0.92, 0.016, r * 1.18],
-  [0.030 * reach, y, -0.020, r * 1.04],
-  [-0.004, y, -0.030 * reach, r * 0.95],
-  [-0.025, y + 0.001, -0.010, r * 0.84],
+// Derecha: envuelve la empuñadura (eje Y en el origen, radio 13 mm). El dorso queda arriba a la
+// derecha, los dedos bajan por fuera, pasan por debajo y apoyan la yema en el lado izquierdo;
+// el pulgar descansa encima, hacia la punta. El pie del carrete pasa entre corazón y anular.
+const polar = (r, degrees, y, radius) => [r * Math.cos((degrees * Math.PI) / 180), y, r * Math.sin((degrees * Math.PI) / 180), radius];
+/** knuckle: nudillo [x, y, z] · y: altura a la que rodea el mango · r: grosor · size: largo relativo. */
+const finger = (knuckle, y, r, size = 1) => [
+  [...knuckle, r * 1.08],
+  polar(0.0150 + r * 1.32, -52 - 4 * (1 - size) * 10, y, r * 1.06),
+  polar(0.0136 + r, -52 - 74 * size, y + 0.001, r * 0.94),
+  polar(0.0122 + r * 0.86, -52 - 74 * size - 58 * size, y + 0.0025, r * 0.84),
 ];
 const RIGHT = {
-  fingers: [finger(0.034, 0.0096), finger(0.0125, 0.0100), finger(-0.0125, 0.0096), finger(-0.033, 0.0084, 0.95)],
-  thumb: [[0.016, -0.058, 0.022, 0.0155], [0.002, -0.020, 0.029, 0.0120], [-0.007, 0.014, 0.026, 0.0104], [-0.005, 0.037, 0.0225, 0.0088]],
-  palm: [
-    [[0.030, 0.030, 0.017, 0.0125], [0.026, -0.080, 0.018, 0.0170]],
-    [[0.031, 0.006, 0.018, 0.0130], [0.026, -0.080, 0.016, 0.0180]],
-    [[0.032, -0.026, 0.013, 0.0125], [0.030, -0.084, 0.008, 0.0170]],
+  fingers: [
+    finger([0.0270, 0.0300, 0.0205], 0.0345, 0.0093),
+    finger([0.0292, 0.0100, 0.0200], 0.0147, 0.0096, 1.04),
+    finger([0.0300, -0.0100, 0.0160], -0.0147, 0.0091, 1),
+    finger([0.0285, -0.0275, 0.0105], -0.0335, 0.0079, 0.88),
   ],
-  wrist: [[0.028, -0.084, 0.013, 0.0205], [0.040, -0.165, -0.004, 0.0235]],
+  thumb: [[0.0150, -0.0570, 0.0245, 0.0150], [0.0030, -0.0200, 0.0290, 0.0118], [-0.0040, 0.0140, 0.0246, 0.0103], [-0.0050, 0.0420, 0.0204, 0.0086]],
+  palm: [
+    [[0.0245, 0.0200, 0.0180, 0.0098], [0.0270, -0.0780, 0.0185, 0.0112]],
+    [[0.0265, 0.0010, 0.0175, 0.0102], [0.0290, -0.0780, 0.0165, 0.0118]],
+    [[0.0272, -0.0160, 0.0135, 0.0102], [0.0300, -0.0790, 0.0130, 0.0118]],
+    [[0.0262, -0.0310, 0.0080, 0.0096], [0.0295, -0.0780, 0.0085, 0.0112]],
+  ],
+  pad: [[0.0225, 0.0200, 0.0070, 0.0088], [0.0235, -0.0560, 0.0050, 0.0108]], // carne de la palma contra el mango
+  wrist: [[0.0292, -0.0880, 0.0128, 0.0192], [0.0400, -0.1650, -0.0040, 0.0230]],
   sleeve: [[0.0375, -0.148, -0.001, 0.0335], [0.062, -0.300, -0.036, 0.0430], [0.085, -0.440, -0.070, 0.0500]],
-  min: [-0.045, -0.185, -0.050], max: [0.075, 0.055, 0.052],
+  min: [-0.045, -0.185, -0.050], max: [0.075, 0.062, 0.056],
 };
 
 // Izquierda: pellizca el pomo de la manivela (origen), con la palma hacia atrás.
@@ -71,7 +82,7 @@ function dorsal(f, i) {
   return unit(raw.map((v, k) => v - tip[k] * t));
 }
 
-function buildHand({ fingers, thumb, palm, wrist, sleeve, min, max }) {
+function buildHand({ fingers, thumb, palm, pad, wrist, sleeve, min, max }) {
   const { add, build } = createBuilder();
   const digits = [...fingers, thumb];
   const backs = digits.map((f) => [0, 1, 2, 3].map((i) => dorsal(f, i)));
@@ -85,25 +96,26 @@ function buildHand({ fingers, thumb, palm, wrist, sleeve, min, max }) {
   const field = (x, y, z) => {
     let palmD = chain(x, y, z, wrist);
     for (const [a, b] of palm) palmD = blend(palmD, limb(x, y, z, a, b), 0.014);
+    if (pad) palmD = blend(palmD, limb(x, y, z, pad[0], pad[1]), 0.010);
     // Eminencia tenar y pliegue entre pulgar e índice.
     palmD = blend(palmD, limb(x, y, z, thumb[0], [...palm[0][0].slice(0, 3).map((v, i) => (v + thumb[1][i] * 0.6 + thumb[0][i] * 0.4) / 2), 0.0085]), 0.016);
     let d = 1;
     for (const f of fingers) d = blend(d, digit(x, y, z, f, 0.005), 0.0022); // los dedos se tocan sin fundirse
-    d = blend(d, palmD, 0.010);
+    d = blend(d, palmD, pad ? 0.0075 : 0.010);
     d = blend(d, digit(x, y, z, thumb, 0.006), 0.007);
     if (d > 0.008 || d < -0.008) return d;
     for (let i = 0; i < fingers.length; i++) {
       const f = fingers[i];
       const back = backs[i];
       // Nudillos marcados, con la cabeza del hueso hacia el dorso.
-      for (const [j, lift, size] of [[0, 0.0022, 0.00009], [1, 0.0011, 0.00005], [2, 0.0006, 0.00003]]) {
+      for (const [j, lift, size] of [[0, pad ? 0.0040 : 0.0022, pad ? 0.00005 : 0.00009], [1, 0.0013, 0.00005], [2, 0.0006, 0.00003]]) {
         const r = f[j][3] * 0.7;
         d -= lift * near(x, y, z, [f[j][0] + back[j][0] * r, f[j][1] + back[j][1] * r, f[j][2] + back[j][2] * r], size);
       }
       // Tendón: cordón suave del nudillo a la muñeca, con valles a los lados.
       const w = palm[Math.min(palm.length - 1, i)][1];
       const cord = limb(x, y, z, [f[0][0] + back[0][0] * 0.007, f[0][1] + back[0][1] * 0.007, f[0][2] + back[0][2] * 0.007, 0], [w[0] + back[0][0] * 0.012, w[1], w[2] + back[0][2] * 0.012, 0]);
-      d -= 0.0012 * Math.exp(-(cord ** 2) / 0.000018);
+      d -= (pad ? 0.0019 : 0.0012) * Math.exp(-(cord ** 2) / 0.000014);
     }
     return d;
   };

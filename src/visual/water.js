@@ -106,6 +106,37 @@ vec2 drops(vec2 p, float cell, float rate) {
   return d / r * wave * step(fract(h.x * 13.0 + h.y * 7.0), uWeather.x);
 }
 
+uniform vec4 uBeast;
+uniform vec4 uBeastLook;
+uniform vec3 uBeastBend;
+uniform vec4 uFoam;
+
+// Animal que nada a poca profundidad, con la misma ondulación que la malla.
+// x: sombra de su silueta · y: agua que remueve a su alrededor.
+vec2 beastShade(vec2 p) {
+  if (uBeastLook.w <= 0.0) return vec2(0.0);
+  vec2 d = p - uBeast.xy;
+  float f = dot(d, uBeast.zw) / uBeastLook.x;
+  float s = (d.x * uBeast.w - d.y * uBeast.z) / uBeastLook.x;
+  if (abs(f) > 0.75 || abs(s) > 0.6) return vec2(0.0);
+  float tail = max(0.5 - f - 0.3, 0.0) / 0.7;
+  s -= (0.05 + tail * sqrt(tail)) * sin(uBeastLook.z + f * uBeastBend.y) * uBeastBend.x + uBeastBend.z * f * f;
+  float a = abs(s);
+  float w;
+  if (uBeastLook.y < 0.5) { // cocodrilo: hocico fino, cabeza, tronco, patas y cola larga
+    w = f > 0.33 ? mix(0.015, 0.037, ramp(0.46, 0.37, f)) : f > 0.05 ? mix(0.061, 0.034, ramp(0.15, 0.32, f)) : 0.061 * pow(max((f + 0.5) / 0.55, 0.0), 0.95);
+    w += 0.045 * (exp(-pow((f - 0.23) / 0.02, 2.0)) + exp(-pow((f - 0.01) / 0.022, 2.0)));
+  } else { // tiburón martillo
+    w = f > 0.2 ? 0.062 * sqrt(max((0.52 - f) / 0.32, 0.0)) : 0.062 * pow(max((f + 0.5) / 0.7, 0.0), 1.15);
+    w = max(w, 0.14 * ramp(0.425, 0.445, f) * ramp(0.505, 0.485, f));
+    w = max(w, (0.06 + (0.27 - f) * 0.95) * ramp(0.275, 0.265, f) * ramp(0.1, 0.14, f));
+  }
+  float shade = ramp(0.034, -0.02, a - w) * ramp(0.53, 0.49, abs(f));
+  // Sobre todo junto a la cola y la cabeza, que es lo que más mueve.
+  float stir = ramp(0.2, -0.02, a - w) * ramp(0.74, 0.4, abs(f)) * (0.35 + 1.6 * f * f + 0.6 * tail) * (1.0 - shade);
+  return vec2(shade, stir) * uBeastLook.w;
+}
+
 void main() {
   vec2 p = vWorld.xz;
 
@@ -181,10 +212,22 @@ void main() {
   float spec = a2 / (3.14159 * q * q) * (0.02 + 0.98 * pow(1.0 - max(dot(v, h), 0.0), 5.0)) * 0.25 / nv;
   col += SUN_COLOR * min(spec, 6.0) * uTune.w * sunlit;
 
+  // Lo que nada debajo apaga el agua y su reflejo.
+  vec2 beast = beastShade(p + grad * 0.12);
+  col *= 1.0 - 0.72 * beast.x;
+  // Bioluminiscencia del Golfo Dulce: de noche el plancton brilla donde algo remueve el agua.
+  if (beast.y > 0.0) {
+    float cloud = texture(uNoise, p * 0.55 + uTime * 0.015).r;
+    float grain = texture(uNoise, p * 5.3 - uTime * 0.05).r * texture(uNoise, p * 2.3 + uTime * 0.04).b;
+    float glow = ramp(0.3, 0.75, cloud) * (0.1 + 1.5 * ramp(0.2, 0.55, grain));
+    col += vec3(0.012, 0.12, 0.14) * beast.y * glow * uSkyTune.y;
+  }
+
   // Espuma: masa blanca donde es densa, filamentos según se deshace.
   vec2 drift = p + fine.xy * 0.05 + wakeGrad * 0.12;
   float lace = texture(uRipples, drift * 0.42).a * 0.6 + texture(uRipples, drift.yx * 1.05 + 0.3).a * 0.4;
-  float amount = clamp(wake.b * uTune2.y, 0.0, 1.0);
+  float patchy = uFoam.w * ramp(1.0, 0.25, length(p - uFoam.xy) / uFoam.z);
+  float amount = clamp(max(wake.b * uTune2.y, patchy), 0.0, 1.0);
   float foam = ramp(1.0 - amount * 0.95, 1.22 - amount * 0.75, lace) * ramp(0.02, 0.15, amount);
   float light = max(dot(n, uSun), 0.0) * sunlit;
   col = mix(col, vec3(0.62, 0.66, 0.66) * (0.3 * uWaterLight + light * SUN_COLOR * 0.42), foam * 0.92);

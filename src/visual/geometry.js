@@ -52,8 +52,8 @@ export function createBuilder() {
   const index = [];
   const resolve = (option, p) => (typeof option === 'function' ? option(...p) : option);
 
-  /** ao, glow, band y wave: número o función (x, y, z, u, v). decal: (u, v, x, y, z) -> [u, v] del atlas. grain: eje de la veta (0 x, 1 y, 2 z). */
-  function add(geometry, { color, ao = 1, glow = 0, band = -1, wave = 0, decal, kind = KIND.paint, grain = 2 }) {
+  /** ao, glow, band y wave: número o función (x, y, z, u, v). decal: (u, v, x, y, z) -> [u, v] del atlas. grain: eje de la veta (0 x, 1 y, 2 z). tint: (x, y, z, u, v) -> [r, g, b], en lugar de color. */
+  function add(geometry, { color, tint, ao = 1, glow = 0, band = -1, wave = 0, decal, kind = KIND.paint, grain = 2 }) {
     const { position, normal, uv } = geometry.attributes;
     const base = data.position.length / 3;
     const { r, g, b } = new THREE.Color(color);
@@ -61,7 +61,7 @@ export function createBuilder() {
       const p = [position.getX(i), position.getY(i), position.getZ(i), uv.getX(i), uv.getY(i)];
       data.position.push(p[0], p[1], p[2]);
       data.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
-      data.color.push(r, g, b);
+      data.color.push(...(tint ? tint(...p) : [r, g, b]));
       data.aSurface.push(resolve(ao, p), resolve(glow, p), resolve(band, p), resolve(wave, p));
       data.aKind.push(kind, grain);
       data.aDecal.push(...(decal ? decal(p[3], p[4], p[0], p[1], p[2]) : [-1, -1]));

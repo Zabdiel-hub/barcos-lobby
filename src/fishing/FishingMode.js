@@ -21,8 +21,9 @@ const DRAG = 2.6; // cuánto gira la vista al arrastrar el dedo de lado a lado
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** canvas y elementos del HUD · rig: CameraController · view: capa visual del barco · sound: src/audio. */
-export function createFishingMode({ canvas, hud: elements, rig, view, sound }) {
+/** canvas y elementos del HUD · rig: CameraController · view: capa visual del barco · sound: src/audio.
+ * onCatch(captura): se llama una vez por pez sacado y devuelve una línea para su ficha. */
+export function createFishingMode({ canvas, hud: elements, rig, view, sound, onCatch = () => '' }) {
   const hud = createHud(elements);
   const water = (x, z) => waveHeight(x, z, view.shared.uTime.value);
   let accumulator = 0;
@@ -53,9 +54,10 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound }) {
       if (stage === 'lift') sound.rise();
       if (stage === 'away') hud.clear();
       if (stage !== (system.alongside ? 'hold' : 'lift')) return;
+      const extra = onCatch(system.catch);
       const kilos = weight.toLocaleString('es-CR', { maximumFractionDigits: weight < 10 ? 1 : 0 });
       const time = LANDING.hold + (stage === 'lift' ? system.landing.liftTime : 0);
-      hud.say(`${species.name}\n${kilos} kg · ${Math.round(length * 100)} cm`, time, true);
+      hud.say(`${species.name}\n${kilos} kg · ${Math.round(length * 100)} cm${extra ? `\n${extra}` : ''}`, time, true);
     },
     flop: ({ strength, size }) => sound.flop(strength, size),
     drip({ x, z }) {
@@ -120,6 +122,10 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound }) {
   return {
     toggle,
     useTouchHelp: hud.useTouch,
+    /** Aviso breve, salvo en plena pelea o con la ficha de un pez a la vista. */
+    announce(text, time) {
+      if (['off', 'ready', 'charge', 'wait'].includes(system.phase)) hud.say(text, time);
+    },
 
     /** Mandos que recibe el barco: los del jugador, o el ancla mientras se pesca. */
     control: (input) => (rig.firstPerson ? ANCHORED : input),

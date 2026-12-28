@@ -5,6 +5,7 @@ import { createMotion } from './motion.js';
 import { createNoiseTexture } from './noise.js';
 import { createPanga } from './panga.js';
 import { createPerimeter } from './perimeter.js';
+import { createPlume } from './plume.js';
 import { createPost } from './post.js';
 import { createQualityControl } from './quality.js';
 import { createRain } from './rain.js';
@@ -42,6 +43,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
   const post = createPost(renderer, shared);
   const move = createMotion();
   const rain = createRain(shared);
+  const plume = createPlume(shared);
   rain.addObject(panga.group, panga.full.geometry, 230, { keep: panga.exposed });
   rain.addWorld(scene, perimeter.userData.instanced);
   scene.add(panga.group, perimeter, water.mesh, spray.points);
@@ -63,6 +65,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
     post.setSize(width, height, camera);
     spray.setSize(height, camera.fov);
     rain.setSize(width, height, camera.fov);
+    plume.setSize(width, height, camera.fov);
     fov = camera.fov;
   }
 
@@ -86,7 +89,9 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
 
   return {
     /** Lo que necesita otra capa visual para añadir objetos a la escena. */
-    scene, shared, absorption, rain,
+    scene, shared, absorption, rain, plume,
+    /** Hora del ciclo de día, 0..1. */
+    get time() { return sky.time; },
     /** Lluvia, 0..1: para el sonido. */
     get raining() { return sky.rain; },
 
@@ -120,6 +125,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
         post.compile();
         renderer.setRenderTarget(post.mixed);
         rain.compile(renderer, camera);
+        plume.compile(renderer, camera);
       });
       renderer.setRenderTarget(null);
       await stage('la primera imagen');
@@ -138,6 +144,12 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
       spray.burst(x, z, strength);
       water.ring(x, z, strength);
       wake.drop(x, z, -0.05 * strength, 0.75 * strength);
+    },
+    /** Golpe enorme fuera del lobby: el oleaje entra por ese lado. */
+    shakeWater(x, z) {
+      const k = 11.6 / Math.max(Math.abs(x), Math.abs(z), 11.6);
+      wake.drop(x * k, z * k, -0.12, 0.4);
+      water.ring(x, z, 1);
     },
     /** Una gota que cae desde la altura y. */
     drip(x, y, z) {
@@ -171,12 +183,17 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
         post.setLens(renderer.domElement.height, fov);
         spray.setSize(renderer.domElement.height, fov);
         rain.setSize(renderer.domElement.width, renderer.domElement.height, fov);
+        plume.setSize(renderer.domElement.width, renderer.domElement.height, fov);
       }
 
       wake.update(pose, motion.foam, dt);
       spray.update(pose, motion, dt);
+      plume.update(dt);
       mirror.render(scene, camera);
-      post.render(scene, camera, (depth) => rain.draw(renderer, camera, depth));
+      post.render(scene, camera, (depth) => {
+        plume.draw(renderer, camera, depth);
+        rain.draw(renderer, camera, depth);
+      });
       quality.sample(elapsed);
     },
   };

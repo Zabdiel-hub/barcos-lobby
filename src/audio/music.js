@@ -1,24 +1,10 @@
-// Música tranquila generada al vuelo: guitarra punteada sobre un colchón suave. Nunca se
-// repite igual: el acompañamiento es fijo, la melodía se improvisa sobre la escala.
-const VOLUME = 0.5;
-const BEAT = 60 / 66;     // s
-const AHEAD = 0.35;       // s que se programan por adelantado
-const STRING_RATE = 24000;
+// Toca las canciones de songs.js una tras otra: guitarra o marimba sobre un colchón suave.
+import { SONGS } from './songs.js';
 
-// Acordes en notas MIDI: bajo, y cuerdas de agudo a grave para el punteo. Re mayor.
-const CHORDS = [
-  { bass: 38, notes: [57, 62, 66, 69] },  // Re
-  { bass: 35, notes: [57, 62, 66, 69] },  // Si m7
-  { bass: 43, notes: [59, 62, 66, 69] },  // Sol maj7
-  { bass: 33, notes: [57, 62, 64, 69] },  // La sus4
-  { bass: 38, notes: [57, 62, 66, 69] },  // Re
-  { bass: 42, notes: [57, 61, 66, 69] },  // Fa# m
-  { bass: 43, notes: [59, 62, 67, 71] },  // Sol
-  { bass: 33, notes: [57, 61, 64, 69] },  // La
-];
-const PICKING = [0, 1, 2, 3, 2, 1, 2, 1];                // una nota por corchea
-const SCALE = [69, 71, 74, 76, 78, 81, 83];              // pentatónica mayor
-const RHYTHMS = [[0, 3, 4], [2, 3, 5], [0, 2, 6], [1, 4], [4, 6, 7]]; // corcheas donde canta la melodía
+const VOLUME = 0.5;
+const AHEAD = 0.35;       // s que se programan por adelantado
+const REST = 4.5;         // s de mar entre canción y canción
+const STRING_RATE = 24000;
 
 const frequency = (note) => 440 * 2 ** ((note - 69) / 12);
 
@@ -64,12 +50,32 @@ function pluck(audio, note) {
   return buffer;
 }
 
-export function createMusic(audio, out, random = Math.random) {
+/** Lámina de marimba: fundamental y armónicos que se apagan antes. */
+function strike(audio, note) {
+  const hz = frequency(note);
+  const buffer = audio.createBuffer(1, Math.round(STRING_RATE * 1.4), STRING_RATE);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    const t = i / STRING_RATE;
+    const w = 2 * Math.PI * hz * t;
+    data[i] = Math.min(1, t / 0.003) * Math.min(1, (1.4 - t) / 0.2)
+      * (0.8 * Math.sin(w) * Math.exp(-t * 4.2) + 0.22 * Math.sin(w * 3.93) * Math.exp(-t * 15) + 0.06 * Math.sin(w * 9.2) * Math.exp(-t * 45));
+  }
+  return buffer;
+}
+
+/** onSong(nombre): avisa cuando empieza otra canción. */
+export function createMusic(audio, out, { random = Math.random, onSong = () => {} } = {}) {
   const between = (a, b) => a + random() * (b - a);
   const master = new GainNode(audio, { gain: 0 });
   const warm = new BiquadFilterNode(audio, { type: 'lowpass', frequency: 2600, Q: 0.3 });
-  warm.connect(master).connect(out);
+  warm.connect(master);
+  const duck = new GainNode(audio); // baja en los momentos de suspenso
   const strings = new Map();
+  const bars = new Map();
+  let song = SONGS[0];
+  let waiting = SONGS.slice(1);
+  master.connect(duck).connect(out);
   let next = 0;        // s de la próxima corchea
   let step = 0;
   let degree = 2;
@@ -77,9 +83,10 @@ export function createMusic(audio, out, random = Math.random) {
   let muted = false;
   let started = false;
 
-  function play(note, time, volume) {
-    if (!strings.has(note)) strings.set(note, pluck(audio, note));
-    const source = new AudioBufferSourceNode(audio, { buffer: strings.get(note), detune: 0 });
+  function play(note, time, volume, marimba = false) {
+    const cache = marimba ? bars : strings;
+    if (!cache.has(note)) cache.set(note, (marimba ? strike : pluck)(audio, note));
+    const source = new AudioBufferSourceNode(audio, { buffer: cache.get(note) });
     source.connect(new GainNode(audio, { gain: volume })).connect(warm);
     source.start(Math.max(audio.currentTime, time + between(0, 0.014)));
   }
@@ -90,7 +97,7 @@ export function createMusic(audio, out, random = Math.random) {
       const tone = new OscillatorNode(audio, { type: 'triangle', frequency: frequency(note), detune: drift });
       const gain = new GainNode(audio, { gain: 0 });
       gain.gain.setValueAtTime(0, time);
-      gain.gain.linearRampToValueAtTime(0.018, time + length * 0.45);
+      gain.gain.linearRampToValueAtTime(0.018 * song.pad, time + length * 0.45);
       gain.gain.linearRampToValueAtTime(0, time + length * 1.25);
       tone.connect(gain).connect(warm);
       tone.start(time);
@@ -98,23 +105,43 @@ export function createMusic(audio, out, random = Math.random) {
     }
   }
 
+  /** Toca una corchea. Devuelve false cuando la canción ha terminado. */
   function eighth(time) {
-    const bar = Math.floor(step / 8);
-    const i = step % 8;
-    const chord = CHORDS[bar % CHORDS.length];
+    const { beat, meter, chords, picking, scale, rhythms, lead } = song;
+    const bar = Math.floor(step / meter);
+    const i = step % meter;
+    if (bar >= song.bars) { // acorde final, arpegiado
+      const { bass, notes } = chords[0];
+      [bass, ...notes].forEach((note, k) => play(note, time + k * 0.09, k ? 0.16 : 0.32));
+      return false;
+    }
+    const chord = chords[bar % chords.length];
     if (i === 0) {
       play(chord.bass, time, 0.34);
-      pad([chord.notes[0], chord.notes[2]], time, BEAT * 4);
+      pad([chord.notes[0], chord.notes[2]], time, (beat * meter) / 2);
       // Frases de dos compases y dos de descanso, tras una vuelta solo de acompañamiento.
-      rhythm = bar >= 4 && bar % 4 < 2 ? RHYTHMS[Math.floor(random() * RHYTHMS.length)] : null;
+      rhythm = bar >= 4 && bar % 4 < 2 ? rhythms[Math.floor(random() * rhythms.length)] : null;
     }
-    if (i === 4 && random() < 0.6) play(chord.bass + 12, time, 0.16);
-    if (i > 0 || random() < 0.5) play(chord.notes[PICKING[i]], time, between(0.11, 0.17) * (i % 2 ? 0.85 : 1));
+    if (i === meter / 2 && random() < 0.6) play(chord.bass + 12, time, 0.16);
+    const string = picking[i];
+    if (string !== null && (i > 0 || random() < 0.5)) play(chord.notes[string], time, between(0.11, 0.17) * (i % 2 ? 0.85 : 1));
     if (rhythm?.includes(i)) {
-      degree = Math.max(0, Math.min(SCALE.length - 1, degree + Math.round(between(-2, 2))));
-      play(SCALE[degree], time, between(0.2, 0.27));
+      degree = Math.max(0, Math.min(scale.length - 1, degree + Math.round(between(-2, 2))));
+      const marimba = lead === 'marimba';
+      play(scale[degree], time, between(0.2, 0.27) * (marimba ? 0.95 : 1), marimba);
     }
     step++;
+    return true;
+  }
+
+  /** La siguiente sale al azar, sin repetir hasta que hayan sonado todas. */
+  function change() {
+    if (!waiting.length) waiting = SONGS.filter((s) => s !== song);
+    [song] = waiting.splice(Math.floor(random() * waiting.length), 1);
+    step = 0;
+    degree = 2;
+    rhythm = null;
+    onSong(song.name);
   }
 
   return {
@@ -128,10 +155,19 @@ export function createMusic(audio, out, random = Math.random) {
       if (!started) {
         started = true;
         master.gain.setTargetAtTime(VOLUME, now, 1.4);
+        onSong(song.name);
       }
       if (next < now) next = now + 0.1; // primera vez, o al volver de una pausa
-      for (; next < until; next += BEAT / 2) eighth(next + (step % 2) * 0.02);
+      while (next < until) {
+        if (eighth(next + (step % 2) * 0.02)) next += song.beat / 2;
+        else {
+          next += REST;
+          change();
+        }
+      }
     },
+    /** Deja sitio al suspenso. amount: 0..1. */
+    soften(amount) { duck.gain.setTargetAtTime(1 - 0.92 * amount, audio.currentTime, 0.8); },
     setMuted(value) {
       muted = value;
       if (started) master.gain.setTargetAtTime(muted ? 0 : VOLUME, audio.currentTime, muted ? 0.25 : 0.8);

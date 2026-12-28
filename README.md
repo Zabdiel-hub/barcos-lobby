@@ -44,6 +44,10 @@ Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fue
 
 **En móvil o tableta:** palanca para navegar, botones de freno y de pescar. Pescando, mantén el dedo para cargar o recoger, deslízalo para apuntar y suelta para lanzar o ceder. Empieza en calidad Bajo; se cambia arriba a la derecha.
 
+**Logros:** cada especie nueva es un logro. El botón **Logros** enseña las 18 con tu récord de peso y talla. El perfil se guarda en el navegador (`localStorage`): no pasa de un aparato a otro.
+
+**Animales:** casi todas las mañanas pasa una ballena jorobada, sopla y salta fuera del lobby. Cada 3 a 5 noches ronda el barco un cocodrilo americano o un tiburón martillo. No se pescan ni tocan el barco.
+
 El timón necesita que el agua fluya: parado no gira, y marcha atrás el giro se invierte, como en un barco real.
 
 ## Estructura
@@ -76,6 +80,7 @@ water.js, waves.js, ripples.js   Agua
 wake.js               Estela: ecuación de onda en la GPU
 spray.js              Salpicaduras
 sky.js                Hora del día: sol, luna, colores del cielo y si llueve
+plume.js              Soplido y cortinas de agua de la ballena
 rain.js               Lluvia, gotas que rebotan e impactos
 solidMaterial.js      Madera, pintura gastada, lona, cabo y plástico
 mirror.js             Reflejo y refracción a baja resolución
@@ -96,13 +101,23 @@ hud.js                Barra de tensión y avisos
 view/                 Manos, caña, sedal, pez y señuelo en primera persona
 view/fishLooks.js     Silueta, aletas y colores de cada especie
 
+Perfil (src/profile/)
+profile.js            Especies pescadas y récords, guardados en el navegador
+logbook.js            Panel de logros
+
+Animales (src/wildlife/)
+schedule.js           Cuándo aparece cada uno
+beasts.js             Mallas de la ballena, el cocodrilo y el tiburón
+index.js              Cómo se mueven
+
 Sonido (src/audio/)
 sound.js              Agua, coletazos, carrete y botón de música; todo sintetizado
-music.js              Guitarra tranquila generada al vuelo
+music.js, songs.js    Cuatro canciones de guitarra y marimba, generadas al vuelo
+suspense.js           Zumbido y latido cuando ronda un depredador
 sea.js                Mar envolvente, casco y lluvia
 room.js               Eco y volumen de efectos y música
 
-test/                 Tests de la física del barco y de la pesca
+test/                 Tests de la física, la pesca, el cielo, el perfil y los animales
 ```
 
 ## Ajustar la física
@@ -123,8 +138,10 @@ En `src/fishing/settings.js`:
 - **Pez más rápido:** sube `FISH.sprintSpeed`.
 - **Especies:** `weight` en `species.js` marca lo a menudo que pica cada una. `speciesAt(x, z)` en `FishingSystem` permite limitar especies por zona.
 - **Captura:** `LANDING` marca los segundos de cada parte; `hold` es el tiempo que se enseña el pez.
-- **Música:** tecla M o botón «Música». El volumen es `VOLUME` en `music.js`; el ritmo, `BEAT`.
+- **Música:** tecla M o botón «Música». El volumen es `VOLUME` en `music.js`; las canciones están en `songs.js`.
 - **Mar y lluvia:** los volúmenes están en `SEA`, en `sea.js`.
+- **Suspenso:** el volumen es `SUSPENSE.volume`, en `suspense.js`.
+- **Animales:** las horas, probabilidades y noches están en `VISITS`, en `src/wildlife/schedule.js`.
 - **Espera de la picada:** `BITE.minWait` y `BITE.maxWait`, en segundos.
 - **Distancia de lance:** `CAST.minDistance` y `CAST.maxDistance`.
 - **Altura y ángulo de la vista:** `CAMERA_FP.eye` y `CAMERA_FP.basePitch`.
@@ -136,7 +153,7 @@ En `src/fishing/settings.js`:
 
 En `src/visual/settings.js`. Recarga la página para ver los cambios.
 
-Para ver una hora concreta sin esperar, abre el juego con `?hora=0.55` (0 a 1; el atardecer está entre 0.5 y 0.62). Con `?lluvia` llueve todas las tardes y la partida empieza justo antes.
+Para ver una hora concreta sin esperar, abre el juego con `?hora=0.55` (0 a 1; el atardecer está entre 0.5 y 0.62). Con `?lluvia` llueve todas las tardes y la partida empieza justo antes. Con `?animal=ballena`, `?animal=cocodrilo` o `?animal=tiburon` ese animal aparece a los pocos segundos de pulsar Jugar.
 
 | Parámetro | Qué hace |
 | --- | --- |
