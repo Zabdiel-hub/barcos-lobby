@@ -27,13 +27,23 @@
         box.textContent = message + (detail ? ' [' + detail + ']' : '');
         box.hidden = false;
         document.getElementById('loading').hidden = true;
+        clearInterval(timer);
       }
       // Progreso de la carga: nunca una pantalla vacía. src/main.js va diciendo en qué paso está.
       var stage = 'descargando';
-      window.gameStage = function (text) { stage = text; tick(); };
+      window.gameStage = function (text) { stage = text; stageAt = performance.now(); tick(); };
+      window.gameNote = function () {
+        try { if (!window.gameReady) sessionStorage.setItem('barcos.paso', stage); } catch (e) { /* sin almacenamiento */ }
+      };
+      function firstCut() {
+        try { return sessionStorage.getItem('barcos.paso') || ''; } catch (e) { return ''; }
+      }
+      var stageAt = 0;
       function tick() {
         var box = document.getElementById('loading');
         if (window.gameReady) { box.hidden = true; clearInterval(timer); return; }
+        if (document.hidden) stageAt = performance.now(); // en segundo plano la carga se detiene
+        if (performance.now() - stageAt > 30000) window.gameFailed('atascado');
         box.textContent = 'Cargando el juego… ' + stage + ' · ' + Math.round(performance.now() / 1000) + ' s';
       }
       var timer = setInterval(tick, 500);
@@ -43,7 +53,7 @@
         var blocked = /gráficos cortados|sin WebGL/.test(reason);
         showError(blocked
           ? 'El navegador no deja usar los gráficos 3D ahora mismo. Cierra del todo Safari (desliza la app hacia arriba) y vuelve a abrir el juego.'
-          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + ' · v11 · ' + system);
+          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · primero en ' + firstCut() : '') + ' · v12 · ' + system);
       };
       if (location.protocol === 'file:') {
         handled = true;

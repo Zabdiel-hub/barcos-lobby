@@ -85,15 +85,21 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera }) 
      * se cae, se sabe con cuál. stage(texto) devuelve una promesa que deja pintar la pantalla.
      */
     async prepare(stage) {
+      const checked = new Set();
       const run = async (name, compile) => {
         await stage(name);
-        await compile();
-        gl.finish();
+        compile();
+        // Preguntar por el enlace obliga a terminarlo aquí. No usar compileAsync: si la gráfica
+        // no contesta, espera para siempre (en iPhone la carga se quedaba colgada).
+        for (const { program } of renderer.info.programs) {
+          if (!checked.has(program)) gl.getProgramParameter(program, gl.LINK_STATUS);
+          checked.add(program);
+        }
         if (gl.isContextLost()) throw new Error('gráficos cortados');
       };
       const compileScene = (object) => () => {
         renderer.setRenderTarget(post.target);
-        return renderer.compileAsync(object, camera, scene);
+        renderer.compile(object, camera, scene);
       };
       await run('la estela', wake.compile);
       await run('el barco', compileScene(panga.group));

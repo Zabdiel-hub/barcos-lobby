@@ -193,10 +193,10 @@ export function createPost(renderer, shared) {
 
     /** Destino de la escena: los materiales se compilan para él. */
     get target() { return sceneTarget; },
-    async compile() {
-      if (quality.aoSamples) await compilePass(renderer, atmosphere, airTarget);
-      await compilePass(renderer, combine, mixedTarget);
-      await compilePass(renderer, finish, null);
+    compile() {
+      if (quality.aoSamples) compilePass(renderer, atmosphere, airTarget);
+      compilePass(renderer, combine, mixedTarget);
+      compilePass(renderer, finish, null);
     },
 
     render(scene, camera) {

@@ -21,6 +21,7 @@ function firstLoss() {
 function watch(canvas, gl) {
   window.gameLost = () => gl.isContextLost(); // index.html: el error lo explica este corte
   canvas.addEventListener('webglcontextlost', () => {
+    window.gameNote?.(); // recuerda en qué paso fue, para el aviso tras recargar
     // iOS también cierra los gráficos de las pestañas en segundo plano: ahí basta con recargar.
     if (document.hidden) document.addEventListener('visibilitychange', () => location.reload(), { once: true });
     else if (firstLoss()) location.reload();

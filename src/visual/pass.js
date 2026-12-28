@@ -17,7 +17,7 @@ export function runPass(renderer, material, target) {
 export function compilePass(renderer, material, target) {
   mesh.material = material;
   renderer.setRenderTarget(target);
-  return renderer.compileAsync(mesh, camera);
+  renderer.compile(mesh, camera);
 }
 
 export function createPass(fragmentShader, uniforms, defines = {}) {
