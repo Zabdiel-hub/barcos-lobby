@@ -1,0 +1,41 @@
+671 INICIO  Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1
+2816 frames=undefined  lienzo=300x150 cargando=Cargando el juego… error=
+4796 frames=undefined  lienzo=300x150 cargando=Cargando el juego… descargando · 5 s error=
+6796 frames=undefined  lienzo=300x150 cargando=Cargando el juego… descargando · 7 s error=
+8797 frames=undefined  lienzo=300x150 cargando=Cargando el juego… descargando · 9 s error=
+10806 frames=undefined  lienzo=300x150 cargando=Cargando el juego… descargando · 11 s error=
+12803 frames=undefined  lienzo=300x150 cargando=Cargando el juego… descargando · 13 s error=
+14803 frames=undefined  lienzo=300x150 cargando=Cargando el juego… descargando · 15 s error=
+15757 webgl2 true perdido=false Apple GPU
+17715 frames=undefined  lienzo=688x1161 cargando=Cargando el juego… la estela · 18 s error=
+21026 frames=undefined  lienzo=688x1161 cargando=Cargando el juego… el barco · 21 s error=
+23306 frames=1  lienzo=688x1161 cargando=Cargando el juego… primera imagen · 23 s error=
+25314 frames=86 37 FPS 0.0 m/s lienzo=688x1161 cargando=no error=
+27314 frames=194 64 FPS 0.0 m/s lienzo=688x1161 cargando=no error=
+29317 frames=308 54 FPS 0.0 m/s lienzo=688x1161 cargando=no error=
+31318 frames=426 60 FPS 0.0 m/s lienzo=688x1161 cargando=no error=
+33319 frames=524 60 FPS 0.0 m/s lienzo=597x1007 cargando=no error=
+328 INICIO ?cortado Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1
+1721 webgl2 true perdido=true null
+1723 CONTEXTO PERDIDO frames=undefined
+2343 frames=undefined  lienzo=300x150 cargando=Cargando el juego… abriendo los gráficos · 2 s error=
+2388 webgl2 true perdido=true null
+2389 CONTEXTO PERDIDO frames=undefined
+3498 webgl2 true perdido=true null
+3500 CONTEXTO PERDIDO frames=undefined
+4345 frames=undefined  lienzo=300x150 cargando=Cargando el juego… abriendo los gráficos · 4 s error=
+6017 webgl2 true perdido=true null
+6030 CONTEXTO PERDIDO frames=undefined
+6347 frames=undefined  lienzo=300x150 cargando=Cargando el juego… abriendo los gráficos · 6 s error=
+8347 frames=undefined  lienzo=300x150 cargando=Cargando el juego… abriendo los gráficos · 8 s error=
+8963 webgl2 true perdido=true null
+8977 CONTEXTO PERDIDO frames=undefined
+9399 ERROR Error: gráficos cortados al abrir, básico no http://localhost:8000/src/main.js:119
+10349 frames=undefined  lienzo=300x150 cargando=no error=Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software. [Error: gráficos cortados al abrir, básico no · main.js:119 · abriendo los gráficos · v13 · OS 18_6]
+12351 frames=undefined  lienzo=300x150 cargando=no error=Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software. [Error: gráficos cortados al abrir, básico no · main.js:119 · abriendo los gráficos · v13 · OS 18_6]
+14353 frames=undefined  lienzo=300x150 cargando=no error=Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software. [Error: gráficos cortados al abrir, básico no · main.js:119 · abriendo los gráficos · v13 · OS 18_6]
+16356 frames=undefined  lienzo=300x150 cargando=no error=Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software. [Error: gráficos cortados al abrir, básico no · main.js:119 · abriendo los gráficos · v13 · OS 18_6]
+18358 frames=undefined  lienzo=300x150 cargando=no error=Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software. [Error: gráficos cortados al abrir, básico no · main.js:119 · abriendo los gráficos · v13 · OS 18_6]
+20360 frames=undefined  lienzo=300x150 cargando=no error=Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software. [Error: gráficos cortados al abrir, básico no · main.js:119 · abriendo los gráficos · v13 · OS 18_6]
+22362 frames=undefined  lienzo=300x150 cargando=no error=Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software. [Error: gráficos cortados al abrir, básico no · main.js:119 · abriendo los gráficos · v13 · OS 18_6]
+24363 frames=undefined  lienzo=300x150 cargando=no error=Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software. [Error: gráficos cortados al abrir, básico no · main.js:119 · abriendo los gráficos · v13 · OS 18_6]
