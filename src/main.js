@@ -90,3 +90,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+window.gameStarted = true; // index.html deja de intentar reparar la carga

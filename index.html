@@ -32,7 +32,29 @@
       } else if (!document.createElement('canvas').getContext('webgl2')) {
         showError('Este navegador no tiene WebGL 2 disponible. Actualiza el sistema o prueba otro navegador.');
       }
+      // Tras publicar una versión, el navegador puede mezclar módulos viejos guardados con los
+      // nuevos y no arrancar. Se vuelven a descargar todos y se recarga, una sola vez.
+      function repair() {
+        try {
+          if (window.gameStarted || Date.now() - Number(sessionStorage.getItem('repair') || 0) < 60000) return false;
+          sessionStorage.setItem('repair', Date.now());
+        } catch (e) { return false; }
+        var seen = {};
+        function refresh(url) {
+          if (seen[url]) return;
+          seen[url] = true;
+          return fetch(url, { cache: 'reload' }).then(function (r) { return r.text(); }).then(function (code) {
+            var found = code.match(/from '\.[^']+'/g) || [];
+            return Promise.all(found.map(function (m) { return refresh(new URL(m.slice(6, -1), url).href); }));
+          });
+        }
+        var again = function () { location.reload(); };
+        Promise.all([refresh(new URL('src/main.js', location.href).href), fetch('style.css', { cache: 'reload' })]).then(again, again);
+        return true;
+      }
+      var repairing = false;
       addEventListener('error', function (e) {
+        if (repairing || (repairing = repair())) return;
         var file = (e.filename || (e.target && e.target.src) || '').split('/').pop();
         showError('El juego no ha podido arrancar. Recarga la página; si sigue igual, envía este texto.',
           (e.message || 'no se pudo cargar') + (file ? ' · ' + file + ':' + (e.lineno || 0) : ''));
