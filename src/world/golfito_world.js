@@ -8,8 +8,10 @@ import { createArea } from './area.js';
 import { createBirds } from './birds.js';
 import { createCanopyTexture } from './canopy.js';
 import { createFoliage, plantTrees } from './foliage.js';
+import { createForest } from './forest.js';
 import { propRegistry as catalogue } from './golfito_props.js';
 import { createHabitat } from './habitat.js';
+import { createMist } from './mist.js';
 import { loadModel } from './models.js';
 import { smooth } from './noise.js';
 import { createRelief } from './relief.js';
@@ -130,7 +132,8 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
     ...houses.map((h) => [h.x, h.z, 1.7]),
     ...rules.props.filter((p) => p.type.startsWith('pier')).flatMap((p) => p.path.map((q) => [...relief.toWorld(q), 1.6])),
   ];
-  const trees = plantTrees(relief, (x, z) => clear.every(([cx, cz, r]) => Math.hypot(x - cx, z - cz) > r));
+  const keep = (x, z) => clear.every(([cx, cz, r]) => Math.hypot(x - cx, z - cz) > r);
+  const trees = plantTrees(relief, keep);
   // ¿A qué lado de la barrera queda cada árbol?
   for (const exp of map.expansions) {
     if (!exp.gate) continue;
@@ -141,6 +144,8 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
   }
   const foliage = createFoliage(trees, shared, canopy);
   root.add(foliage.group);
+  const forest = createForest(relief, shared, terrain.tiles, (x, z) => clear.every(([cx, cz]) => Math.hypot(x - cx, z - cz) > 1.25));
+  root.add(forest.group, createMist(relief, shared));
 
   const uniforms = { uAbsorption: absorption };
   const fixed = createSolidMaterial(shared, { defines: { TOWN: '' }, uniforms: { ...uniforms, uMap: { value: null } } });
@@ -234,12 +239,13 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
   }
   let dirty = true;
   let turn = 0;
-  let reach = { terrain: [16, 60], trees: [15, 75], props: 110 };
+  let reach = { terrain: [16, 60], trees: [15, 75], forest: 1, props: 110 };
   const seen = (t) => showLockedPreview || !t.expansion || rules.isOpen(t.expansion);
 
   /** Elige el nivel de detalle de todo. all: crea de una vez lo que falte (durante la carga). */
   function detail(x, z, all) {
     terrain.update(x, z, reach.terrain, all);
+    forest.update(x, z, reach.forest, all);
     foliage.update(x, z, reach.trees, seen, dirty);
     let built = false;
     for (const p of pieces) {

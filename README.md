@@ -90,7 +90,7 @@ src/world/            Bahía de Golfito
   golfito_world.js    Montaje, niveles de detalle y desbloqueo
   golfito_props.js    Catálogo de objetos (propRegistry)
   relief.js, area.js  Forma del terreno; zona navegable y choques
-  terrain.js, foliage.js, canopy.js, birds.js   Dibujo
+  terrain.js, foliage.js, forest.js, mist.js, canopy.js, birds.js   Dibujo
   models.js           Lector de .glb y .gltf
 src/input.js          Teclado
 src/look.js           Mirar alrededor al navegar (DRIVE_LOOK: velocidad, límites y vuelta)
@@ -181,6 +181,8 @@ La costa, los cerros, los muelles, los manglares y la Ruta 14 salen de datos rea
 - **Tierra añadida:** a los datos de OpenStreetMap les faltaba el manglar de la punta de arena y dos islotes. `land_extra` los suma con polígonos en metros reales, sacados de un mapa de la zona; `mangrove` los llena de mangle.
 - **Isla Pelícano:** `groves` cubre un islote con una cúpula de árboles (`rise` es su altura) y deja libre la repisa de roca (`clearing`).
 - **Orillas:** al pie de los cerros hay roca y selva hasta el agua; en `beaches` se deja playa. `labels` son nombres que solo salen en el mapa.
+- **Selva de los cerros:** `src/world/forest.js` planta miles de árboles; `SPACING` es la separación y `LEVELS` cuántos se ven según la distancia. En `src/visual/settings.js`, `worldReach.forest` acorta o alarga ese alcance por calidad.
+- **Neblina de las cimas:** `MIST` en `src/world/mist.js`: `low` y `high` son las alturas entre las que se cierra; `amount: 0` la quita.
 - **Expansiones:** la segunda (Isla Pelícano, Kilómetro 5, Bajo Chontales y manglar sur) se abre al pescar 5 especies distintas (`unlock_species`). Desde código: `world.setExpansionUnlocked(id, true)`.
 - **Mapa 2D y medidas:** usa los mismos datos que el mapa 3D. Las distancias son las reales de Golfito; en una prueba de 5,88 km el error fue de 17 m (0,3 %). `metresBetween` en `src/chart/chart.js` da los metros entre dos puntos.
 - **Lo que no es exacto:** la profundidad se estima por la distancia a la orilla, las casas son inventadas y el barco y los objetos son más grandes que a escala. Por eso los m/s de la pantalla no sirven para calcular tiempos sobre el mapa.

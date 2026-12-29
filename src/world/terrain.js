@@ -2,6 +2,7 @@
 import * as THREE from '../three.js';
 import { passMode } from '../visual/solidMaterial.js';
 import { COMMON_GLSL } from '../visual/shared.js';
+import { MIST_GLSL } from './mist.js';
 import { SEA_FLOOR } from './relief.js';
 import { clamp, smooth } from './noise.js';
 
@@ -29,6 +30,7 @@ varying vec4 vLand;
 uniform sampler2D uCanopy;
 uniform int uPass;
 ${COMMON_GLSL}
+${MIST_GLSL}
 void main() {
   if (uPass == 1 && vWorld.y < -0.02) discard;
   vec3 n = normalize(vNormalW);
@@ -42,11 +44,13 @@ void main() {
   float shore = vLand.x + (mid.r - 0.5) * 0.7 + (broad.g - 0.5) * 0.7 + bluff * 0.75 + grove * 0.3;
 
   // Selva: copas a dos tamaños, con huecos oscuros entre ellas.
-  vec4 a = texture(uCanopy, p / 15.0);
-  vec4 b = texture(uCanopy, mat2(0.8, 0.6, -0.6, 0.8) * p / 8.7 + 0.37);
-  vec4 crown = mix(a, b, 0.35 + 0.3 * broad.g);
-  vec3 leaf = mix(vec3(0.018, 0.043, 0.012), vec3(0.06, 0.105, 0.024), crown.a * 0.7 + 0.3 * broad.r);
-  leaf = mix(leaf, vec3(0.115, 0.125, 0.034), ramp(0.8, 0.98, a.a) * 0.6);
+  // En las laderas la textura se proyecta de lado: desde arriba saldría estirada.
+  vec3 side = pow(abs(n), vec3(3.0));
+  side /= side.x + side.y + side.z;
+  vec4 a = texture(uCanopy, p / 12.0) * side.y + texture(uCanopy, vWorld.xy / 12.0) * side.z + texture(uCanopy, vWorld.zy / 12.0) * side.x;
+  vec4 crown = a;
+  vec3 leaf = mix(vec3(0.014, 0.035, 0.011), vec3(0.045, 0.082, 0.021), crown.a * 0.7 + 0.3 * broad.r);
+  leaf = mix(leaf, vec3(0.085, 0.1, 0.03), ramp(0.8, 0.98, a.a) * 0.5);
   leaf *= 0.28 + 0.95 * crown.b;
   leaf *= 0.86 + 0.28 * fine.b;
   vec3 jungleN = normalize(n + vec3(1.0 - 2.0 * crown.r, 0.0, 1.0 - 2.0 * crown.g) * 0.95);
@@ -81,7 +85,7 @@ void main() {
   vec3 v = normalize(cameraPosition - vWorld);
   lit += albedo * uSunColor * wild * pow(max(dot(-v, uSun), 0.0), 3.0) * crown.b * 0.5;
   lit += skyColor(reflect(-v, vec3(0.0, 1.0, 0.0))) * wet * (1.0 - wild) * 0.1;
-  gl_FragColor = vec4(lit, 1.0);
+  gl_FragColor = vec4(hillMist(lit, vWorld), 1.0);
 }`;
 
 export function createTerrain(relief, shared, canopy) {

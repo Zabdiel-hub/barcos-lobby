@@ -126,16 +126,16 @@ export const QUALITY = {
   bajo: {
     megapixels: 0.8, msaa: 0, waterSegments: 96, wakeResolution: 128,
     mirrorScale: 0, aoSamples: 0, fogSteps: 3, spray: 50, rain: 0.45, detailedBoat: false,
-    worldReach: { terrain: [14, 50], trees: [11, 60], props: 90 },
+    worldReach: { terrain: [14, 50], trees: [11, 60], forest: 0.8, props: 90 },
   },
   medio: {
     megapixels: 1.5, msaa: 0, waterSegments: 144, wakeResolution: 192,
     mirrorScale: 0.35, aoSamples: 6, fogSteps: 4, spray: 110, rain: 0.7, detailedBoat: true,
-    worldReach: { terrain: [18, 70], trees: [15, 85], props: 130 },
+    worldReach: { terrain: [18, 70], trees: [15, 85], forest: 1, props: 130 },
   },
   alto: {
     megapixels: 2.2, msaa: 2, waterSegments: 200, wakeResolution: 256,
     mirrorScale: 0.6, aoSamples: 12, fogSteps: 9, spray: 180, rain: 1, detailedBoat: true, mirrorLand: true,
-    worldReach: { terrain: [26, 95], trees: [20, 120], props: 180 },
+    worldReach: { terrain: [26, 95], trees: [20, 120], forest: 1.3, props: 180 },
   },
 };
