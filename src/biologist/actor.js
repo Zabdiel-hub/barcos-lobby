@@ -1,6 +1,7 @@
 // Movimiento del biólogo: posturas de los huesos y una cola de pasos (andar, saltar, sentarse, nadar).
 // No sabe nada de la misión. Puede ir suelto por el mundo o subido al barco.
 import * as THREE from '../three.js';
+import { addOutline, castsShadow } from '../visual/living.js';
 import { createSolidMaterial } from '../visual/solidMaterial.js';
 import { waveHeight } from '../visual/waves.js';
 import { OUTFITS, clamp, createSkeleton, smooth } from './body.js';
@@ -64,7 +65,7 @@ const POSES = {
 export function createActor(view) {
   const { bones, skeleton } = createSkeleton();
   const cover = { value: new THREE.Vector2(1, SIZE) };
-  const material = createSolidMaterial(view.shared, { defines: { PERSON: '', DRY: '' }, uniforms: { uAbsorption: view.absorption, uCover: cover } });
+  const material = createSolidMaterial(view.shared, { defines: { PERSON: '', RIGGED: '', DRY: '', LIVE: '0.6', SHADED: '' }, uniforms: { uAbsorption: view.absorption, uCover: cover } });
   const root = new THREE.Group();
   const lean = new THREE.Group();   // gira alrededor de la cadera
   const holder = new THREE.Group();
@@ -82,6 +83,8 @@ export function createActor(view) {
     mesh.frustumCulled = false; // los huesos lo sacan de su caja
     mesh.layers.enable(1);
     mesh.visible = name === 'tourist';
+    castsShadow(mesh);
+    addOutline(mesh, 0.003);
     holder.add(mesh);
     outfits[name] = mesh;
   }

@@ -1,6 +1,7 @@
 // Manos y antebrazos. Ejes de la caña: +Y hacia la punta, +Z arriba, +X derecha.
 // Medidas reales en metros; el grupo que las contiene las escala a la panga.
 import * as THREE from '../../three.js';
+import { bakeOcclusion } from '../../visual/bake.js';
 import { createBuilder } from '../../visual/geometry.js';
 import { PALETTE as C } from '../../visual/settings.js';
 import { KIND } from '../../visual/solidMaterial.js';
@@ -186,7 +187,7 @@ function buildHand({ fingers, thumb, palm, pad, wrist, sleeve, min, max }) {
   const hi = [0, 1, 2].map((i) => Math.max(...sleeve.map((p) => p[i])) + 0.055);
   hi[1] = cuff[1] + 0.02;
   add(meshField(cloth, lo, hi, 0.006), { color: C.sleeve, glow: 0.15, kind: KIND.shirt, wave: arm });
-  return { geometry: build(), wrist: new THREE.Vector3(...elbowward), arm: new THREE.Vector3(...sub(end, elbowward)) };
+  return { geometry: bakeOcclusion(build(), { views: 16, strength: 0.6 }), wrist: new THREE.Vector3(...elbowward), arm: new THREE.Vector3(...sub(end, elbowward)) };
 }
 
 export const buildRightHand = () => buildHand(RIGHT);

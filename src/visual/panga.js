@@ -191,7 +191,7 @@ function buildRudder() {
 export function createPanga(shared, absorption) {
   const rotation = new THREE.Matrix3();
   const material = createSolidMaterial(shared, {
-    defines: { BOAT: '' },
+    defines: { BOAT: '', SHADED: '' },
     uniforms: {
       uAbsorption: absorption,
       uDecals: { value: createDecalTexture() },

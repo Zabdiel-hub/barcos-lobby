@@ -1,7 +1,10 @@
 // Peces y señuelo. Cada especie se construye al necesitarla: cuerpo, aletas y piel pintada.
 // La malla mide 1 de talla y mira a +Z; nada doblando el cuerpo en el shader.
 import * as THREE from '../../three.js';
+import { bakeOcclusion } from '../../visual/bake.js';
 import { createBuilder, surface } from '../../visual/geometry.js';
+import { addOutline, castsShadow } from '../../visual/living.js';
+import { createRig, limbAt, spineAt } from '../../visual/rig.js';
 import { PALETTE as C } from '../../visual/settings.js';
 import { KIND, createSolidMaterial } from '../../visual/solidMaterial.js';
 import { ROD } from '../settings.js';
@@ -27,13 +30,7 @@ function buildFish(look) {
   const end = look.top[look.top.length - 1][0];
   const w = look.width;
   const half = curve(look.widths ?? [[0, w * 0.22], [0.06, w * 0.55], [0.17, w * 0.92], [0.33, w], [0.58, w * 0.74], [0.8, w * 0.27], [end, w * 0.16]]);
-  // Cuánto se mueve cada parte: los atunes solo la cola; las barracudas, medio cuerpo.
-  const wave = (x, y, z) => {
-    const s = 0.5 - z;
-    const start = lerp(0.12, 0.62, look.stiff);
-    return 0.06 + Math.max(0, (s - start) / (1 - start)) ** 1.5;
-  };
-  const skin = (cell, map = (u, v) => [u, v]) => ({ color: 0xffffff, kind: KIND.fish, wave, decal: (u, v) => inCell(cell, ...map(u, v)) });
+  const skin = (cell, map = (u, v) => [u, v]) => ({ color: 0xffffff, kind: KIND.fish, bone: spineAt, decal: (u, v) => inCell(cell, ...map(u, v)) });
 
   // Cuerpo: el primer anillo se cierra en un punto para que el hocico no quede abierto.
   const body = surface(RINGS, AROUND, (u, v) => {
@@ -95,14 +92,14 @@ function buildFish(look) {
     const lead = sweep * a ** 1.25;
     const trail = notch + (sweep - notch) * a ** 1.5 + 0.02 * (1 - a);
     return [0.006 * Math.sin(y * 9) * u, y * span, zAt(end - 0.022) - lerp(lead, Math.max(lead + 0.002, trail), u)];
-  }), { ...skin('tail'), glow: 0.5 });
+  }), { ...skin('tail'), glow: 0.5, bone: limbAt(2, zAt(end - 0.022), (x, y, z, u) => 0.3 + 0.7 * u) });
 
   for (const side of [-1, 1]) {
     const p = look.pectoral;
     add(surface(14, 6, (u, v) => { // pectorales, algo separadas del cuerpo
       const chord = p.width * (1 - u) ** (p.sickle ? 0.9 : 0.5) * (0.5 + 0.9 * Math.min(1, u * 4 + 0.3)) + 0.002;
       return [side * (half(p.at) * 0.93 + u * p.length * 0.3), p.y - u * p.length * 0.22 - (p.sickle ?? 0) * 0.05 * u * u * p.length + (v - 0.5) * chord, zAt(p.at) - u * p.length * 0.92];
-    }), { ...skin('side'), glow: 0.6, band: (x) => Math.abs(x) - half(p.at) * 0.93 });
+    }), { ...skin('side'), glow: 0.6, bone: limbAt(side < 0 ? 0 : 1, zAt(p.at), (x, y, z, u) => 0.15 + 0.85 * u) });
     const q = look.pelvic;
     add(surface(8, 3, (u, v) => [
       side * (half(q.at) * 0.3 + u * q.length * 0.12),
@@ -115,12 +112,19 @@ function buildFish(look) {
     const middle = (top(s) - bottom(s)) / 2;
     const tall = (top(s) + bottom(s)) / 2;
     const x = half(s) * Math.sqrt(Math.max(0.05, 1 - ((y - middle) / tall) ** 2));
-    const eye = (radius, out, flat, color) => add(new THREE.SphereGeometry(radius, 20, 14).scale(flat, 1, 1).translate(side * (x * 0.93 + out), y, zAt(s)), { color, kind: KIND.gloss, wave });
+    const eye = (radius, out, flat, color) => add(new THREE.SphereGeometry(radius, 20, 14).scale(flat, 1, 1).translate(side * (x * 0.93 + out), y, zAt(s)), { color, kind: KIND.gloss, bone: spineAt });
     eye(r * 1.12, -0.001, 0.3, 0x1a1a18);
     eye(r, 0.0006, 0.36, look.iris);
     eye(r * 0.58, r * 0.3, 0.3, 0x050505);
   }
-  return build();
+  const root = half(look.pectoral.at) * 0.93;
+  const long = look.pectoral.length;
+  return {
+    geometry: bakeOcclusion(build(), { views: 16, strength: 0.6 }),
+    // Dónde nacen y se doblan las pectorales y la cola.
+    limbs: [...[-1, 1].map((side) => ({ at: [side * root, look.pectoral.y, zAt(look.pectoral.at)], joint: [side * (root + long * 0.15), look.pectoral.y - long * 0.11, zAt(look.pectoral.at) - long * 0.46] })),
+      { at: [0, 0, zAt(end - 0.022)], joint: [0, 0, zAt(end - 0.022) - look.tail.notch] }],
+  };
 }
 
 function random(seed) {
@@ -273,22 +277,47 @@ export function createFishMesh(shared, absorption) {
   texture.anisotropy = 4;
   const uniforms = {
     uAbsorption: absorption,
-    uSwim: { value: new THREE.Vector4(0, 0.03, 7, 0) }, // fase, amplitud, ondas por talla, giro
     uSkin: { value: texture },
     uFish: { value: new THREE.Vector2(0.5, 80) },       // plata, escamas por talla
   };
-  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), createSolidMaterial(shared, { defines: { DRY: '', FISH: '' }, uniforms }));
+  const swim = new THREE.Vector4(0, 0.03, 7, 0); // fase, amplitud, ondas por talla, giro
   let look = null;
+  const blank = { at: [0, 0, 0] };
+  const rig = createRig({
+    swim, limbs: [{ ...blank }, { ...blank }, { ...blank }],
+    // Cuánto se mueve cada parte: los atunes solo la cola; las barracudas, medio cuerpo.
+    wave(z) {
+      const start = lerp(0.12, 0.62, look?.stiff ?? 0.5);
+      return 0.06 + Math.max(0, (0.5 - z - start) / (1 - start)) ** 1.5;
+    },
+    bend: (z) => Math.max(0.25 - z, 0) ** 2,
+    pose(turn) {
+      const row = Math.sin(swim.x * 0.37);
+      [-1, 1].forEach((side, k) => { // reman y se pliegan al acelerar
+        turn[k][0].set(0.12 * row, side * (0.25 - 5 * swim.y), side * 0.5 * row);
+        turn[k][1].set(0, 0, side * 0.35 * Math.sin(swim.x * 0.37 - 0.8));
+      });
+      const lag = Math.cos(swim.x - 0.4 * swim.z) * Math.min(0.5, swim.y * 7);
+      turn[2][0].set(0, lag * 0.4, 0);
+      turn[2][1].set(0, lag, 0); // el borde de la cola llega tarde
+    },
+  });
+  const mesh = rig.skin(buildFish(LOOKS.snapper).geometry, createSolidMaterial(shared, { defines: { DRY: '', FISH: '', RIGGED: '', LIVE: '0.8', SHADED: '' }, uniforms }));
+  castsShadow(mesh);
+  const line = addOutline(mesh, 0.003);
   return {
     mesh,
-    uniforms,
+    swim,
     get look() { return look; },
     setShape(id) {
       look = LOOKS[id];
       mesh.geometry.dispose();
-      mesh.geometry = buildFish(look);
+      const { geometry, limbs } = buildFish(look);
+      mesh.geometry = geometry;
+      if (line) line.geometry = geometry;
+      limbs.forEach((limb, k) => Object.assign(rig.limbs[k], limb));
       uniforms.uFish.value.set(look.sheen, look.scales);
-      uniforms.uSwim.value.z = lerp(9.5, 4.5, look.stiff);
+      swim.z = lerp(9.5, 4.5, look.stiff);
     },
     paint() {
       paintSkin(look, canvas);
@@ -298,8 +327,7 @@ export function createFishMesh(shared, absorption) {
 }
 
 export function createCatch(shared, absorption) {
-  const { mesh: fish, uniforms, setShape, paint } = createFishMesh(shared, absorption);
-  const swim = uniforms.uSwim.value;
+  const { mesh: fish, swim, setShape, paint } = createFishMesh(shared, absorption);
   const lure = new THREE.Mesh(buildLure(), createSolidMaterial(shared, { defines: { DRY: '' }, uniforms: { uAbsorption: absorption } }));
   fish.rotation.order = 'YXZ';
   for (const mesh of [fish, lure]) {

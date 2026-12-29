@@ -1,5 +1,6 @@
 // Capa de presentación. Recibe el estado de la simulación en modo lectura y dibuja.
 import * as THREE from '../three.js';
+import { createSoftShadow } from './living.js';
 import { createMirror } from './mirror.js';
 import { createMotion } from './motion.js';
 import { createNoiseTexture } from './noise.js';
@@ -44,6 +45,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, bu
   const spray = createSpray(shared);
   const perimeter = world ? world.root : createPerimeter(shared, absorption, lobby);
   const post = createPost(renderer, shared);
+  const shadow = createSoftShadow(renderer, shared);
   const move = createMotion();
   const rain = createRain(shared);
   const plume = createPlume(shared);
@@ -67,6 +69,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, bu
     mirror.setSize(width, height, preset.mirrorScale);
     post.setSize(width, height, camera);
     spray.setSize(height, camera.fov);
+    shared.uShadeTune.value.w = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
     rain.setSize(width, height, camera.fov);
     plume.setSize(width, height, camera.fov);
     fov = camera.fov;
@@ -97,6 +100,8 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, bu
     scene, shared, absorption, rain, plume, world,
     /** El barco, para montar cosas en él. */
     boat: panga.group,
+    /** Enfoca la sombra suave en otro ser vivo: { x, y, z, radius }, o null para el barco. */
+    focusShadow: shadow.focus,
     /** Hora del ciclo de día, 0..1. */
     get time() { return sky.time; },
     /** Lluvia, 0..1: para el sonido. */
@@ -191,6 +196,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, bu
         fov = camera.fov;
         post.setLens(renderer.domElement.height, fov);
         spray.setSize(renderer.domElement.height, fov);
+        shared.uShadeTune.value.w = (2 * Math.tan((fov * Math.PI) / 360)) / renderer.domElement.height;
         rain.setSize(renderer.domElement.width, renderer.domElement.height, fov);
         plume.setSize(renderer.domElement.width, renderer.domElement.height, fov);
       }
@@ -200,6 +206,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, bu
       wake.update(pose, motion.foam, dt);
       spray.update(pose, motion, dt);
       plume.update(dt);
+      shadow.render(scene, camera, panga.group);
       mirror.render(scene, camera);
       post.render(scene, camera, (depth) => {
         plume.draw(renderer, camera, depth);

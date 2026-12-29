@@ -19,10 +19,10 @@ const KEYS = Object.keys(IDLE);
 const WARM_UP = pickCatch(Math.random, SPECIES.filter((s) => s.id === 'dorado'));
 
 export function createFishingView({ scene, shared, absorption, rain }, lineNodes) {
-  const material = createSolidMaterial(shared, { defines: { DRY: '' }, uniforms: { uAbsorption: absorption } });
+  const material = createSolidMaterial(shared, { defines: { DRY: '', SHADED: '' }, uniforms: { uAbsorption: absorption } });
   const rig = new THREE.Group();
   rig.scale.setScalar(ROD.scale);
-  const rod = createRod(material, (uniforms) => createSolidMaterial(shared, { defines: { DRY: '', ARM: '' }, uniforms: { uAbsorption: absorption, ...uniforms } }));
+  const rod = createRod(material, (uniforms) => createSolidMaterial(shared, { defines: { DRY: '', ARM: '', LIVE: '0.7', SHADED: '' }, uniforms: { uAbsorption: absorption, ...uniforms } }));
   rig.add(rod.pivot);
   for (const mesh of rod.exposed) rain.addObject(mesh, mesh.geometry, 80, { tilts: true });
   rig.visible = false;

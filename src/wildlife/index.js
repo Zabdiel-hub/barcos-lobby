@@ -223,6 +223,7 @@ export function createWildlife({ view, area, habitat, memory, sound, announce })
       }
       if (v.fell && y < -3) return false;
     }
+    view.focusShadow(y > -beast.length * 0.4 ? { x: v.x, y, z: v.z, radius: beast.length * 0.62 } : null);
     mesh.position.set(v.x, y + 0.6 * height(v.x, v.z), v.z);
     mesh.rotation.set(-pitch, v.heading, roll);
     spout(v, dt);
@@ -300,6 +301,8 @@ export function createWildlife({ view, area, habitat, memory, sound, announce })
     swim.x += dt * (croc ? 1.2 + 6 * v.speed : 2.5 + 4 * v.speed);
     swim.y = beast.sway * (croc ? 0.12 + clamp(v.speed / 0.42, 0, 1.1) : 0.7 + 0.4 * v.speed);
     swim.w = -v.turn * 0.32;
+    // Acechando, el cocodrilo entreabre la boca.
+    beast.body.x += ((croc && special ? 0.2 + 0.05 * Math.sin(t * 0.9) : 0.015) - beast.body.x) * (1 - Math.exp(-dt * 1.6));
     mesh.position.set(v.x, y, v.z);
     mesh.rotation.set(0, v.heading, croc ? 0 : -v.turn * 0.16);
     shared.uBeast.value.set(v.x, v.z, Math.sin(v.heading), Math.cos(v.heading));
@@ -361,6 +364,7 @@ export function createWildlife({ view, area, habitat, memory, sound, announce })
         target = visit.menace ?? 0;
         if (!alive) {
           beast.mesh.visible = false;
+          view.focusShadow(null);
           shared.uBeastLook.value.w = 0;
           visit = null;
           target = 0;

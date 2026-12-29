@@ -222,14 +222,14 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
   for (const l of map.limits) fence(null, l.from, l.to);
   for (const exp of map.expansions) if (exp.gate) fence(exp.id, exp.gate.from, exp.gate.to);
 
-  const birds = createBirds(shared, [
+  const birds = createBirds(shared, absorption, [
     ...rules.zones.map((z) => ({ x: z.x, z: z.z, radius: 4.5, height: 3.4, count: 7, expansion: z.expansion })),
     ...rules.props.filter((p) => p.type === 'bird_island_cluster').map((p) => {
       const [x, z] = relief.toWorld(p.pos);
       return { x, z, radius: 6, height: 5, count: 9, expansion: p.expansion };
     }),
     { x: 0, z: -8, radius: 9, height: 6.5, count: 6, expansion: map.expansions[0].id },
-  ]);
+  ], rules.props.flatMap((p) => (p.perches ?? []).map((b) => ({ ...b, expansion: p.expansion }))));
   root.add(birds.group);
 
   function refresh() {
@@ -245,6 +245,7 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
   /** Elige el nivel de detalle de todo. all: crea de una vez lo que falte (durante la carga). */
   function detail(x, z, all) {
     terrain.update(x, z, reach.terrain, all);
+    birds.update(x, z);
     forest.update(x, z, reach.forest, all);
     foliage.update(x, z, reach.trees, seen, dirty);
     let built = false;

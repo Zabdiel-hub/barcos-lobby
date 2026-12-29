@@ -5,6 +5,7 @@ import { createBuilder, rod as cylinder, rope } from '../../visual/geometry.js';
 import { PALETTE as C } from '../../visual/settings.js';
 import { KIND } from '../../visual/solidMaterial.js';
 import { ROD } from '../settings.js';
+import { addOutline, castsShadow } from '../../visual/living.js';
 import { buildLeftHand, buildRightHand } from './hands.js';
 
 const RINGS = 48;
@@ -120,6 +121,8 @@ function buildWrap() {
 function createArm({ geometry, wrist, arm }, createMaterial) {
   const bend = new THREE.Matrix3();
   const mesh = new THREE.Mesh(geometry, createMaterial({ uBend: { value: bend }, uWrist: { value: wrist } }));
+  castsShadow(mesh);
+  addOutline(mesh, 0.0012);
   const rest = arm.clone().normalize();
   const want = new THREE.Vector3();
   const turn = new THREE.Quaternion();
@@ -159,6 +162,7 @@ export function createRod(material, createArmMaterial) {
   const left = leftArm.mesh;
   const handle = new THREE.Mesh(buildHandle(), material);
   pivot.add(handle, rotor, rightArm.mesh, crank, left, blank, guides, wraps);
+  for (const mesh of [handle, rotor, crank]) mesh.traverse(castsShadow);
   const elbow = new THREE.Vector3();
 
 

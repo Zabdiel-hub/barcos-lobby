@@ -1,6 +1,8 @@
 // Cuerpo del biólogo: una malla con huesos por vestuario (turista y buzo), en metros reales.
 // De pie en el origen, mirando a +z y con los brazos caídos. Cada pieza dice a qué huesos sigue.
 import * as THREE from '../three.js';
+import { blend, limb, meshField } from '../fishing/view/sdf.js';
+import { bakeOcclusion } from '../visual/bake.js';
 import { box, createBuilder, rod, rope, surface } from '../visual/geometry.js';
 import { KIND } from '../visual/solidMaterial.js';
 
@@ -101,11 +103,12 @@ function trunkAt(y, a, out = 0) {
   return [s * k * (rx + out), y, cz + c * k * (rz + out) + spine];
 }
 
-const SKIN = tone('#ad7d60');
-const TAN = tone('#a06a4c');
-const HAIR = tone('#8d8579');
+const SKIN = tone('#c68f6f');
+const TAN = tone('#b0724f');
+const HAIR = tone('#a19a8e');
+const STUBBLE = tone('#7f7468');
 const C = {
-  shirt: '#4d84a3', tank: '#cfc5a8', shorts: '#8f7d5a', hat: '#c9c0a8', band: '#a5977a', leather: '#4a2f1f',
+  shirt: '#4d84a3', tank: '#cfc5a8', shorts: '#8f7d5a', hat: '#d8d1be', band: '#b9ac8c', leather: '#4a2f1f',
   metal: '#a9a9a6', black: '#17181a', white: '#cfcdc6', sole: '#8f8a80', pack: '#48573a', packDark: '#2c3524',
   suit: '#14181c', panel: '#1f4a63', tank2: '#b0a23c', fin: '#1c2a30',
 };
@@ -129,100 +132,144 @@ function dresser() {
       const geometry = build();
       geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(index, 4));
       geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4));
-      return geometry;
+      return bakeOcclusion(geometry, { strength: 0.7 });
     },
   };
 }
 
-/** Cabeza: cráneo, cara esculpida, ojos, orejas, cejas, barba corta y sonrisa. */
+/** Distancia aproximada a un elipsoide centrado en c con radios r. */
+function egg(x, y, z, c, r) {
+  const [a, b, d] = [(x - c[0]) / r[0], (y - c[1]) / r[1], (z - c[2]) / r[2]];
+  const k = Math.hypot(a, b, d);
+  return (k * (k - 1)) / Math.max(1e-6, Math.hypot(a / r[0], b / r[1], d / r[2]));
+}
+const carve = (d, hole, k) => -blend(-d, hole, k);
+const SMILE = 0.027; // media boca
+const lipLine = (x) => -0.0615 + 7.5 * x * x;
+const mouthOpen = (x) => 0.0062 * Math.sqrt(Math.max(0, 1 - (x / SMILE) ** 2));
+/** Cabeza como campo de distancias, relativa a su centro: hueso, músculo y piel fundidos. */
+function skull(x0, y, z) {
+  const x = Math.abs(x0);
+  let d = blend(egg(x, y, z, [0, 0.03, -0.008], [0.0745, 0.089, 0.094]), egg(x, y, z, [0, -0.022, 0.026], [0.062, 0.084, 0.06]), 0.03);
+  d = blend(d, limb(x, y, z, [0.049, -0.052, -0.004, 0.016], [0.016, -0.094, 0.056, 0.0165]), 0.028); // mandíbula
+  d = blend(d, limb(x, y, z, [0, -0.098, 0.066, 0.0145], [0.01, -0.097, 0.064, 0.0145]), 0.014);      // mentón
+  d = blend(d, limb(x, y, z, [0.05, -0.008, 0.04, 0.013], [0.036, -0.03, 0.062, 0.0165]), 0.018);     // pómulo que sube al sonreír
+  d = blend(d, limb(x, y, z, [0.01, 0.027, 0.079, 0.0085], [0.047, 0.027, 0.058, 0.0085]), 0.014);    // arco de las cejas
+  d = blend(d, egg(x, y, z, [0, -0.06, 0.062], [0.036, 0.03, 0.029]), 0.016);                         // boca
+  d = carve(d, Math.hypot(x - 0.031, y - 0.01, z - 0.094) - 0.0165, 0.012);                            // cuencas
+  d = blend(d, limb(x, y, z, [0, 0.02, 0.084, 0.0062], [0, -0.02, 0.105, 0.0082]), 0.012);            // nariz
+  d = blend(d, Math.hypot(x, y + 0.0235, z - 0.105) - 0.0098, 0.007);
+  d = blend(d, egg(x, y, z, [0.0115, -0.0275, 0.0935], [0.0068, 0.0066, 0.0095]), 0.005);              // aletas
+  d = carve(d, Math.hypot(x - 0.006, y + 0.0355, (z - 0.099) * 0.7) - 0.003, 0.003);
+  d = carve(d, limb(x, y, z, [0.0195, -0.026, 0.098, 0.0032], [0.0365, -0.056, 0.079, 0.0026]), 0.009); // surco de la sonrisa
+  const lips = Math.max(Math.abs(y - lipLine(x)) - mouthOpen(x), x - SMILE, 0.074 - z);
+  return carve(d, lips, 0.003);
+}
+/** Punto de la cara visto de frente en (x, y). */
+function onFace(x, y, out = 0) {
+  let z = 0.15;
+  for (let i = 0; i < 40; i++) z -= skull(x, y, z) * 0.8;
+  return [x, y, z + out];
+}
+
+/** Cabeza: cara modelada, ojos con párpados, orejas, cejas de pelo, barba canosa y sonrisa. */
 function addHead(put, { hat }) {
-  const cx = 0;
   const cy = 1.635;
   const cz = 0.012;
   const kind = KIND.skin;
   const follow = only('head');
-  const face = (u, v) => {
-    const a = (u - 0.5) * TAU; // 0 = nariz
-    const b = v * Math.PI;
-    const dx = Math.sin(a) * Math.sin(b);
-    const dy = Math.cos(b);
-    const dz = Math.cos(a) * Math.sin(b);
-    const low = smooth(0.1, -0.75, dy);
-    let x = dx * 0.077 * (1 - 0.3 * low * low);
-    const y = dy * 0.119;
-    let z = dz * (dz > 0 ? 0.092 - 0.004 * low : 0.1 * (1 - 0.42 * low));
-    if (dz > 0) {
-      const front = smooth(0, 0.35, dz);
-      const nose = smooth(0.026, -0.022, y) * smooth(-0.044, -0.032, y);
-      z += front * (0.026 * nose * bump(x, 0, 0.0085 + 0.005 * nose) + 0.006 * bump(y, 0.012, 0.02) * bump(x, 0, 0.009));
-      z += front * 0.007 * bump(y, -0.03, 0.007) * bump(Math.abs(x), 0.012, 0.007);  // aletas
-      z -= front * 0.0105 * bump(Math.abs(x), 0.031, 0.015) * bump(y, 0.011, 0.012);  // cuencas
-      z += front * 0.005 * bump(y, 0.029, 0.009) * bump(Math.abs(x), 0.03, 0.022);    // cejas
-      z += front * 0.005 * bump(Math.abs(x), 0.044, 0.016) * bump(y, -0.022, 0.016);  // pómulos
-      z += front * 0.006 * bump(y, -0.061, 0.014) * bump(x, 0, 0.026);                // boca
-      z += front * 0.009 * bump(y, -0.101, 0.014) * bump(x, 0, 0.022);                // mentón
-    }
-    if (dy < -0.55 && dz < 0.2) x *= 1 - 0.12 * smooth(-0.55, -1, dy);
-    return [cx + x, cy + y, cz + z];
-  };
-  const lip = tone('#8a4436');
-  put(surface(72, 60, face), {
-    kind, decal: () => [0, 0],
+  const plain = () => [0, 0];
+  const place = (p) => [p[0], p[1] + cy, p[2] + cz];
+  const grain = (x, y, z) => 0.5 + 0.5 * Math.sin(x * 2100 + 5 * Math.sin(y * 900)) * Math.sin(y * 1900 + 4 * Math.sin(z * 1100));
+  put(meshField(skull, [-0.086, -0.124, -0.112], [0.086, 0.126, 0.126], 0.0029).translate(0, cy, cz), {
+    kind, decal: plain, band: (x, y, z) => (z - cz > 0.05 ? 0.8 * bump(Math.abs(x), 0.04, 0.016) * bump(y - cy, -0.026, 0.016) + 0.8 * bump(x, 0, 0.011) * bump(y - cy, -0.024, 0.012) : 0),
     tint(px, py, pz) {
-      const x = Math.abs(px - cx);
+      const x = Math.abs(px);
       const y = py - cy;
-      const front = smooth(0.03, 0.06, pz - cz);
-      let c = mix(SKIN, TAN, 0.5 * bump(x, 0.04, 0.018) * bump(y, -0.02, 0.02) + 0.6 * bump(x, 0, 0.014) * bump(y, -0.03, 0.012));
-      // Barba canosa de unos días.
-      const beard = smooth(-0.036, -0.056, y + 0.28 * Math.max(0, x - 0.03)) * smooth(-0.06, -0.01, pz - cz);
-      c = mix(c, HAIR, 0.5 * beard);
-      c = mix(c, HAIR.map((v) => v * 0.55), 0.9 * front * bump(y - 0.1 * (0.035 - x), 0.03, 0.0052) * smooth(0.008, 0.014, x) * smooth(0.056, 0.048, x));
-      // Sonrisa: labios y dientes en arco.
-      const arc = y + 0.0635 - 7 * x * x;
-      const wide = smooth(0.027, 0.02, x) * front;
-      c = mix(c, lip, wide * bump(arc, 0, 0.0062));
-      c = mix(c, [0.5, 0.46, 0.4], 0.9 * wide * smooth(0.0032, 0.0018, Math.abs(arc)) * smooth(0.02, 0.014, x));
-      // Nuca y patillas.
-      const sides = smooth(0.02, -0.012, pz - cz) * smooth(-0.075, -0.045, y) + smooth(0.058, 0.07, y);
-      return mix(c, HAIR, clamp(sides, 0, 1) * 0.95);
+      const z = pz - cz;
+      const front = smooth(0.03, 0.06, z);
+      let c = mix(SKIN, TAN, 0.35 * smooth(0.02, 0.05, y));
+      // Barba canosa de unos días: mejillas bajas, bigote y mentón.
+      const beard = Math.max(smooth(-0.04, -0.062, y + 0.45 * Math.max(0, 0.05 - x) * smooth(0.02, 0.05, x)) * smooth(-0.03, 0.005, z), bump(y, -0.045, 0.007) * smooth(0.03, 0.022, x) * front);
+      c = mix(c, STUBBLE, beard * (0.3 + 0.4 * grain(px, py, pz)));
+      if (x < SMILE && z > 0.06 && Math.abs(y - lipLine(x)) < mouthOpen(x) + 0.0008 && z < onFace(x, lipLine(x) + 0.013)[2] - 0.003) return [0.05, 0.015, 0.013];
+      // Patas de gallo.
+      c = mix(c, TAN, 0.6 * bump(x, 0.055, 0.006) * smooth(0.2, 0.9, Math.cos((y - 0.008) * 1100)) * bump(y, 0.008, 0.009));
+      if (Math.hypot(x - 0.006, y + 0.035) < 0.003 && z > 0.09) return [0.08, 0.03, 0.02];
+      return mix(c, HAIR, clamp(smooth(0.022, 0.0, z) * smooth(-0.05, -0.02, y) + smooth(0.07, 0.085, y), 0, 1) * 0.9);
     },
-    ao: (px, py, pz) => 1 - 0.35 * bump(Math.abs(px), 0.03, 0.013) * bump(py - cy, 0.012, 0.01) * smooth(0.03, 0.06, pz - cz) - 0.4 * smooth(-0.09, -0.118, py - cy),
+    ao: () => 1.25,
   }, follow);
+  // Labios y dientes.
+  const arc = (side, out) => Array.from({ length: 13 }, (_, i) => {
+    const x = (i / 6 - 1) * (SMILE + 0.001);
+    return place(onFace(x, lipLine(x) + side * (mouthOpen(x) + 0.002), out));
+  });
+  for (const side of [-1, 1]) put(rope(arc(side, -0.0016), side > 0 ? 0.0025 : 0.0032, 30, 8), { color: '#b0705a', kind, decal: plain, ao: 1.1 }, follow);
+  put(surface(36, 4, (u, v) => {
+    const x = (u - 0.5) * 2 * (SMILE - 0.002);
+    const z = onFace(x, lipLine(x) + mouthOpen(x) + 0.004)[2] - 0.0055 + 0.0007 * Math.abs(Math.sin(u * Math.PI * 9));
+    return place([x, lipLine(x) + mouthOpen(x) + 0.001 - v * Math.min(0.0088, 1.7 * mouthOpen(x)), z]);
+  }), { color: '#d9d2c2', kind: KIND.gloss, ao: 1.2 }, follow);
+  const strand = (points, r, k) => put(rope(points.map(place), r, 5, 4), { color: ['#a39a8c', '#b8af9f', '#8a8173'][k % 3], kind: KIND.shirt, wave: 1 }, follow);
   for (const s of [-1, 1]) {
-    // Ojos: blanco, iris y pupila según el ángulo; párpado de piel por arriba.
-    const ex = s * 0.0305;
-    const ey = cy + 0.011;
-    const ez = cz + 0.0705;
-    put(ball(0.0118, ex, ey, ez, 1, 1, 1, 24), {
-      kind: KIND.gloss,
+    // Ojo: globo con iris y pupila; párpados con borde y bolsa debajo.
+    const [ex, ey, ez] = place([s * 0.031, 0.0095, 0.0715]);
+    const R = 0.0122;
+    put(new THREE.SphereGeometry(R, 40, 40).rotateX(Math.PI / 2).translate(ex, ey, ez), {
+      kind: KIND.gloss, ao: 1.15,
       tint(x, y, z) {
-        const r = Math.hypot(x - ex, y - ey) / 0.0118;
-        if (z < ez) return SKIN;
-        if (y - ey > 0.0036 || y - ey < -0.0046) return mix(SKIN, TAN, 0.7);
-        return r < 0.24 ? [0.004, 0.004, 0.004] : r < 0.52 ? [0.08, 0.1, 0.09] : [0.4, 0.37, 0.33];
+        const r = z > ez ? Math.hypot(x - ex, y - ey) / R : 1;
+        const iris = mix([0.13, 0.2, 0.22], [0.05, 0.07, 0.08], smooth(0.32, 0.46, r));
+        return r < 0.2 ? [0.004, 0.004, 0.005] : mix(iris, [0.62, 0.57, 0.52], smooth(0.44, 0.5, r));
       },
     }, follow);
-    put(new THREE.TorusGeometry(0.0155, 0.0055, 8, 18).scale(0.55, 1.25, 1).rotateY(s * 1.25).translate(s * 0.08, cy - 0.004, cz - 0.012), { color: '#a27153', kind, decal: () => [0, 0] }, follow);
-    put(ball(0.014, s * 0.076, cy - 0.004, cz - 0.01, 0.5, 1.2, 0.9), { color: '#8d5c42', kind, decal: () => [0, 0], ao: 0.7 }, follow);
+    const lid = (up) => put(surface(26, 9, (u, v) => {
+      const az = (u - 0.5) * 2.7 * up;
+      const edge = up * (up > 0 ? 0.4 : 0.3) * Math.max(0, Math.cos(az * 1.12)) - 0.05 * s * az * 0.5;
+      const el = v === 0 ? edge : edge + (up * 1.35 - edge) * ((v * 9 - 1) / 8);
+      const r = v === 0 ? R + 0.0001 : R + 0.0016 + 0.0008 * bump(v, 0.55, 0.2);
+      return [ex + Math.sin(az) * Math.cos(el) * r, ey + Math.sin(el) * r, ez + Math.cos(az) * Math.cos(el) * r];
+    }), { kind, decal: plain, tint: (x, y, z, u, v) => mix(SKIN, mix(TAN, [0.05, 0.03, 0.02], up > 0 ? 0.6 : 0.12), smooth(0.24, 0.05, v)), ao: 1.1 }, follow);
+    lid(1);
+    lid(-1);
+    // Cejas pelo a pelo, y mechones de sien.
+    for (let i = 0; i < 30; i++) {
+      const t = i / 29;
+      const x = 0.013 + 0.037 * t;
+      const y = 0.0265 + 0.006 * Math.sin(t * 2.5) + 0.0028 * Math.sin(i * 7.3);
+      const long = 0.0085;
+      strand([onFace(s * x, y, 0), onFace(s * (x + long * 0.5), y + 0.0022 * (1 - t), 0.0014), onFace(s * (x + long), y + 0.002 * (1 - 2 * t), 0)], 0.00065, i);
+    }
+    // Oreja: pabellón, antihélix, lóbulo y trago.
+    const ear = (g) => g.rotateY(s * 1.2).translate(s * 0.0775, cy - 0.006, cz - 0.014);
+    const skin = { color: '#c08667', kind, decal: plain };
+    put(ear(new THREE.TorusGeometry(0.0155, 0.0036, 10, 34).scale(0.72, 1.3, 1.2).translate(0, 0.002, 0.003)), skin, follow);
+    put(ear(new THREE.TorusGeometry(0.0085, 0.0028, 8, 26, 4.4).rotateZ(-1).scale(0.75, 1.3, 1).translate(0, 0.002, 0.0015)), skin, follow);
+    put(ear(ball(0.0145, 0, 0.001, -0.002, 0.74, 1.3, 0.3, 24)), { ...skin, color: '#96604a', ao: 0.7 }, follow);
+    put(ear(ball(0.006, 0, -0.018, 0.002, 0.95, 1, 0.6, 16)), skin, follow);
   }
-  // Pelo corto por detrás y a los lados.
-  put(surface(40, 22, (u, v) => {
-    const a = Math.PI + (u - 0.5) * 3.7;
-    const b = 0.08 + v * 1.78;
-    const wave = 0.0022 * Math.sin(a * 23 + v * 9) + 0.0016 * Math.sin(a * 41 - v * 17);
-    const r = 0.007 * smooth(1, 0.82, v) * smooth(0, 0.06, Math.min(u, 1 - u)) + wave;
-    return [Math.sin(a) * Math.sin(b) * (0.077 + r), cy + Math.cos(b) * (0.119 + r), cz + Math.cos(a) * Math.sin(b) * (0.1 + r)];
-  }), { kind: KIND.rope, tint: (x, y) => HAIR.map((v) => v * (0.8 + 0.3 * smooth(1.55, 1.7, y))) }, follow);
+  // Pelo corto por detrás y a los lados, con mechones finos.
+  put(surface(150, 24, (u, v) => {
+    const a = Math.PI + (u - 0.5) * 3.5;
+    const b = 0.08 + v * (1.9 + 0.05 * Math.sin(a * 31) + 0.04 * Math.sin(a * 47));
+    const edge = smooth(1, 0.8, v) * smooth(0, 0.05, Math.min(u, 1 - u));
+    const r = 0.0055 * edge + 0.0011 * Math.sin(a * 58 + 3 * Math.sin(v * 9)) * edge - 0.0012;
+    return place([Math.sin(a) * Math.sin(b) * (0.0745 + r), 0.03 + Math.cos(b) * (0.089 + r), -0.008 + Math.cos(a) * Math.sin(b) * (0.094 + r)]);
+  }), { kind: KIND.shirt, wave: 1, tint: (x, y, z, u, v) => HAIR.map((c) => c * (0.72 + 0.3 * Math.sin(u * 420 + 4 * Math.sin(v * 11)) ** 2)) }, follow);
   if (!hat) return;
-  // Sombrero de pescador: copa, cinta y ala que cae.
-  const brim = (r, y) => (a) => [Math.sin(a) * r * 0.94, y + 0.018 + 0.004 * Math.sin(a * 3 + 0.6), cz - 0.004 + Math.cos(a) * r * 1.08];
-  const rings = [[0.002, 1.788], [0.045, 1.787], [0.074, 1.778], [0.083, 1.765], [0.09, 1.728], [0.094, 1.7], [0.098, 1.688], [0.124, 1.668], [0.15, 1.648], [0.153, 1.644], [0.148, 1.643], [0.12, 1.66], [0.092, 1.678]];
-  put(surface(44, rings.length - 1, (u, v) => {
-    const [r, y] = rings[Math.round(v * (rings.length - 1))];
-    return brim(r, y)(u * TAU);
+  // Sombrero de pescador: copa blanda con arrugas, cinta y ala pespunteada que cae.
+  const rim = new THREE.CatmullRomCurve3([[0.001, 0.146], [0.045, 0.146], [0.071, 0.138], [0.083, 0.122], [0.089, 0.09], [0.0925, 0.066], [0.096, 0.055], [0.12, 0.041], [0.147, 0.022], [0.1535, 0.015], [0.1495, 0.0145], [0.12, 0.034], [0.093, 0.049]].map(([r, y]) => new THREE.Vector3(r, y, 0)));
+  put(surface(96, 48, (u, v) => {
+    const { x: r, y } = rim.getPoint(v);
+    const a = u * TAU;
+    const soft = 0.0022 * Math.sin(a * 3 + 0.6) + 0.0014 * Math.sin(a * 7 + v * 9);
+    const wide = r + (v < 0.4 ? soft : 0);
+    return [Math.sin(a) * wide * 0.95, cy + 0.017 + y + soft + 0.006 * Math.abs(Math.sin(a)) * smooth(0.1, 0.15, r), cz - 0.006 + Math.cos(a) * wide * 1.08];
   }), {
-    kind: KIND.shirt, tint: (x, y, z, u, v) => tone(v > 0.38 && v < 0.5 ? C.band : C.hat).map((c) => c * (v > 0.8 ? 0.62 : 1)),
-    ao: (x, y, z, u, v) => (v > 0.76 ? 0.5 : 1),
+    kind: KIND.shirt,
+    tint: (x, y, z, u, v) => tone(v > 0.37 && v < 0.47 ? C.band : C.hat).map((c) => c * (v > 0.77 ? 0.8 : 1) * (v > 0.52 && v < 0.74 ? 0.9 + 0.1 * Math.abs(Math.cos(v * 90)) : 1)),
+    ao: (x, y, z, u, v) => (v > 0.77 ? 0.7 : 1.05),
   }, follow);
 }
 
@@ -271,7 +318,7 @@ function limbs(put, armStyle, legStyle, out = 0, from = 0) {
 
 function buildTourist() {
   const { put, build } = dresser();
-  const skin = { color: '#ad7d60', kind: KIND.skin, decal: () => [0, 0] };
+  const skin = { color: '#c68f6f', kind: KIND.skin, decal: () => [0, 0] };
   addHead(put, { hat: true });
   put(loft([[0, 1.43, -0.014], [0, 1.5, -0.01], [0, 1.585, 0.008]], (v) => [0.066 - 0.013 * smooth(0, 0.6, v), 0.063 - 0.008 * smooth(0, 0.6, v)], 22, 10), { ...skin, ao: (x, y) => 1 - 0.45 * smooth(1.5, 1.55, y) }, nape);
   // Pecho a la vista por el escote.

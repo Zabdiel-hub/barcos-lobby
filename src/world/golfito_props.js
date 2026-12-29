@@ -283,6 +283,7 @@ function bird_island_cluster(p, { toWorld, M, relief }) {
   });
   return {
     obstacles: rocks.map((r) => capsule(r.x, r.z, r.x, r.z, r.r * 1.05)),
+    perches: rocks.slice(0, 4).map((r) => ({ x: r.x, y: r.r * 0.29 - 0.03, z: r.z, yaw: 0.8 + 1.1 * Math.sin(r.seed * 2.1), size: 1.35 * M })),
     pieces: [{
       x, z,
       build(near) {
@@ -308,18 +309,11 @@ function bird_island_cluster(p, { toWorld, M, relief }) {
             },
             kind: KIND.concrete, ao: (px, py) => 0.55 + 0.45 * Math.min(1, Math.max(0, py / (rock.r * 0.5))),
           });
-          if (near && rock.seed < 3) pelican(kit(b, place(rock.x, rock.r * 0.36, rock.z, rock.seed * 2.1, M)));
         }
         return b.build();
       },
     }],
   };
-}
-function pelican(add) {
-  add(new THREE.SphereGeometry(0.3, 12, 9).scale(0.8, 0.85, 1.5).rotateX(-0.45).translate(0, 0.55, 0), { color: 0x5a5148, kind: KIND.cloth });
-  add(rope([[0, 0.7, 0.32], [0, 1.0, 0.5], [0, 1.25, 0.36], [0, 1.36, 0.46]], 0.07, 8, 7), { color: 0x9c9484, kind: KIND.cloth });
-  add(new THREE.SphereGeometry(0.1, 9, 7).scale(1, 1, 1.3).translate(0, 1.38, 0.52), { color: 0xa9a08a, kind: KIND.cloth });
-  add(new THREE.ConeGeometry(0.06, 0.5, 6).rotateX(Math.PI * 0.68).translate(0, 1.2, 0.76), { color: 0x9a7f4e, kind: KIND.plastic });
 }
 
 /** Casa de madera con techo de zinc. */

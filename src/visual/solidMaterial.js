@@ -29,20 +29,23 @@ varying vec3 vWorld;
 varying vec3 vLocal;
 varying vec2 vKind;
 varying float vSeed;
-#ifdef FISH
-  uniform vec4 uSwim; // fase, amplitud, ondas por talla, giro
-#endif
-#ifdef BEAST
-  uniform vec4 uSwim; // fase, amplitud, ondas por largo, arco
-  uniform vec2 uBody; // 1 = ondula en vertical (ballena), giro de las pectorales
-#endif
 #ifdef BIRD
   uniform vec4 uHead;    // giro, cabeceo, pico abierto, párpado
   uniform float uBreath;
   vec2 turn(vec2 p, float a) { return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)); }
 #endif
-#ifdef PERSON
+#ifdef RIGGED
   #include <skinning_pars_vertex>
+#endif
+#ifdef GULL
+  attribute vec4 aFlight; // radio, altura, fase, velocidad
+  vec2 hinge(vec2 p, float a) { return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)); }
+#endif
+#ifdef OUTLINE
+  uniform vec2 uOutline; // px, grosor máximo en el mundo
+#endif
+#ifdef OUTLINE
+  uniform vec4 uShadeTune;
 #endif
 #ifdef ARM
   uniform mat3 uBend;  // giro del antebrazo respecto a la mano
@@ -53,22 +56,7 @@ ${COMMON_GLSL}
 void main() {
   vec3 p = position;
   vec3 n = normal;
-  #ifdef FISH
-    // Onda que recorre el cuerpo hacia la cola, más el arco del giro. La normal acompaña.
-    float phase = uSwim.x + p.z * uSwim.z;
-    float back = max(0.25 - p.z, 0.0);
-    p.x += aSurface.w * sin(phase) * uSwim.y + uSwim.w * back * back;
-    float slope = aSurface.w * cos(phase) * uSwim.z * uSwim.y - 2.0 * uSwim.w * back;
-    n.z -= slope * n.x;
-    p.y += max(aSurface.z, 0.0) * sin(uSwim.x * 0.37) * 0.55; // pectorales
-  #elif defined(BEAST)
-    float phase = uSwim.x + p.z * uSwim.z;
-    float shift = aSurface.w * sin(phase) * uSwim.y + uSwim.w * p.z * p.z;
-    float slope = aSurface.w * cos(phase) * uSwim.z * uSwim.y + 2.0 * uSwim.w * p.z;
-    p.y += max(aSurface.z, 0.0) * uBody.y;
-    if (uBody.x > 0.5) { p.y += shift; n.z -= slope * n.y; }
-    else { p.x += shift; n.z -= slope * n.x; }
-  #elif defined(BIRD)
+  #if defined(BIRD)
     if (aDecal.x < -1.5 && aDecal.x > -2.5) { // la mandíbula gira en la comisura
       p.yz = turn(p.yz - vec2(0.945, 0.24), -uHead.z * aSurface.z) + vec2(0.945, 0.24);
     } else {
@@ -80,11 +68,34 @@ void main() {
     n.zy = turn(n.zy, uHead.y * aSurface.w);
     p.zx = turn(p.zx - vec2(0.12, 0.0), uHead.x * aSurface.w) + vec2(0.12, 0.0); // cada altura del cuello, su parte
     n.zx = turn(n.zx, uHead.x * aSurface.w);
-  #elif defined(PERSON)
+  #elif defined(RIGGED)
     #include <skinbase_vertex>
     mat4 bones = bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY) * bindMatrix;
     p = (bones * vec4(p, 1.0)).xyz;
     n = mat3(bones) * n;
+  #elif defined(GULL)
+    // Alas con hombro y muñeca: baten a ratos y planean el resto. El cuerpo sube cuando el ala baja.
+    float beat = ramp(0.1, 0.5, sin(uTime * 0.5 + aFlight.z * 30.0));
+    float swing = uTime * 7.5 + aFlight.z * 50.0;
+    float side = p.x < 0.0 ? -1.0 : 1.0;
+    float inner = 0.1 + beat * 0.62 * sin(swing);
+    float outer = -0.2 + beat * (0.55 * sin(swing - 1.1) - 0.1);
+    float hand = ramp(0.36, 0.5, abs(p.x)) * aSurface.w;
+    vec2 q = vec2(abs(p.x), p.y);
+    vec2 m = vec2(n.x * side, n.y);
+    q = hinge(q - vec2(0.42, 0.03), outer * hand) + vec2(0.42, 0.03);
+    m = hinge(m, outer * hand);
+    q = hinge(q - vec2(0.05, 0.03), inner * aSurface.w) + vec2(0.05, 0.03);
+    m = hinge(m, inner * aSurface.w);
+    if (aSurface.w > 0.0) { p.xy = vec2(q.x * side, q.y); n.xy = vec2(m.x * side, m.y); }
+    p.y -= 0.035 * beat * sin(swing);
+    float t = uTime * aFlight.w + aFlight.z * 6.2832;
+    float r = aFlight.x * (1.0 + 0.25 * sin(t * 0.37 + aFlight.z * 9.0));
+    vec3 forward = vec3(-sin(t), 0.0, cos(t)) * sign(aFlight.w);
+    vec3 up = normalize(vec3(0.0, 1.0, 0.0) - vec3(cos(t), 0.0, sin(t)) * 0.4); // se inclina en la curva
+    mat3 frame = mat3(normalize(cross(up, forward)), up, forward);
+    n = frame * n;
+    p = frame * p * (0.34 + 0.1 * aFlight.z) + vec3(cos(t) * r, aFlight.y * (1.0 + 0.16 * sin(t * 0.61 + aFlight.z * 20.0)), sin(t) * r);
   #elif defined(ARM)
     p = mix(p, uBend * (p - uWrist) + uWrist, aSurface.w);
     n = normalize(mix(n, uBend * n, aSurface.w));
@@ -104,7 +115,7 @@ void main() {
     world.y += w.x + dot(world.xz - instanceMatrix[3].xz, w.yz) * 2.0;
   #endif
   vWorld = world.xyz;
-  #if defined(ARM) || defined(BIRD) || defined(PERSON)
+  #if defined(ARM) || defined(BIRD) || defined(RIGGED) || defined(GULL)
     vLocal = position; // la textura no resbala al doblar la muñeca
   #else
   vLocal = p;
@@ -115,6 +126,14 @@ void main() {
   vSurface = aSurface;
   vDecal = aDecal;
   vKind = aKind;
+  #ifdef OUTLINE
+    vec3 eye = cameraPosition - world.xyz;
+    world.xyz += normalize(vNormalW) * min(uOutline.x * uShadeTune.w * length(eye), uOutline.y)
+      #ifdef PERSON
+        * (1.0 - 1.4 * step(0.5, aSurface.w)) // el pelo, sin contorno: se lo comería
+      #endif
+    ;
+  #endif
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
@@ -136,6 +155,11 @@ uniform float uAbsorption;
 #endif
 #ifdef BIRD
   uniform vec4 uHead;
+#endif
+#ifdef SHADED
+  uniform sampler2D uShade;
+  uniform mat4 uShadeMatrix;
+  uniform vec4 uShadeTune;
 #endif
 #ifdef PERSON
   uniform vec2 uCover; // sol que le llega (bajo el toldo, poco), escala
@@ -160,7 +184,30 @@ vec3 bump(vec3 n, float height) {
   return normalize(max(abs(det), 1e-9) * n - g);
 }
 
+#ifdef SHADED
+// Sombra suave de los seres vivos: media de 16 lecturas con pesos, sin escalones.
+float softShadow(vec3 p) {
+  vec3 q = (uShadeMatrix * vec4(p, 1.0)).xyz * 0.5 + 0.5;
+  if (min(q.x, q.y) < 0.02 || max(q.x, q.y) > 0.98 || q.z > 1.0) return 1.0;
+  vec2 t = q.xy * uShadeTune.x - 0.5;
+  vec2 f = fract(t);
+  ivec2 b = ivec2(floor(t));
+  float sum = 0.0;
+  for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) {
+    float w = (x < 0 ? 1.0 - f.x : x > 1 ? f.x : 1.0) * (y < 0 ? 1.0 - f.y : y > 1 ? f.y : 1.0);
+    sum += w * step(q.z - 0.0012, texelFetch(uShade, b + ivec2(x, y), 0).r);
+  }
+  return mix(1.0, sum / 9.0, uShadeTune.y);
+}
+#endif
+
 void main() {
+  #ifdef OUTLINE
+    // Contorno: tinta oscura del color de la pieza, nunca negro puro.
+    gl_FragColor = vec4((vColor * 0.1 + 0.006) * (uAmbient + uSunColor * 0.12), 1.0);
+    return;
+  #else
+  if (uPass == 3) { gl_FragColor = vec4(1.0); return; } // mapa de sombra: solo profundidad
   if (uPass == 1 && vWorld.y < -0.02) discard;
   if (uPass == 2 && vWorld.y > 0.05) discard;
 
@@ -291,10 +338,23 @@ void main() {
     // Piel de animal grande, siempre mojada: manchas, rozaduras y surcos.
     albedo *= 0.72 + 0.4 * broad.r + 0.25 * (mid.g - 0.5);
     float scar = ramp(0.7, 0.85, texture(uNoise, g * vec2(1.3, 9.0) + 0.17).a);
-    albedo = mix(albedo, albedo * 1.7 + 0.01, scar * 0.3);
+    albedo = mix(albedo, albedo * 1.7 + 0.01, scar * 0.3 * step(-5.0, vDecal.x));
+    // Cocodrilo: escamas en hileras, con la piel oscura entre ellas.
+    if (vDecal.x < -5.0) {
+      // Redondeadas, desiguales y algo torcidas: grandes en el lomo, menudas en patas y garganta.
+      vec2 s = vec2(q.z, a.y > a.x ? q.x : q.y) * mix(210.0, 130.0, ramp(-0.01, 0.015, q.y));
+      s += (vec2(mid.r, mid.g) - 0.5) * 1.6;
+      s.x += 0.5 * mod(floor(s.y), 2.0);
+      vec2 cell = fract(s) - 0.5;
+      float clear = ramp(0.55, 0.15, pixel * 150.0);
+      float seam = ramp(0.36, 0.56, length(cell * vec2(0.9, 1.0))) * clear;
+      float own = fract(sin(dot(floor(s), vec2(12.99, 78.23))) * 437.58) - 0.5;
+      albedo *= (1.0 - 0.38 * seam) * (1.0 + 0.22 * own * clear);
+      height -= seam * 0.0006;
+    }
     float groove = ramp(0.34, 0.06, abs(fract(vDecal.x) - 0.5)) * clamp(vDecal.y, 0.0, 1.0);
     albedo *= 1.0 - 0.62 * groove;
-    height = mid.b * 0.004 * ramp(0.0012, 0.0004, pixel) - groove * 0.016 * ramp(0.006, 0.002, pixel);
+    height += mid.b * 0.004 * ramp(0.0012, 0.0004, pixel) - groove * 0.016 * ramp(0.006, 0.002, pixel);
     rough = 0.36 + 0.2 * mid.r + 0.2 * ramp(0.0008, 0.003, pixel); // de lejos, sin puntitos de brillo
   } else if (kind == ${KIND.fish}) {
     #ifdef FISH
@@ -318,14 +378,17 @@ void main() {
       f0 = mix(0.05, 0.05 + 0.55 * uFish.x * (0.4 + 0.6 * bright), body);
       rough = mix(0.34, 0.26 + 0.12 * (glint - 0.5) * fine, body);
     #endif
-  #ifdef BIRD
+  #if defined(BIRD) || defined(GULL)
   } else if (kind == ${KIND.feather}) {
     if (vDecal.x < -2.5) {
       // Ojo pálido con pupila; el párpado baja desde arriba.
       float r = length(vec2(vNormalL.y, vNormalL.z));
       albedo = mix(vec3(0.004), vec3(0.55, 0.42, 0.2), ramp(0.42, 0.5, r));
       albedo = mix(albedo, vColor * 0.8, ramp(0.8, 0.88, r));
-      float shut = step(1.0 - uHead.w * 1.02, vDecal.y);
+      float shut = 0.0;
+      #ifdef BIRD
+        shut = step(1.0 - uHead.w * 1.02, vDecal.y);
+      #endif
       albedo = mix(albedo, vColor * 1.25, shut);
       rough = mix(0.08, 0.6, shut);
     } else if (vDecal.x < -1.5) {
@@ -461,6 +524,10 @@ void main() {
     shade = uCover.x;
   #endif
 
+  #ifdef SHADED
+    shade *= softShadow(vWorld + normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0) * uShadeTune.z);
+  #endif
+
   vec3 v = normalize(cameraPosition - vWorld);
   float ndl = dot(n, uSun);
   float sun = max(ndl, 0.0) * shade;
@@ -493,6 +560,13 @@ void main() {
   vec3 r = reflect(-v, n);
   lit += fresnel * ao * mix(${color('waterDeep')} * uWaterLight, skyColor(vec3(r.x, max(r.y, 0.0), r.z)), ramp(-0.12, 0.12, r.y));
 
+  #ifdef LIVE
+    // Luz de borde: separa la silueta del fondo; más fuerte a contraluz y por arriba.
+    float rim = pow(1.0 - nv, 3.5) * ao * ramp(-0.5, 0.5, n.y + 0.35 * max(ndl, 0.0));
+    float behind = 0.35 + 0.65 * ramp(-0.6, 0.8, dot(-v, uSun));
+    lit += rim * LIVE * (SUN_COLOR * 0.2 * behind * mix(0.35, 1.0, shade) + uAmbient * 0.3) * (0.35 + albedo);
+  #endif
+
   #ifdef TOWN
     // De noche se encienden ventanas (unas sí y otras no), farolas y balizas.
     if (kind == ${KIND.window} && vDecal.x < 0.62) lit += mix(vec3(1.0, 0.5, 0.16), vec3(0.8, 0.75, 0.6), step(0.5, vDecal.x)) * uSkyTune.y * 0.42;
@@ -506,6 +580,7 @@ void main() {
   if (kind == ${KIND.hide} && vDecal.y < -1.5) lit += vec3(0.55, 0.2, 0.05) * uSkyTune.y;
 
   gl_FragColor = vec4(lit, uPass == 2 ? exp(min(vWorld.y, 0.0) * uAbsorption) : 1.0);
+  #endif
 }`;
 
 export function createSolidMaterial(shared, { uniforms = {}, defines = {} } = {}) {

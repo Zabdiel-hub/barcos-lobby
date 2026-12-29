@@ -36,6 +36,9 @@ export function createSharedUniforms(noise, lobby) {
     uFoam: { value: new THREE.Vector4(0, 0, 1, 0) }, // mancha de espuma: x, z, radio, cantidad
     uWeather: { value: new THREE.Vector3() },        // lluvia, mojado, nubes (0..1)
     uBoat: { value: new THREE.Vector4(0, 0, 0, 1) }, // x, z, sin, cos
+    uShade: { value: null },                        // sombra de los seres vivos: living.js
+    uShadeMatrix: { value: new THREE.Matrix4() },
+    uShadeTune: { value: new THREE.Vector4() },     // px del mapa, fuerza, separación, unidades por px a 1 u
     uAir: { value: 0 }, // calima por metro: solo en el mapa abierto
     uLobby: { value: new THREE.Vector2(lobby.size / 2, lobby.shape === 'circle' ? 1 : 0) },
   };

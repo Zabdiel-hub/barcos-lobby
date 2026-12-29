@@ -49,18 +49,23 @@ export function rope(points, radius, segments = 12, sides = 5) {
 /** Acumula piezas con sus atributos de superficie y las funde en una geometría. */
 const tone = new THREE.Color();
 export function createBuilder() {
-  const data = { position: [], normal: [], color: [], aSurface: [], aKind: [], aDecal: [] };
+  const data = { position: [], normal: [], color: [], aSurface: [], aKind: [], aDecal: [], skinIndex: [], skinWeight: [] };
   const index = [];
   const resolve = (option, p) => (typeof option === 'function' ? option(...p) : option);
 
-  /** ao, glow, band y wave: número o función (x, y, z, u, v). decal: (u, v, x, y, z) -> [u, v] del atlas. grain: eje de la veta (0 x, 1 y, 2 z). tint: (x, y, z, u, v) -> [r, g, b], en lugar de color. */
-  function add(geometry, { color, tint, ao = 1, glow = 0, band = -1, wave = 0, decal, kind = KIND.paint, grain = 2 }) {
+  /** ao, glow, band y wave: número o función (x, y, z, u, v). decal: (u, v, x, y, z) -> [u, v] del atlas. grain: eje de la veta (0 x, 1 y, 2 z). tint: (x, y, z, u, v) -> [r, g, b], en lugar de color. bone: (x, y, z, u, v) -> [hueso a, hueso b, cuánto de b], para mallas con esqueleto. */
+  function add(geometry, { color, tint, ao = 1, glow = 0, band = -1, wave = 0, decal, kind = KIND.paint, grain = 2, bone }) {
     const position = geometry.attributes.position.array;
     const normal = geometry.attributes.normal.array;
     const uv = geometry.attributes.uv.array;
     const base = data.position.length / 3;
     const { r, g, b } = tone.set(color ?? 0xffffff);
     const count = position.length / 3;
+    if (bone) for (let i = 0; i < count; i++) {
+      const [a, b, t] = bone(position[i * 3], position[i * 3 + 1], position[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]);
+      data.skinIndex.push(a, b, 0, 0);
+      data.skinWeight.push(1 - t, t, 0, 0);
+    }
     // Sin arreglos intermedios cuando no hay funciones: el mapa pasa por aquí en plena partida.
     const varies = tint || decal || [ao, glow, band, wave].some((o) => typeof o === 'function');
     for (let i = 0, o = 0; i < count; i++, o += 3) {
@@ -88,9 +93,11 @@ export function createBuilder() {
 
   function build() {
     const merged = new THREE.BufferGeometry();
-    const sizes = { position: 3, normal: 3, color: 3, aSurface: 4, aKind: 2, aDecal: 2 };
+    const sizes = { position: 3, normal: 3, color: 3, aSurface: 4, aKind: 2, aDecal: 2, skinWeight: 4 };
     for (const [name, values] of Object.entries(data)) {
-      merged.setAttribute(name, new THREE.Float32BufferAttribute(values, sizes[name]));
+      if (!values.length) continue;
+      if (name === 'skinIndex') merged.setAttribute(name, new THREE.Uint16BufferAttribute(values, 4));
+      else merged.setAttribute(name, new THREE.Float32BufferAttribute(values, sizes[name]));
     }
     merged.setIndex(index);
     return merged;

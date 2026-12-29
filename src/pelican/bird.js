@@ -2,8 +2,10 @@
 // Medidas propias: alto 1, pico hacia +z. El shader (KIND.feather, define BIRD) la hace respirar,
 // girar la cabeza, abrir el pico y parpadear.
 import * as THREE from '../three.js';
+import { bakeOcclusion } from '../visual/bake.js';
 import { createBuilder, surface } from '../visual/geometry.js';
 import { NEST } from '../visual/canopy.js';
+import { addOutline, castsShadow } from '../visual/living.js';
 import { KIND, createSolidMaterial } from '../visual/solidMaterial.js';
 
 const SIZE = 0.4;       // m de alto
@@ -53,7 +55,7 @@ const bodyAt = (t, a, out = 0) => {
 /** Cuánto sigue a la cabeza cada altura del cuello. */
 const follow = (y) => smooth(0.48, 0.88, y);
 
-function buildBird() {
+export function buildBird() {
   const { add, build } = createBuilder();
   const kind = KIND.feather;
   const breathe = (x, y) => smooth(0.1, 0.3, y);
@@ -135,19 +137,21 @@ function buildBird() {
     kind, wave: 1, band: 1, glow: 0.25, decal: BILL,
     tint: (x, y, z, u, v) => blend(blend(C.pouch, C.bill, smooth(0.32, 0.5, Math.abs(u - 0.5)) * 0.8), C.hook, smooth(0.93, 0.98, v)),
   });
-  return build();
+  return bakeOcclusion(build(), { strength: 0.7 });
 }
 
 export function createBird(view) {
   const uHead = { value: new THREE.Vector4() }; // giro, cabeceo, pico abierto, párpado
   const uBreath = { value: 0 };
   const mesh = new THREE.Mesh(buildBird(), createSolidMaterial(view.shared, {
-    defines: { BIRD: '', DRY: '' },
+    defines: { BIRD: '', DRY: '', LIVE: '1.0', SHADED: '' },
     uniforms: { uAbsorption: view.absorption, uHead, uBreath },
   }));
   mesh.scale.setScalar(SIZE);
   mesh.position.set(NEST[0], NEST[1] - 0.03, NEST[2]);
   mesh.rotation.y = FACING;
+  castsShadow(mesh);
+  addOutline(mesh, 0.004);
   view.boat.add(mesh);
 
   const crown = new THREE.Vector3();

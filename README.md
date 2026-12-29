@@ -116,6 +116,9 @@ motion.js             Cabeceo, balanceo y flotación
 water.js, waves.js, ripples.js   Agua
 wake.js               Estela: ecuación de onda en la GPU
 spray.js              Salpicaduras
+living.js             Acabado de animales, peces y personas: contorno, sombra suave y luz de borde
+rig.js                Esqueleto: columna que ondula y extremidades con dos articulaciones
+bake.js               Oclusión ambiental calculada una vez al construir cada malla
 sky.js                Hora del día: sol, luna, colores del cielo y si llueve
 plume.js              Soplido y cortinas de agua de la ballena
 rain.js               Lluvia, gotas que rebotan e impactos
@@ -186,6 +189,7 @@ La costa, los cerros, los muelles, los manglares y la Ruta 14 salen de datos rea
 - **Expansiones:** la segunda (Isla Pelícano, Kilómetro 5, Bajo Chontales y manglar sur) se abre al pescar 5 especies distintas (`unlock_species`). Desde código: `world.setExpansionUnlocked(id, true)`.
 - **Mapa 2D y medidas:** usa los mismos datos que el mapa 3D. Las distancias son las reales de Golfito; en una prueba de 5,88 km el error fue de 17 m (0,3 %). `metresBetween` en `src/chart/chart.js` da los metros entre dos puntos.
 - **Lo que no es exacto:** la profundidad se estima por la distancia a la orilla, las casas son inventadas y el barco y los objetos son más grandes que a escala. Por eso los m/s de la pantalla no sirven para calcular tiempos sobre el mapa.
+- **Acabado de animales, peces y personas:** `LIVING` en `src/visual/living.js`: `outline` es el grosor del contorno en píxeles (0 lo quita), `shadow` la fuerza de la sombra suave y `shadowSize` su resolución. La luz de borde se gradúa en cada material con el define `LIVE`. El mapeo tonal (ACES) es el de toda la escena.
 - **Dónde vive cada animal:** distancias en `HABITAT`, en `src/world/habitat.js`.
 - **Direcciones de prueba:** `?en=manglar_sur` (o el `id` de otro lugar o banco abierto) empieza allí, `?todo` abre todo y `?lobby` carga el recinto de 20×20 m.
 - **Bancos:** cada uno tiene su lista de especies en `fishing_zones`. Las aves los señalan y ahí pican antes.
