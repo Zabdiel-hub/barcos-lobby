@@ -11,10 +11,10 @@ const LEVELS = [[48, 0], [24, 1], [8, 2]]; // [divisiones, nivel]
 const SKIRT = 0.8;
 
 const vertexShader = /* glsl */ `
-attribute vec3 aLand; // orilla, manglar, claro
+attribute vec4 aLand; // orilla, manglar, claro, cerro sobre la orilla
 varying vec3 vWorld;
 varying vec3 vNormalW;
-varying vec3 vLand;
+varying vec4 vLand;
 void main() {
   vWorld = position;
   vNormalW = normal;
@@ -25,7 +25,7 @@ void main() {
 const fragmentShader = /* glsl */ `
 varying vec3 vWorld;
 varying vec3 vNormalW;
-varying vec3 vLand;
+varying vec4 vLand;
 uniform sampler2D uCanopy;
 uniform int uPass;
 ${COMMON_GLSL}
@@ -37,7 +37,9 @@ void main() {
   vec4 broad = texture(uNoise, p * 0.021 + 0.2);
   vec4 mid = texture(uNoise, p * 0.23);
   vec4 fine = texture(uNoise, p * 1.3);
-  float shore = vLand.x + (mid.r - 0.5) * 0.7;
+  float bluff = min(vLand.w, 1.0);
+  float grove = ramp(1.1, 1.5, vLand.w);
+  float shore = vLand.x + (mid.r - 0.5) * 0.7 + (broad.g - 0.5) * 0.7 + bluff * 0.75 + grove * 0.3;
 
   // Selva: copas a dos tamaños, con huecos oscuros entre ellas.
   vec4 a = texture(uCanopy, p / 15.0);
@@ -52,16 +54,19 @@ void main() {
   // Suelo: arena oscura en la playa, barro en el manglar, hierba en los claros, roca en lo empinado.
   vec3 sand = vec3(0.3, 0.235, 0.15) * (0.75 + 0.35 * mid.g + 0.22 * fine.b);
   vec3 mudColor = vec3(0.062, 0.05, 0.034) * (0.7 + 0.6 * mid.r);
-  vec3 grass = mix(vec3(0.075, 0.115, 0.028), vec3(0.17, 0.155, 0.065), mid.b * 0.6 + broad.r * 0.3) * (0.75 + 0.5 * fine.b);
+  vec3 grass = mix(vec3(0.075, 0.115, 0.028), vec3(0.13, 0.125, 0.05), mid.b * 0.6 + broad.r * 0.3) * (0.75 + 0.5 * fine.b);
   vec3 rock = vec3(0.12, 0.105, 0.085) * (0.5 + 0.9 * fine.b);
   float swamp = ramp(0.15, 0.5, vLand.y);
-  vec3 soil = mix(mix(sand, mudColor, swamp), grass, ramp(1.0, 2.1, shore) * (1.0 - swamp));
-  float wild = ramp(1.5, 2.7, shore) * (1.0 - ramp(0.35, 0.65, vLand.z + (mid.b - 0.5) * 0.3)) * (1.0 - 0.6 * swamp);
-  float steep = ramp(0.86, 0.72, n.y) * ramp(2.6, 1.0, shore);
+  sand = mix(sand, rock * 1.15, bluff * ramp(0.25, 0.6, mid.b + fine.r * 0.3));
+  vec3 soil = mix(mix(sand, mudColor, swamp), grass, ramp(0.8, 1.6, shore) * (1.0 - swamp));
+  float wild = ramp(1.15 + 1.15 * swamp, 2.0 + 1.3 * swamp, shore) * (1.0 - ramp(0.35, 0.65, vLand.z + (mid.b - 0.5) * 0.3));
+  float steep = ramp(0.86, 0.72, n.y) * ramp(2.6, 1.0, shore) * (1.0 - grove);
   soil = mix(soil, rock, steep);
+  soil *= 1.0 - 0.6 * grove * ramp(0.35, 0.75, shore); // sombra bajo las copas del islote
   float wet = ramp(0.1, 0.02, vWorld.y);
   soil *= 1.0 - 0.45 * wet;
 
+  wild = max(wild, swamp * ramp(0.3, 0.8, shore) * ramp(35.0, 60.0, dist)); // de lejos, el manglar es verde aunque no quepan sus árboles
   vec3 albedo = mix(soil, leaf, wild);
   vec3 soilN = normalize(n + vec3(fine.r - 0.5, 0.0, fine.g - 0.5) * 0.35 * ramp(24.0, 6.0, dist));
   vec3 nn = normalize(mix(soilN, jungleN, wild));
@@ -106,7 +111,7 @@ export function createTerrain(relief, shared, canopy) {
       const nz = (h[o - side] - h[o + side]) / (2 * step);
       const l = Math.hypot(nx, 1, nz);
       normal.push(nx / l, 1 / l, nz / l);
-      land.push(relief.shore(x, z), relief.mud(x, z), smooth(3.4, 1.6, relief.roadDistance(x, z)));
+      land.push(relief.shore(x, z), relief.mud(x, z), smooth(3.4, 1.6, relief.roadDistance(x, z)), relief.bluff(x, z));
     };
     // El borde baja en faldón para tapar la junta con losas de otro nivel.
     for (let j = -1; j <= n + 1; j++) for (let i = -1; i <= n + 1; i++) vertex(i, j, i < 0 || j < 0 || i > n || j > n ? SKIRT : 0);
@@ -118,7 +123,7 @@ export function createTerrain(relief, shared, canopy) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-    g.setAttribute('aLand', new THREE.Float32BufferAttribute(land, 3));
+    g.setAttribute('aLand', new THREE.Float32BufferAttribute(land, 4));
     g.setIndex(index);
     g.computeBoundingSphere();
     return g;

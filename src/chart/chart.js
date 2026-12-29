@@ -408,10 +408,14 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     // Primero los lugares; si un nombre choca con otro, se prueba más arriba y más abajo.
     const place = (o, style) => {
       const [x, y] = toScreen(o.x, o.z);
-      if (known(o)) [0, -1.5, 1.5, -2.8, 2.8].some((d) => text(o.name, x, y + d * style.size, style));
+      if (known(o)) [...(o.small ? [] : [0]), -1.5, 1.5, -2.8, 2.8].some((d) => text(o.name, x, y + d * style.size, style));
     };
     for (const l of world.landmarks) place(l, { size: near ? 18 : 14 });
     for (const z of world.zones) place(z, { size: near ? 16 : 13, color: '#f6d692', italic: true });
+    for (const l of map.labels ?? []) {
+      const [x, z] = toWorld(l.pos);
+      if (discovery.isSeen(x, z)) text(l.name, ...toScreen(x, z), { size: near ? 14 : 11.5, color: '#d5e4dc' });
+    }
     for (const o of [...world.zones, ...world.landmarks]) { // hay algo por descubrir
       if (known(o)) continue;
       text('?', ...toScreen(o.x, o.z), { size: 22, color: 'rgb(241 230 203 / .8)' });

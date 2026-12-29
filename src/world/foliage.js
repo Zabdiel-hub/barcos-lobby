@@ -1,11 +1,11 @@
-// Árboles de la orilla: almendros, palmeras de coco y mangle. Tres mallas cercanas y tres lejanas,
+// Árboles de la orilla: almendros, palmeras de coco, mangle y matorral. Una malla cercana y otra lejana de cada uno,
 // repartidas en la gráfica por instancias; de lejos, la textura de copas del terreno hace el resto.
 import * as THREE from '../three.js';
 import { passMode } from '../visual/solidMaterial.js';
 import { surface } from '../visual/geometry.js';
 import { COMMON_GLSL } from '../visual/shared.js';
 import { REFLECTED } from './terrain.js';
-import { hash } from './noise.js';
+import { hash, smooth } from './noise.js';
 
 const PART = { bark: 0, leaf: 1, frond: 2, blob: 3 };
 const MAX = 3200;
@@ -210,7 +210,15 @@ function mangrove(near) {
   return b.build();
 }
 
+/** Matorral que cierra el bosque a ras de suelo. */
+function bush(near) {
+  const b = builder();
+  crown(b, [[0, 0.2, 0, 0.46, 0.3], [0.36, 0.14, 0.2, 0.34, 0.22], [-0.3, 0.16, 0.26, 0.36, 0.24]].slice(0, near ? 3 : 2), near ? 30 : 7, near ? 0.3 : 0.5, 13);
+  return b.build();
+}
+
 const SPECIES = {
+  bush: { build: bush, a: 0x1c3313, b: 0x4a6526 },
   broad: { build: broadTree, a: 0x1d3214, b: 0x4c6526 },
   palm: { build: palm, a: 0x2c431a, b: 0x647232 },
   mangrove: { build: mangrove, a: 0x223c1b, b: 0x587030 },
@@ -226,17 +234,47 @@ export function plantTrees(relief, keep) {
     n++;
     const x = x0 + (hash(n) - 0.5) * step * 0.9;
     const pz = z + (hash(n + 0.5) - 0.5) * step * 0.9;
-    const s = relief.shore(x, pz);
-    if (s < -0.9 || s > 5.5) continue;
+    const wall = relief.bluff(x, pz);
+    if (relief.groveAt(x, pz)) continue;
+    const s = relief.shore(x, pz) + wall * 0.7;
+    if (s < -0.9) continue;
     const mud = relief.mud(x, pz);
+    const swamp = mud > 0.3;
+    if (s > (swamp ? 9 : 5.5)) continue;
     let kind = null;
-    if (mud > 0.3 && s < 3.5) kind = 'mangrove';
-    else if (s > 0.55 && s < 2 && hash(n + 9) < 0.42) kind = 'palm';
-    else if (s > 1.5 && hash(n + 9) < 0.8 - 0.09 * s) kind = 'broad';
+    if (swamp) kind = s > 2.5 && hash(n + 9) < 0.12 ? 'broad' : 'mangrove';
+    else if (s > 0.55 && s < 2 && hash(n + 9) < 0.42 - 0.25 * wall) kind = 'palm';
+    else if (s > 1.2 && hash(n + 9) < 0.95 - 0.09 * s) kind = 'broad';
+    if (s > 0.9 && mud < 0.3 && s < 4.5) { // matorral entre los troncos
+      for (let k = 0; k < 2; k++) {
+        const bx = x + (hash(n + 20 + k) - 0.5) * step * 1.4;
+        const bz = pz + (hash(n + 22 + k) - 0.5) * step * 1.4;
+        if (relief.shore(bx, bz) + wall * 0.7 < 0.8 || relief.roadDistance(bx, bz) < 1.6 || !keep(bx, bz)) continue;
+        list.push({ kind: 'bush', x: bx, y: relief.ground(bx, bz) - 0.04, z: bz, size: 0.7 + 0.7 * hash(n + 24 + k), turn: hash(n + 26 + k) * 6.3, lean: 0 });
+      }
+    }
     if (!kind || relief.roadDistance(x, pz) < 1.5 || !keep(x, pz)) continue;
     const size = { mangrove: 0.75, palm: 0.95, broad: 1 }[kind] * (0.75 + 0.55 * hash(n + 3));
-    list.push({ kind, x, y: Math.max(relief.ground(x, pz), -0.2) - 0.03, z: pz, size, turn: hash(n + 4) * 6.3, lean: (hash(n + 5) - 0.5) * 0.16 });
+    const sunk = swamp ? 0.5 * smooth(2.3, 3.7, s) : 0; // tierra adentro solo asoma la copa
+    list.push({ kind, x, y: Math.max(relief.ground(x, pz), -0.2) - 0.03 - sunk, z: pz, size, turn: hash(n + 4) * 6.3, lean: (hash(n + 5) - 0.5) * 0.16 });
   }
+  // Islotes: copas superpuestas por toda la cúpula, que cuelgan sobre el agua en el borde.
+  relief.groves.forEach((g, k) => {
+    for (let i = 0; i < 260; i++) {
+      const a = i * 2.39996;
+      const r = g.r * Math.sqrt((i + 0.5) / 260);
+      const x = g.center[0] + Math.cos(a) * r;
+      const z = g.center[1] + Math.sin(a) * r;
+      const s = relief.shore(x, z);
+      if (s < -0.12 || Math.hypot(x - g.clearing[0], z - g.clearing[1]) < 0.6) continue;
+      const m = i + k * 500;
+      const rim = s < 0.75;
+      const kind = rim ? (hash(m + 0.3) < 0.88 ? 'bush' : 'mangrove') : s > 1.1 && hash(m + 0.3) < 0.62 ? 'broad' : 'bush';
+      const size = rim ? 1 + 0.5 * hash(m + 0.7) : kind === 'broad' ? 0.7 + 0.8 * hash(m + 0.7) ** 2 : 1.2 + 0.5 * hash(m + 0.7);
+      const sunk = kind === 'broad' ? 0.72 * size : kind === 'bush' ? 0.02 : 0.25;
+      list.push({ kind, landmark: true, x, y: Math.max(relief.ground(x, z), 0) - sunk, z, size, turn: hash(m + 0.9) * 6.3, lean: (hash(m + 0.5) - 0.5) * 0.3 });
+    }
+  });
   return list;
 }
 
@@ -279,9 +317,9 @@ export function createFoliage(trees, shared, canopy) {
       for (const kind of kinds) {
         let a = 0;
         let b = 0;
-        for (const t of kind.mine) {
+        for (const t of kind.mine) { // un islote se dibuja aunque esté lejos: pelado no se reconoce
           const d = Math.hypot(t.x - x, t.z - z);
-          if (d > far || !visible(t)) continue;
+          if (d > (t.landmark ? 190 : t.kind === 'bush' ? far * 0.65 : far) || !visible(t)) continue;
           if (d < near && a < kind.near.instanceMatrix.count) kind.near.setMatrixAt(a++, t.matrix);
           else if (b < kind.far.instanceMatrix.count) kind.far.setMatrixAt(b++, t.matrix);
         }

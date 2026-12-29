@@ -15,7 +15,7 @@ export const MISSIONS = [
   { kind: 'weight', n: 12, prize: 3, text: 'Junta 12 kilos de pescado entre todos los que saques. Ve sumando.' },
   { kind: 'quiz', prize: 2, minutes: 3 },
   { kind: 'catch', species: 'lookdown', n: 1, prize: 3, text: 'Tráeme un jorobado. Se esconde a la sombra de los muelles.' },
-  { kind: 'visit', place: 'puntarenitas', prize: 2, text: 'Llega a Puntarenitas, la lengua de arena que cierra la bahía.' },
+  { kind: 'visit', place: 'ensenada_norte', prize: 2, text: 'Métete hasta el manglar de la ensenada, al norte de Playa Cacao.' },
   { kind: 'catch', species: 'rooster', n: 1, prize: 3, text: 'A ver si puedes con un pez gallo. Caza pegado a las playas.' },
   { kind: 'measure', from: 'pueblo_civil_km1', to: 'san_martin_km3', prize: 3 },
   { kind: 'catch', species: 'dorado', n: 1, prize: 4, text: 'Quiero ver un dorado. Pasan por el banco de la boca, donde entra el golfo.' },

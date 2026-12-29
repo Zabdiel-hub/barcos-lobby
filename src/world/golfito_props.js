@@ -272,10 +272,10 @@ function nav_buoy(p, { toWorld, M }) {
   };
 }
 
-/** Peñascos con guano, tronco seco y pelícanos posados. */
+/** Repisa de roca baja de la isla, con pelícanos posados. */
 function bird_island_cluster(p, { toWorld, M, relief }) {
   const [x, z] = toWorld(p.pos);
-  const size = (p.scale ?? 1) * 3.4;
+  const size = (p.scale ?? 1) * 0.95;
   const rocks = Array.from({ length: 7 }, (_, i) => {
     const a = i * 2.4 + (p.rot_y ?? 0);
     const out = i === 0 ? 0 : (0.45 + 0.5 * hash(i + x)) * size;
@@ -296,7 +296,7 @@ function bird_island_cluster(p, { toWorld, M, relief }) {
             // Estratos y grietas: el radio cambia a escalones.
             const layer = Math.round((py + 0.25 * noise(px * 2 + q, pz * 2)) * 5) / 5;
             const k = 0.72 + 0.34 * noise(px * 1.7 + q + 9, pz * 1.7 + layer * 2.1 + 9) + 0.14 * noise(px * 6 + q, pz * 6 + py * 5) - 0.1 * Math.abs(py - layer) * 5;
-            v.setXYZ(i, rock.x + px * k * rock.r * 1.15, py * k * rock.r * 0.95 - 0.1 * rock.r, rock.z + pz * k * rock.r * 1.15);
+            v.setXYZ(i, rock.x + px * k * rock.r * 1.15, py * k * rock.r * 0.5 - 0.02, rock.z + pz * k * rock.r * 1.15);
           }
           g.computeVertexNormals();
           const base = new THREE.Color(0x4b463d);
@@ -308,12 +308,8 @@ function bird_island_cluster(p, { toWorld, M, relief }) {
             },
             kind: KIND.concrete, ao: (px, py) => 0.55 + 0.45 * Math.min(1, Math.max(0, py / (rock.r * 0.5))),
           });
-          if (near && rock.seed < 5) pelican(kit(b, place(rock.x, rock.r * 0.62, rock.z, rock.seed * 2.1, M)));
+          if (near && rock.seed < 3) pelican(kit(b, place(rock.x, rock.r * 0.36, rock.z, rock.seed * 2.1, M)));
         }
-        const add = kit(b, place(x, rocks[0].r * 0.5, z, 0, M));
-        add(rod([0, 0, 0.4], [0.7, 3.6, 0], 0.11, 6), { color: 0x7d7566, kind: KIND.wood, grain: 1 });
-        add(rod([0.45, 2.2, 0.15], [1.7, 3.9, 0.9], 0.06, 5), { color: 0x7d7566, kind: KIND.wood, grain: 1 });
-        add(rod([0.3, 1.6, 0.2], [-0.9, 3.1, -0.5], 0.06, 5), { color: 0x7d7566, kind: KIND.wood, grain: 1 });
         return b.build();
       },
     }],

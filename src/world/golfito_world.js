@@ -11,6 +11,7 @@ import { createFoliage, plantTrees } from './foliage.js';
 import { propRegistry as catalogue } from './golfito_props.js';
 import { createHabitat } from './habitat.js';
 import { loadModel } from './models.js';
+import { smooth } from './noise.js';
 import { createRelief } from './relief.js';
 import { createBayTexture, createTerrain } from './terrain.js';
 
@@ -281,6 +282,6 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
       if (next) next.shapes[1] = next.build(false);
     },
     /** Altura del terreno, para que la cámara no lo atraviese. */
-    ground: relief.ground,
+    ground: (x, z) => relief.ground(x, z) + smooth(0.35, 0.6, relief.mud(x, z)) * smooth(-1.4, -0.4, relief.shore(x, z)) * smooth(4, 2.6, relief.shore(x, z)) * 0.9 + (relief.groveAt(x, z) ? smooth(-0.8, 0, relief.shore(x, z)) * 0.8 : 0), // y las copas del manglar
   };
 }

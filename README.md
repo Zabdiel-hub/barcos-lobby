@@ -178,6 +178,9 @@ test/                 Tests de la física, la pesca, el cielo, el perfil y los a
 
 La costa, los cerros, los muelles, los manglares y la Ruta 14 salen de datos reales, reducidos para que cruzar la bahía lleve cerca de un minuto. Las casas, los barcos y la posición exacta de las boyas y los bancos son inventados.
 
+- **Tierra añadida:** a los datos de OpenStreetMap les faltaba el manglar de la punta de arena y dos islotes. `land_extra` los suma con polígonos en metros reales, sacados de un mapa de la zona; `mangrove` los llena de mangle.
+- **Isla Pelícano:** `groves` cubre un islote con una cúpula de árboles (`rise` es su altura) y deja libre la repisa de roca (`clearing`).
+- **Orillas:** al pie de los cerros hay roca y selva hasta el agua; en `beaches` se deja playa. `labels` son nombres que solo salen en el mapa.
 - **Expansiones:** la segunda (Isla Pelícano, Kilómetro 5, Bajo Chontales y manglar sur) se abre al pescar 5 especies distintas (`unlock_species`). Desde código: `world.setExpansionUnlocked(id, true)`.
 - **Mapa 2D y medidas:** usa los mismos datos que el mapa 3D. Las distancias son las reales de Golfito; en una prueba de 5,88 km el error fue de 17 m (0,3 %). `metresBetween` en `src/chart/chart.js` da los metros entre dos puntos.
 - **Lo que no es exacto:** la profundidad se estima por la distancia a la orilla, las casas son inventadas y el barco y los objetos son más grandes que a escala. Por eso los m/s de la pantalla no sirven para calcular tiempos sobre el mapa.
