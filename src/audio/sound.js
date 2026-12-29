@@ -217,6 +217,8 @@ export function createSound(button) {
 
   return {
     unlock,
+    /** Contexto de audio, o null antes de la primera pulsación: para la voz. */
+    get context() { return audio; },
     /** Empiezan la música y el mar: al pulsar Jugar. */
     start() {
       playing = true;

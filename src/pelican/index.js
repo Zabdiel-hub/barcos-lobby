@@ -227,8 +227,11 @@ export function createPelican({ elements, view, camera, profile, world, places, 
       if (missions.reached(id)) shout('¡Llegaste! Reto cumplido. Ven a hablar conmigo.', 8);
     },
     /** Gasta gasolina y devuelve los mandos: sin ella solo queda remar. La física no cambia. */
+    /** En una carrera la gasolina va por cuenta de la casa. */
+    free: false,
+    birdMesh: bird.mesh,
     drive(control, dt) {
-      if (!control.throttle) return control;
+      if (!control.throttle || this.free) return control;
       wallet.burn(burned(control.throttle, dt));
       if (wallet.fuel > 0) return control;
       return Object.assign(adjusted, control, { throttle: control.throttle * ROWING });

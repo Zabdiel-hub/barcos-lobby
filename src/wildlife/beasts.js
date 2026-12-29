@@ -27,7 +27,7 @@ const bump = (v, at, wide) => Math.exp(-(((v - at) / wide) ** 2));
 export const BEASTS = {
   crocodile: { length: 1.65, sway: [0.085, 7.5], stiff: 0.3 },
   shark: { length: 1.35, sway: [0.05, 6.5], stiff: 0.32 },
-  whale: { length: 5.8, sway: [0.03, 4], stiff: 0.45 },
+  whale: { length: 5.8, sway: [0.062, 3.1], stiff: 0.4 },
 };
 const HIDE = { color: 0xffffff, kind: KIND.hide, bone: spineAt };
 
@@ -302,12 +302,14 @@ const MODEL = {
     limbs: [...both([0.075, -0.05, 0.2], [0.2, -0.1, 0.13]), ...both([0.01, 0, -0.45], [0.09, 0, -0.48])],
     pose({ swim, body }, turn) {
       const lift = Math.atan2(body.y, 0.3);
-      const beat = Math.cos(swim.x - 0.45 * swim.z);
+      const power = swim.y / 0.062;
+      const beat = Math.cos(swim.x - 0.45 * swim.z) * power; // velocidad vertical de la cola
+      const late = Math.cos(swim.x - 0.45 * swim.z - 0.7) * power;
       [-1, 1].forEach((s, k) => {
         turn[k][0].set(0.1 * Math.sin(swim.x * 0.6), 0, s * lift);
         turn[k][1].set(0, 0, s * (lift * 0.45 + 0.1 * Math.sin(swim.x * 0.6 - 0.8)));
-        turn[2 + k][0].set(0, 0, 0);
-        turn[2 + k][1].set(0, 0, s * -0.32 * beat); // las puntas de la cola llegan tarde
+        turn[2 + k][0].set(-0.42 * beat, 0, 0); // la aleta entera se inclina y empuja el agua hacia atrás
+        turn[2 + k][1].set(0, 0, s * -0.3 * late); // las puntas llegan tarde
       });
     },
   },
@@ -350,7 +352,8 @@ export function createBeast(kind, shared, absorption) {
   };
   const rig = createRig({
     swim: beast.swim, vertical: kind === 'whale', limbs, pose: (turn) => pose(beast, turn),
-    wave: (z) => 0.05 + Math.max(0, (0.5 - z - spec.stiff) / (1 - spec.stiff)) ** 1.5,
+    // La ballena nada solo con el tercio de atrás: el movimiento nace ahí y crece hasta la cola.
+    wave: (z) => (kind === 'whale' ? 0.02 : 0.05) + Math.max(0, (0.5 - z - spec.stiff) / (1 - spec.stiff)) ** (kind === 'whale' ? 1.9 : 1.5),
   });
   const mesh = rig.skin(bakeOcclusion(build()), createSolidMaterial(shared, { defines: { DRY: '', RIGGED: '', LIVE: '1.0', SHADED: '' }, uniforms: { uAbsorption: absorption } }));
   mesh.scale.setScalar(spec.length);

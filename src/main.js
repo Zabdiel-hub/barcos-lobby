@@ -9,6 +9,9 @@ import { setIcon } from './icons.js';
 import { bindLook } from './look.js';
 import { createMenu } from './menu.js';
 import { coinsFor } from './economy/prices.js';
+import { createCaptain } from './captain/index.js';
+import { CAPTAINS } from './captain/looks.js';
+import { createParty } from './party/index.js';
 import { createPelican } from './pelican/index.js';
 import { createBiologist } from './biologist/index.js';
 import { createLogbook } from './profile/logbook.js';
@@ -41,12 +44,14 @@ const logbook = createLogbook({
 });
 
 let pelican = null;
+let party = null; // multijugador
 
 /** Apunta el pez en el perfil, lo cobra y devuelve las líneas que se añaden a su ficha. */
 function onCatch(fish) {
   const { first, record, caught, total } = profile.record(fish);
   const double = profile.wallet.bonus > 0;
-  const pay = `+${profile.wallet.earn(coinsFor(fish))} monedas${double ? ' (pago doble)' : ''}`;
+  const score = party?.caught(fish);
+  const pay = `+${profile.wallet.earn(coinsFor(fish))} monedas${double ? ' (pago doble)' : ''}${score ? `\n${score}` : ''}`;
   sound.coins();
   pelican?.caught(fish);
   logbook.refresh();
@@ -90,6 +95,7 @@ const menu = createMenu({
 let fishing = null;
 const input = createInput({
   onReset() {
+    if (party?.racing) return; // en carrera no se vuelve de golpe a la salida
     Object.assign(boat, createBoat(), start);
     Object.assign(previous, boat);
     fishing?.cancel(); // aún cargando: no hay pesca que cancelar
@@ -145,7 +151,7 @@ async function run() {
   const waters = {
     // En la bahía el señuelo tiene que caer en agua; en el lobby puede pasar del borde.
     fishable: world ? (x, z) => area.clearance(x, z) > -0.1 : (x, z, margin) => area.clearance(x, z) > -margin,
-    speciesAt: world?.speciesAt,
+    speciesAt: (x, z) => (party?.racing ? party.favour(world?.speciesAt(x, z)) : world?.speciesAt(x, z)),
     patience: world?.patience,
     predator: () => wildlife?.threat ?? null,
   };
@@ -169,12 +175,12 @@ async function run() {
     onFish: fishing.toggle,
     onActive: fishing.useTouchHelp,
   });
-  bindLook(canvas, rig.look, () => !menu.open && !logbook.open && !pelican?.isOpen && !rig.firstPerson);
+  bindLook(canvas, rig.look, () => !menu.open && !logbook.open && !pelican?.isOpen && !party?.isOpen && !rig.firstPerson);
   pelican = createPelican({
     elements: Object.fromEntries([['panel', 'talkbox'], ['button', 'talk'], ['bubble', 'bubble'], ['purse', 'purse']].map(([key, id]) => [key, document.getElementById(id)])),
     view, camera: rig.camera, profile, world, sound,
     places: Object.fromEntries((golfito?.map.expansions ?? []).flatMap((e) => e.landmarks).map((l) => [l.id, l])),
-    canOpen: () => !menu.open && !logbook.open && !chart?.isOpen && !rig.firstPerson,
+    canOpen: () => !menu.open && !logbook.open && !chart?.isOpen && !party?.isOpen && !rig.firstPerson,
     announce: fishing.announce,
   });
   let chart = null; // solo hay mapa y biólogo en la bahía
@@ -182,7 +188,7 @@ async function run() {
   if (world) {
     biologist = createBiologist({
       view, camera: rig.camera, map: golfito.map, world, profile, sound, pelican, wildlife,
-      canTalk: () => !menu.open && !logbook.open && !chart?.isOpen && !rig.firstPerson,
+      canTalk: () => !party?.racing && !menu.open && !logbook.open && !chart?.isOpen && !rig.firstPerson,
       announce: fishing.announce, rig,
     });
     const opener = setIcon(document.getElementById('map'), 'map', 'Mapa (G)');
@@ -192,9 +198,55 @@ async function run() {
       opener, world, boat, storage,
       map: golfito.map,
       target: () => biologist.target,
-      canOpen: () => !menu.open && !logbook.open && !pelican.isOpen,
+      others: () => party?.others ?? [],
+      canOpen: () => !menu.open && !logbook.open && !pelican.isOpen && !party?.isOpen,
     });
   }
+  party = createParty({
+    elements: Object.fromEntries([['panel', 'party'], ['opener', 'menu-party'], ['mic', 'mic'], ['people', 'people'], ['board', 'board'], ['count', 'count'], ['labels', 'labels']].map(([key, id]) => [key, document.getElementById(id)])),
+    view, camera: rig.camera, birdMesh: pelican.birdMesh, sound, storage, profile, announce: fishing.announce,
+    game: {
+      get time() { return view.time; },
+      setTime: view.setTime,
+      begin: menu.start,
+      /** Parrilla de salida: en fila, a los lados del punto de partida. */
+      place(i) {
+        const x = Math.ceil(i / 2) * (i % 2 ? 1 : -1) * 1.5;
+        if (rig.firstPerson) fishing.toggle();
+        Object.assign(boat, createBoat(), { x, z: 0 });
+        Object.assign(previous, boat);
+        fishing.cancel();
+        rig.snap(boat);
+      },
+      openAll() {
+        pelican.free = true;
+        for (const exp of world?.expansions ?? []) if (!world.isOpen(exp.id)) world.setExpansionUnlocked(exp.id, true);
+        world?.detail(0, 0, true);
+      },
+      /** Al salir de la sala, las zonas que aún no se han ganado se vuelven a cerrar. */
+      relock() {
+        pelican.free = false;
+        const locked = (world?.expansions ?? []).filter((e) => !query.has('todo') && profile.caught < e.unlock_species);
+        for (const exp of locked) world.setExpansionUnlocked(exp.id, false);
+        if (locked.length) this.place(0);
+      },
+    },
+  });
+  const captain = createCaptain(view, view.boat, view.rudder, profile.captain);
+  const choices = Object.entries(CAPTAINS).map(([id, { name }]) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
+    button.addEventListener('click', () => choose(id));
+    document.querySelector('#menu .captains').append(button);
+    return { id, button };
+  });
+  function choose(id) {
+    if (profile.captain !== id) profile.captain = id;
+    for (const c of choices) c.button.setAttribute('aria-pressed', String(c.id === id));
+    captain.wear(id);
+    fishing.dress(CAPTAINS[id]);
+    party.refresh();
+  }
+  choose(profile.captain);
   const intent = { throttle: 0, steer: 0, brake: false };
   rig.snap(boat);
   await view.prepare(stage);
@@ -263,6 +315,8 @@ async function run() {
 
     if (chart?.isOpen) { // con el mapa abierto la partida espera
       chart.frame();
+      pose.speed = 0;
+      party.update(dt, pose, boat, { playing: false, fishing: false, still: true });
       accumulator = 0;
       sound.update(dt, 0, 0);
       sound.ambience(0, view.raining, 0);
@@ -278,13 +332,14 @@ async function run() {
     }
 
     touch.setFishing(rig.firstPerson);
-    const control = biologist?.anchored ? HELD : menu.open || logbook.open || pelican.isOpen ? IDLE : pelican.drive(fishing.control(touch.merge(input, intent)), dt);
+    const control = biologist?.anchored || party.held ? HELD : menu.open || logbook.open || pelican.isOpen || party.isOpen ? IDLE : pelican.drive(fishing.control(touch.merge(input, intent)), dt);
 
     // Física a paso fijo: se comporta igual a 30, 60 o 144 Hz.
     accumulator += dt;
     while (accumulator >= FIXED_DT) {
       Object.assign(previous, boat);
       stepBoat(boat, control, lobby, FIXED_DT);
+      party.push(boat); // antes que la orilla: nadie acaba empujado a tierra
       area.collide(boat, FIXED_DT);
       accumulator -= FIXED_DT;
     }
@@ -298,6 +353,9 @@ async function run() {
 
     wildlife.update(dt, { time: view.time, playing: !menu.open, raining: view.raining, boat: pose, camera: rig.camera });
     view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt), menu.open);
+    captain.visible = rig.blend < 0.3;
+    captain.update(dt, { rudder: boat.rudder, speed: forwardSpeed(boat), omega: boat.omega });
+    party.update(dt, pose, boat, { playing: !menu.open && !logbook.open && !party.isOpen, fishing: rig.firstPerson });
     lookAround(dt);
     biologist?.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson });
     pelican.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson || rig.blend > 0.25 });

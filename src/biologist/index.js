@@ -15,8 +15,8 @@ const CLOSE = 3;              // más o menos arrimado: si para aquí sin llegar
 const SLOW = 0.6;             // m/s: por debajo se considera parado
 const WAITS = 0.9;            // punto del muelle donde espera, de la orilla (0) a la punta (1)
 const FLOOR = 0.05;
-const SEAT = { at: [0.09, FLOOR, 0.62], yaw: Math.PI - 0.35 };
-const LEDGE = 0.47;           // z de la borda por donde entra y sale del agua
+const SEAT = { at: [0.1, FLOOR, 0.31], yaw: Math.PI - 0.35 };
+const LEDGE = 0.3;           // z de la borda por donde entra y sale del agua
 const WHALE = 9;              // s después de tirarse pasa una ballena
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -94,7 +94,7 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
   }
   /** Sitio del barco más cercano al muelle: una banda o la proa, y el borde del muelle que le toca. */
   function crossing() {
-    const doors = [[-1, 0.17], [1, 0.17], [-1, LEDGE], [1, LEDGE]].map(([s, z]) => [s * 0.17, 0.12, z]);
+    const doors = [[-1, 0.12], [1, 0.12], [-1, LEDGE], [1, LEDGE]].map(([s, z]) => [s * 0.17, 0.12, z]);
     doors.push([0, 0.32, -0.7]);
     view.boat.updateMatrixWorld();
     let best = null;
@@ -156,7 +156,7 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
       // Por la banda que se ve mejor desde la cámara.
       side = view.boat.worldToLocal(point.copy(camera.position)).x < 0 ? -1 : 1;
       actor.wear('diver');
-      rig.show(side * 1.15, -0.12, 0.42);
+      rig.show(side * 1.15, -0.12, 0.28);
       const inward = -side * Math.PI / 2;
       actor.place({ at: ledge(side), aboard: true, yaw: inward, pose: 'edge' });
       act = 'edge';

@@ -24,6 +24,13 @@
     <p class="fuel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h6A1.5 1.5 0 0 1 14 5.5V20M3.5 20h12M7.5 7.5h4v3.5h-4zM14 11h1.5a1.5 1.5 0 0 1 1.5 1.5v3.7a1.5 1.5 0 0 0 3 0V9l-3-3"/></svg><b><i></i></b><span>20 L</span></p>
     <p class="goal"></p>
   </div>
+  <div id="social">
+    <button id="mic" class="icon" type="button" hidden></button>
+    <button id="people" class="icon" type="button" hidden></button>
+  </div>
+  <div id="board" hidden></div>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="count" role="status"></div>
   <div id="bubble"></div>
   <div id="touch"></div>
   <div id="help"></div>
@@ -36,12 +43,15 @@
       <button id="play" type="button" disabled>Jugar</button>
       <div id="loading"><i id="bar"></i><p role="status">Cargando…</p></div>
     </div>
+    <div class="captains" role="group" aria-label="Pescador"></div>
+    <button id="menu-party" type="button">Multijugador</button>
     <button id="menu-awards" type="button"></button>
     <p class="credit">Mapa: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a></p>
   </main>
   <div id="logbook" role="dialog" aria-modal="true" aria-labelledby="logbook-title" hidden></div>
   <div id="chart" role="dialog" aria-modal="true" aria-labelledby="chart-title" hidden></div>
   <div id="talkbox" role="dialog" aria-modal="true" aria-labelledby="talk-name" hidden></div>
+  <div id="party" role="dialog" aria-modal="true" aria-labelledby="party-title" hidden></div>
   <div id="error" role="alert" hidden></div>
   <script>
     // Script clásico a propósito: avisa aunque el navegador no pueda cargar los módulos.
@@ -85,7 +95,7 @@
           ? /básico no/.test(reason)
             ? 'Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software.'
             : 'El navegador ha cortado los gráficos 3D. Cierra del todo Safari (desliza la app hacia arriba) y vuelve a abrir el juego.'
-          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v26 · ' + system);
+          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v27 · ' + system);
       };
       if (location.protocol === 'file:') {
         handled = true;

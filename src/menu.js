@@ -18,6 +18,7 @@ export function createMenu({ panel, play, onPlay }) {
   play.addEventListener('click', start);
 
   return {
+    start,
     get open() { return open; },
     /** La escena ya se ve: descubre el fondo y permite jugar. */
     ready() {

@@ -35,6 +35,9 @@ export function createSharedUniforms(noise, lobby) {
     uBeastBend: { value: new THREE.Vector3() }, // amplitud, ondas, arco
     uFoam: { value: new THREE.Vector4(0, 0, 1, 0) }, // mancha de espuma: x, z, radio, cantidad
     uWeather: { value: new THREE.Vector3() },        // lluvia, mojado, nubes (0..1)
+    uOthers: { value: Array.from({ length: 4 }, () => new THREE.Vector4(1e5, 1e5, 0, 1)) }, // barcos de otros jugadores, como uBoat
+    // Faroles encendidos: x, y, z y fuerza. A es el propio; B y C, los de los barcos más cercanos.
+    uLampA: { value: new THREE.Vector4() }, uLampB: { value: new THREE.Vector4() }, uLampC: { value: new THREE.Vector4() },
     uBoat: { value: new THREE.Vector4(0, 0, 0, 1) }, // x, z, sin, cos
     uShade: { value: null },                        // sombra de los seres vivos: living.js
     uShadeMatrix: { value: new THREE.Matrix4() },
@@ -62,6 +65,20 @@ uniform vec3 uWaterLight;
 uniform vec3 uSkyTune;
 uniform vec3 uWeather;
 #define SUN_COLOR uSunColor
+uniform vec4 uLampA;
+uniform vec4 uLampB;
+uniform vec4 uLampC;
+
+// Luz cálida de un farol colgado bajo un toldo: la lona no la deja pasar hacia arriba.
+vec3 lampLight(vec3 p, vec3 n, vec4 lamp) {
+  if (lamp.w <= 0.0) return vec3(0.0);
+  vec3 d = lamp.xyz - p;
+  float r2 = dot(d, d);
+  if (r2 > 25.0) return vec3(0.0);
+  float facing = clamp(dot(n, d) / sqrt(r2 + 1e-5) * 0.75 + 0.25, 0.0, 1.0);
+  float roof = mix(1.0, ramp(0.1, -0.3, n.y), ramp(0.03, 0.07, -d.y)) * ramp(0.26, 0.2, -d.y);
+  return vec3(1.0, 0.55, 0.21) * 1.7 * lamp.w * facing * roof * ramp(25.0, 6.0, r2) / (0.25 + r2 * 3.2);
+}
 
 ${WAVES_GLSL}
 

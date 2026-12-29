@@ -1,4 +1,5 @@
 // Perfil del jugador: qué especies ha pescado y sus récords. Se guarda en este navegador.
+import { captainId } from '../captain/looks.js';
 import { TANK } from '../economy/prices.js';
 import { SPECIES } from '../fishing/species.js';
 
@@ -7,7 +8,7 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 /** storage: como localStorage. Si no se puede usar, el perfil dura lo que la partida. */
 export function createProfile(storage) {
-  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0 }, mission: {}, guest: {} };
+  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0 }, mission: {}, guest: {}, wins: 0, captain: captainId() };
   try {
     const saved = JSON.parse(storage.getItem(KEY));
     // Se copia dato a dato: un guardado estropeado o antiguo no debe impedir jugar.
@@ -22,6 +23,8 @@ export function createProfile(storage) {
       if (Number.isFinite(wallet.fuel)) data.wallet.fuel = Math.min(TANK, Math.max(0, wallet.fuel));
     }
     if (mission) data.mission = { index: Math.floor(count(mission.index)), step: String(mission.step), progress: count(mission.progress), rest: count(mission.rest) };
+    data.captain = captainId(saved?.captain);
+    data.wins = Math.floor(count(saved?.wins));
     if (guest) data.guest = { step: String(guest.step), rest: count(guest.rest) };
   } catch { /* sin guardado previo */ }
 
@@ -33,6 +36,22 @@ export function createProfile(storage) {
     total: SPECIES.length,
     get caught() { return Object.keys(data.species).length; },
     get fish() { return Object.values(data.species).reduce((sum, s) => sum + s.count, 0); },
+    /** Ficha que ven los demás en una sala. */
+    card() {
+      const [best, top] = Object.entries(data.species).sort((a, b) => b[1].weight - a[1].weight)[0] ?? [];
+      return { species: this.caught, fish: this.fish, best: best ?? null, weight: top?.weight ?? 0, wins: data.wins, captain: data.captain };
+    },
+    /** Personaje elegido: src/captain/looks.js. */
+    get captain() { return data.captain; },
+    set captain(id) {
+      data.captain = captainId(id);
+      save();
+    },
+    /** Carrera ganada contra otros. */
+    win() {
+      data.wins++;
+      save();
+    },
     /** Lo pescado de una especie, o undefined. */
     get: (id) => data.species[id],
     /** Apunta una captura. first: especie nueva (logro) · record: la más pesada de su especie. */

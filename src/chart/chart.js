@@ -21,7 +21,7 @@ export const formatMetres = (m) => (m < 1000
 export const metresBetween = (relief, a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]) / relief.scale;
 
 /** world: de buildGolfitoWorld · map: golfito_map.json · boat: { x, z, heading } · canOpen: ¿se puede abrir ahora? */
-export function createChart({ panel, opener, world, map, boat, storage, target, canOpen }) {
+export function createChart({ panel, opener, world, map, boat, storage, target, canOpen, others = () => [] }) {
   const { relief } = world;
   const { bounds, toWorld } = relief;
   const S = relief.scale;
@@ -438,6 +438,17 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
       c.fillStyle = '#fbf3dd';
       c.fill();
       text(goal.name, x, y - 48, { size: 17, color: '#ffd9a0', force: true });
+    }
+    for (const o of others()) { // los demás jugadores
+      const [x, y] = toScreen(o.x, o.z);
+      c.beginPath();
+      c.arc(x, y, 7, 0, 7);
+      c.fillStyle = o.color;
+      c.strokeStyle = '#0c1a24';
+      c.lineWidth = 2;
+      c.fill();
+      c.stroke();
+      text(o.name, x, y - 16, { size: 13, force: true });
     }
     drawBoat();
     drawMarks();

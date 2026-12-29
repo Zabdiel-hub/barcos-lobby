@@ -93,12 +93,23 @@ const TRUNK = table([
   [0.84, 0.15, 0.108, -0.008], [0.95, 0.168, 0.118, -0.008], [1.05, 0.158, 0.112, 0.004], [1.16, 0.156, 0.112, 0.006],
   [1.28, 0.172, 0.12, 0], [1.37, 0.176, 0.108, -0.006], [1.425, 0.158, 0.088, -0.012], [1.462, 0.108, 0.072, -0.014], [1.5, 0.058, 0.058, -0.012],
 ]);
+let figure = 0;
+/** Construye con tronco de mujer (1) u hombre (0). */
+export function withFigure(f, make) {
+  figure = f;
+  try { return make(); } finally { figure = 0; }
+}
 /** Punto del tronco a una altura y un ángulo (0 = pecho), separado `out` metros de la piel. */
-function trunkAt(y, a, out = 0) {
+export function trunkAt(y, a, out = 0) {
   const [rx, rz, cz] = TRUNK(y);
   const s = Math.sin(a);
   const c = Math.cos(a);
   const k = (Math.abs(s) ** 2.6 + Math.abs(c) ** 2.6) ** (-1 / 2.6); // algo cuadrado: un tronco no es un tubo
+  if (figure) { // hombros y cintura más estrechos, cadera y pecho más llenos
+    const w = 1 - 0.09 * bump(y, 1.4, 0.09) - 0.13 * bump(y, 1.12, 0.075) + 0.06 * bump(y, 0.93, 0.07);
+    const chest = c > 0 ? 0.03 * bump(y, 1.285, 0.052) * (bump(Math.abs(s), 0.46, 0.3) + 0.2) : 0;
+    return [s * k * (rx * w + out), y, cz + c * k * (rz * (1 - 0.06 * bump(y, 1.12, 0.09)) + chest + out)];
+  }
   const spine = c < 0 ? 0.01 * bump(s, 0, 0.25) * smooth(1.05, 1.2, y) : 0;
   return [s * k * (rx + out), y, cz + c * k * (rz + out) + spine];
 }
@@ -146,34 +157,43 @@ function egg(x, y, z, c, r) {
 const carve = (d, hole, k) => -blend(-d, hole, k);
 const SMILE = 0.027; // media boca
 const lipLine = (x) => -0.0615 + 7.5 * x * x;
-const mouthOpen = (x) => 0.0062 * Math.sqrt(Math.max(0, 1 - (x / SMILE) ** 2));
+const openBy = (grin) => (x) => 0.0062 * grin * Math.sqrt(Math.max(0, 1 - (x / SMILE) ** 2));
 /** Cabeza como campo de distancias, relativa a su centro: hueso, músculo y piel fundidos. */
-function skull(x0, y, z) {
+const skullOf = (f, mouthOpen, grin) => (x0, y, z) => {
   const x = Math.abs(x0);
   let d = blend(egg(x, y, z, [0, 0.03, -0.008], [0.0745, 0.089, 0.094]), egg(x, y, z, [0, -0.022, 0.026], [0.062, 0.084, 0.06]), 0.03);
-  d = blend(d, limb(x, y, z, [0.049, -0.052, -0.004, 0.016], [0.016, -0.094, 0.056, 0.0165]), 0.028); // mandíbula
-  d = blend(d, limb(x, y, z, [0, -0.098, 0.066, 0.0145], [0.01, -0.097, 0.064, 0.0145]), 0.014);      // mentón
+  d = blend(d, limb(x, y, z, [0.049 - 0.005 * f, -0.052 + 0.003 * f, -0.004, 0.016], [0.016 - 0.005 * f, -0.094 + 0.004 * f, 0.056, 0.0165]), 0.028); // mandíbula
+  d = blend(d, limb(x, y, z, [0, -0.098 + 0.005 * f, 0.066 - 0.002 * f, 0.0145 - 0.0015 * f], [0.01 - 0.004 * f, -0.097 + 0.005 * f, 0.064 - 0.002 * f, 0.0145 - 0.0015 * f]), 0.014);      // mentón
   d = blend(d, limb(x, y, z, [0.05, -0.008, 0.04, 0.013], [0.036, -0.03, 0.062, 0.0165]), 0.018);     // pómulo que sube al sonreír
-  d = blend(d, limb(x, y, z, [0.01, 0.027, 0.079, 0.0085], [0.047, 0.027, 0.058, 0.0085]), 0.014);    // arco de las cejas
+  d = blend(d, limb(x, y, z, [0.01, 0.027, 0.079, 0.0085 - 0.0032 * f], [0.047, 0.027, 0.058, 0.0085 - 0.002 * f]), 0.014);    // arco de las cejas
   d = blend(d, egg(x, y, z, [0, -0.06, 0.062], [0.036, 0.03, 0.029]), 0.016);                         // boca
   d = carve(d, Math.hypot(x - 0.031, y - 0.01, z - 0.094) - 0.0165, 0.012);                            // cuencas
-  d = blend(d, limb(x, y, z, [0, 0.02, 0.084, 0.0062], [0, -0.02, 0.105, 0.0082]), 0.012);            // nariz
-  d = blend(d, Math.hypot(x, y + 0.0235, z - 0.105) - 0.0098, 0.007);
+  d = blend(d, limb(x, y, z, [0, 0.02, 0.084 - 0.002 * f, 0.0062 - 0.001 * f], [0, -0.02 + 0.001 * f, 0.105 - 0.0035 * f, 0.0082 - 0.0016 * f]), 0.012);            // nariz
+  d = blend(d, Math.hypot(x, y + 0.0235 - 0.001 * f, z - 0.105 + 0.0035 * f) - 0.0098 + 0.0016 * f, 0.007);
   d = blend(d, egg(x, y, z, [0.0115, -0.0275, 0.0935], [0.0068, 0.0066, 0.0095]), 0.005);              // aletas
   d = carve(d, Math.hypot(x - 0.006, y + 0.0355, (z - 0.099) * 0.7) - 0.003, 0.003);
-  d = carve(d, limb(x, y, z, [0.0195, -0.026, 0.098, 0.0032], [0.0365, -0.056, 0.079, 0.0026]), 0.009); // surco de la sonrisa
+  d = carve(d, limb(x, y, z, [0.0195, -0.026, 0.098, 0.0032], [0.0365, -0.056, 0.079, 0.0026]) + 0.002 * f, 0.009); // surco de la sonrisa
   const lips = Math.max(Math.abs(y - lipLine(x)) - mouthOpen(x), x - SMILE, 0.074 - z);
-  return carve(d, lips, 0.003);
-}
+  return grin > 0.3 ? carve(d, lips, 0.003) : d;
+};
 /** Punto de la cara visto de frente en (x, y). */
-function onFace(x, y, out = 0) {
+function faceAt(skull, x, y, out = 0) {
   let z = 0.15;
   for (let i = 0; i < 40; i++) z -= skull(x, y, z) * 0.8;
   return [x, y, z + out];
 }
 
+/** Aspecto de una cabeza. f: 0 hombre, 1 mujer · beard y crow: barba y patas de gallo, 0..1. */
+const MARTIN = {
+  f: 0, grin: 1, SKIN, TAN, HAIR, STUBBLE, beard: 1, crow: 1, lip: '#b0705a', ear: '#c08667', fold: '#96604a', iris: [[0.13, 0.2, 0.22], [0.05, 0.07, 0.08]],
+  brows: ['#a39a8c', '#b8af9f', '#8a8173'], hat: C.hat, band: C.band,
+};
 /** Cabeza: cara modelada, ojos con párpados, orejas, cejas de pelo, barba canosa y sonrisa. */
-function addHead(put, { hat }) {
+export function addHead(put, { hat, look = MARTIN }) {
+  const { f, SKIN, TAN, HAIR, STUBBLE } = look;
+  const mouthOpen = openBy(look.grin);
+  const skull = skullOf(f, mouthOpen, look.grin);
+  const onFace = (x, y, out) => faceAt(skull, x, y, out);
   const cy = 1.635;
   const cz = 0.012;
   const kind = KIND.skin;
@@ -181,7 +201,7 @@ function addHead(put, { hat }) {
   const plain = () => [0, 0];
   const place = (p) => [p[0], p[1] + cy, p[2] + cz];
   const grain = (x, y, z) => 0.5 + 0.5 * Math.sin(x * 2100 + 5 * Math.sin(y * 900)) * Math.sin(y * 1900 + 4 * Math.sin(z * 1100));
-  put(meshField(skull, [-0.086, -0.124, -0.112], [0.086, 0.126, 0.126], 0.0029).translate(0, cy, cz), {
+  put(meshField(skull, [-0.086, -0.124, -0.112], [0.086, 0.126, 0.126], look.cell ?? 0.0029).translate(0, cy, cz), {
     kind, decal: plain, band: (x, y, z) => (z - cz > 0.05 ? 0.8 * bump(Math.abs(x), 0.04, 0.016) * bump(y - cy, -0.026, 0.016) + 0.8 * bump(x, 0, 0.011) * bump(y - cy, -0.024, 0.012) : 0),
     tint(px, py, pz) {
       const x = Math.abs(px);
@@ -191,10 +211,10 @@ function addHead(put, { hat }) {
       let c = mix(SKIN, TAN, 0.35 * smooth(0.02, 0.05, y));
       // Barba canosa de unos días: mejillas bajas, bigote y mentón.
       const beard = Math.max(smooth(-0.04, -0.062, y + 0.45 * Math.max(0, 0.05 - x) * smooth(0.02, 0.05, x)) * smooth(-0.03, 0.005, z), bump(y, -0.045, 0.007) * smooth(0.03, 0.022, x) * front);
-      c = mix(c, STUBBLE, beard * (0.3 + 0.4 * grain(px, py, pz)));
-      if (x < SMILE && z > 0.06 && Math.abs(y - lipLine(x)) < mouthOpen(x) + 0.0008 && z < onFace(x, lipLine(x) + 0.013)[2] - 0.003) return [0.05, 0.015, 0.013];
+      c = mix(c, STUBBLE, look.beard * beard * (0.3 + 0.4 * grain(px, py, pz)));
+      if (look.grin > 0.3 && x < SMILE && z > 0.06 && Math.abs(y - lipLine(x)) < mouthOpen(x) + 0.0008 && z < onFace(x, lipLine(x) + 0.013)[2] - 0.003) return [0.05, 0.015, 0.013];
       // Patas de gallo.
-      c = mix(c, TAN, 0.6 * bump(x, 0.055, 0.006) * smooth(0.2, 0.9, Math.cos((y - 0.008) * 1100)) * bump(y, 0.008, 0.009));
+      c = mix(c, TAN, look.crow * 0.6 * bump(x, 0.055, 0.006) * smooth(0.2, 0.9, Math.cos((y - 0.008) * 1100)) * bump(y, 0.008, 0.009));
       if (Math.hypot(x - 0.006, y + 0.035) < 0.003 && z > 0.09) return [0.08, 0.03, 0.02];
       return mix(c, HAIR, clamp(smooth(0.022, 0.0, z) * smooth(-0.05, -0.02, y) + smooth(0.07, 0.085, y), 0, 1) * 0.9);
     },
@@ -205,13 +225,14 @@ function addHead(put, { hat }) {
     const x = (i / 6 - 1) * (SMILE + 0.001);
     return place(onFace(x, lipLine(x) + side * (mouthOpen(x) + 0.002), out));
   });
-  for (const side of [-1, 1]) put(rope(arc(side, -0.0016), side > 0 ? 0.0025 : 0.0032, 30, 8), { color: '#b0705a', kind, decal: plain, ao: 1.1 }, follow);
-  put(surface(36, 4, (u, v) => {
+  for (const side of [-1, 1]) put(rope(arc(side, look.grin > 0.3 ? -0.0016 : -0.0009), (side > 0 ? 0.0025 : 0.0032) * (look.grin > 0.3 ? 1 : 0.86), 30, 8), { color: look.lip, kind, decal: plain, ao: 1.1 }, follow);
+  if (look.grin <= 0.3) put(rope(arc(0, 0.0002), 0.0009, 30, 5), { color: '#4a211b', kind, decal: plain }, follow); // labios cerrados
+  if (look.grin > 0.3) put(surface(36, 4, (u, v) => {
     const x = (u - 0.5) * 2 * (SMILE - 0.002);
     const z = onFace(x, lipLine(x) + mouthOpen(x) + 0.004)[2] - 0.0055 + 0.0007 * Math.abs(Math.sin(u * Math.PI * 9));
     return place([x, lipLine(x) + mouthOpen(x) + 0.001 - v * Math.min(0.0088, 1.7 * mouthOpen(x)), z]);
   }), { color: '#d9d2c2', kind: KIND.gloss, ao: 1.2 }, follow);
-  const strand = (points, r, k) => put(rope(points.map(place), r, 5, 4), { color: ['#a39a8c', '#b8af9f', '#8a8173'][k % 3], kind: KIND.shirt, wave: 1 }, follow);
+  const strand = (points, r, k) => put(rope(points.map(place), r, 5, 4), { color: look.brows[k % 3], kind: KIND.shirt, wave: 1 }, follow);
   for (const s of [-1, 1]) {
     // Ojo: globo con iris y pupila; párpados con borde y bolsa debajo.
     const [ex, ey, ez] = place([s * 0.031, 0.0095, 0.0715]);
@@ -220,7 +241,7 @@ function addHead(put, { hat }) {
       kind: KIND.gloss, ao: 1.15,
       tint(x, y, z) {
         const r = z > ez ? Math.hypot(x - ex, y - ey) / R : 1;
-        const iris = mix([0.13, 0.2, 0.22], [0.05, 0.07, 0.08], smooth(0.32, 0.46, r));
+        const iris = mix(...look.iris, smooth(0.32, 0.46, r));
         return r < 0.2 ? [0.004, 0.004, 0.005] : mix(iris, [0.62, 0.57, 0.52], smooth(0.44, 0.5, r));
       },
     }, follow);
@@ -232,6 +253,12 @@ function addHead(put, { hat }) {
       return [ex + Math.sin(az) * Math.cos(el) * r, ey + Math.sin(el) * r, ez + Math.cos(az) * Math.cos(el) * r];
     }), { kind, decal: plain, tint: (x, y, z, u, v) => mix(SKIN, mix(TAN, [0.05, 0.03, 0.02], up > 0 ? 0.6 : 0.12), smooth(0.24, 0.05, v)), ao: 1.1 }, follow);
     lid(1);
+    if (f) put(rope(Array.from({ length: 13 }, (_, i) => { // pestañas
+      const az = (i / 12 - 0.5) * 2.5;
+      const el = 0.4 * Math.max(0, Math.cos(az * 1.12)) - 0.05 * s * az * 0.5;
+      const r = R + 0.0022;
+      return [ex + Math.sin(az) * Math.cos(el) * r, ey + Math.sin(el) * r, ez + Math.cos(az) * Math.cos(el) * r];
+    }), 0.0009, 24, 5), { color: '#120c09', kind: KIND.shirt, wave: 1 }, follow);
     lid(-1);
     // Cejas pelo a pelo, y mechones de sien.
     for (let i = 0; i < 30; i++) {
@@ -239,14 +266,15 @@ function addHead(put, { hat }) {
       const x = 0.013 + 0.037 * t;
       const y = 0.0265 + 0.006 * Math.sin(t * 2.5) + 0.0028 * Math.sin(i * 7.3);
       const long = 0.0085;
+      if (f && i % 5 === 4) continue; // cejas más finas
       strand([onFace(s * x, y, 0), onFace(s * (x + long * 0.5), y + 0.0022 * (1 - t), 0.0014), onFace(s * (x + long), y + 0.002 * (1 - 2 * t), 0)], 0.00065, i);
     }
     // Oreja: pabellón, antihélix, lóbulo y trago.
     const ear = (g) => g.rotateY(s * 1.2).translate(s * 0.0775, cy - 0.006, cz - 0.014);
-    const skin = { color: '#c08667', kind, decal: plain };
+    const skin = { color: look.ear, kind, decal: plain };
     put(ear(new THREE.TorusGeometry(0.0155, 0.0036, 10, 34).scale(0.72, 1.3, 1.2).translate(0, 0.002, 0.003)), skin, follow);
     put(ear(new THREE.TorusGeometry(0.0085, 0.0028, 8, 26, 4.4).rotateZ(-1).scale(0.75, 1.3, 1).translate(0, 0.002, 0.0015)), skin, follow);
-    put(ear(ball(0.0145, 0, 0.001, -0.002, 0.74, 1.3, 0.3, 24)), { ...skin, color: '#96604a', ao: 0.7 }, follow);
+    put(ear(ball(0.0145, 0, 0.001, -0.002, 0.74, 1.3, 0.3, 24)), { ...skin, color: look.fold, ao: 0.7 }, follow);
     put(ear(ball(0.006, 0, -0.018, 0.002, 0.95, 1, 0.6, 16)), skin, follow);
   }
   // Pelo corto por detrás y a los lados, con mechones finos.
@@ -268,7 +296,7 @@ function addHead(put, { hat }) {
     return [Math.sin(a) * wide * 0.95, cy + 0.017 + y + soft + 0.006 * Math.abs(Math.sin(a)) * smooth(0.1, 0.15, r), cz - 0.006 + Math.cos(a) * wide * 1.08];
   }), {
     kind: KIND.shirt,
-    tint: (x, y, z, u, v) => tone(v > 0.37 && v < 0.47 ? C.band : C.hat).map((c) => c * (v > 0.77 ? 0.8 : 1) * (v > 0.52 && v < 0.74 ? 0.9 + 0.1 * Math.abs(Math.cos(v * 90)) : 1)),
+    tint: (x, y, z, u, v) => tone(v > 0.37 && v < 0.47 ? look.band : look.hat).map((c) => c * (v > 0.77 ? 0.8 : 1) * (v > 0.52 && v < 0.74 ? 0.9 + 0.1 * Math.abs(Math.cos(v * 90)) : 1)),
     ao: (x, y, z, u, v) => (v > 0.77 ? 0.7 : 1.05),
   }, follow);
 }
@@ -284,18 +312,37 @@ function ribbon(put, points, half, options) {
 }
 
 /** Mano: palma, cuatro dedos algo curvados y pulgar. s: 1 izquierda, -1 derecha. */
-function addHand(put, s, options) {
+export function addHand(put, s, options, grip = false) {
   const follow = only(s > 0 ? 'handL' : 'handR');
   const [x, y, z] = AT[s > 0 ? 'handL' : 'handR'];
   put(loft([[x, y + 0.02, z], [x + s * 0.002, y - 0.03, z + 0.002], [x + s * 0.002, y - 0.092, z + 0.004]], (v) => [0.0165 - 0.003 * v, 0.024 + 0.019 * Math.sin(Math.PI * (0.15 + 0.62 * v))], 14, 8), options, follow);
   put(ball(0.0135, x + s * 0.002, y - 0.09, z + 0.004, 1, 0.9, 2.85), options, follow);
   [[0.03, 0.07], [0.011, 0.079], [-0.009, 0.074], [-0.028, 0.058]].forEach(([dz, long]) => {
+    if (grip) { // dedos cerrados alrededor de una barra que corre a lo largo de z
+      const R = long / 3.5;
+      const around = Array.from({ length: 7 }, (_, i) => {
+        const a = (i / 6) * 3.5;
+        return [x + s * (0.002 - R * (1 - Math.cos(a))), y - 0.088 - R * Math.sin(a), z + 0.004 + dz * 0.96];
+      });
+      put(loft(around, (v) => {
+        const r = 0.0096 * (1 - 0.16 * v) * Math.sqrt(Math.max(0.02, 1 - smooth(0.88, 1, v) * 0.98));
+        return [r, r];
+      }, 9, 14), options, follow);
+      return;
+    }
     const curl = [[0, 0], [0.34, 0.004], [0.7, 0.014], [1, 0.029]];
     put(loft(curl.map(([t, bend]) => [x + s * (0.002 - bend), y - 0.088 - long * t * (1 - 0.1 * t), z + 0.004 + dz * (1 + 0.08 * t)]), (v) => {
       const r = 0.0095 * (1 - 0.22 * v) * Math.sqrt(Math.max(0.02, 1 - smooth(0.86, 1, v) * 0.98));
       return [r, r];
     }, 9, 9), options, follow);
   });
+  if (grip) {
+    put(loft([[x, y - 0.024, z + 0.022], [x - s * 0.012, y - 0.05, z + 0.043], [x - s * 0.034, y - 0.077, z + 0.048], [x - s * 0.05, y - 0.098, z + 0.041]], (v) => {
+      const r = 0.0135 * (1 - 0.28 * v) * Math.sqrt(Math.max(0.02, 1 - smooth(0.85, 1, v) * 0.98));
+      return [r, r];
+    }, 10, 9), options, follow);
+    return;
+  }
   put(loft([[x, y - 0.022, z + 0.022], [x - s * 0.008, y - 0.052, z + 0.045], [x - s * 0.013, y - 0.085, z + 0.054], [x - s * 0.016, y - 0.103, z + 0.054]], (v) => {
     const r = 0.0135 * (1 - 0.28 * v) * Math.sqrt(Math.max(0.02, 1 - smooth(0.85, 1, v) * 0.98));
     return [r, r];
@@ -314,6 +361,17 @@ function limbs(put, armStyle, legStyle, out = 0, from = 0) {
     put(loft(armLine(s).slice(from), (v0) => ARM(from ? 0.24 + 0.76 * v0 : v0).map((r) => r + out), 18, 36), armStyle, arm(s));
     put(loft(legLine(s), (v, a) => LEG(v).map((r) => (r + out) * calf(v, a)), 20, 44), legStyle, leg(s));
   }
+}
+
+/** Cuello de camisa: sube junto a la nuca, dobla y cae en dos picos. */
+export function addCollar(put, color) {
+  put(surface(48, 4, (u, v) => {
+    const a = 0.42 + (TAU - 0.84) * u;
+    const front = smooth(1.5, 0.42, Math.min(a, TAU - a));
+    const [rx, rz, y] = [[0.071, 0.07, 1.478], [0.074, 0.073, 1.508], [0.08, 0.08, 1.516], [0.1, 0.098, 1.492], [0.122, 0.112, 1.464]][Math.round(v * 4)];
+    const drop = front * (0.022 + 0.05 * v);
+    return [Math.sin(a) * (rx + 0.004 * front * v), y - drop, -0.012 + Math.cos(a) * (rz + front * 0.018 * v)];
+  }), { color, kind: KIND.shirt, ao: (x, y, z, u, v) => 0.75 + 0.25 * v }, trunk);
 }
 
 function buildTourist() {
@@ -358,13 +416,7 @@ function buildTourist() {
       return [r, r + 0.007];
     }, 24, 18), { color: C.shirt, kind: KIND.shirt, glow: 0.12, tint: (x, y, z, u, v) => tone(C.shirt).map((c) => c * (v > 0.9 ? 0.85 : 1)) }, arm(s));
   }
-  put(surface(48, 4, (u, v) => { // cuello: sube junto a la nuca, dobla y cae en dos picos
-    const a = 0.42 + (TAU - 0.84) * u;
-    const front = smooth(1.5, 0.42, Math.min(a, TAU - a));
-    const [rx, rz, y] = [[0.071, 0.07, 1.478], [0.074, 0.073, 1.508], [0.08, 0.08, 1.516], [0.1, 0.098, 1.492], [0.122, 0.112, 1.464]][Math.round(v * 4)];
-    const drop = front * (0.022 + 0.05 * v);
-    return [Math.sin(a) * (rx + 0.004 * front * v), y - drop, -0.012 + Math.cos(a) * (rz + front * 0.018 * v)];
-  }), { color: '#578fae', kind: KIND.shirt, ao: (x, y, z, u, v) => 0.75 + 0.25 * v }, trunk);
+  addCollar(put, '#578fae');
   put(surface(4, 5, (u, v) => {
     const [x, y, z] = trunkAt(1.23 + 0.1 * v, 0.62 + 0.42 * u, 0.034);
     return [x, y, z];
@@ -417,7 +469,7 @@ function buildTourist() {
   return build();
 }
 
-function addShoe(put, s) {
+export function addShoe(put, s, upperColor = C.white, soleColor = C.sole, laces = 1) {
   const x0 = s * 0.104;
   const follow = (x, y) => [s > 0 ? 'shinL' : 'shinR', s > 0 ? 'footL' : 'footR', smooth(0.125, 0.08, y)];
   const outline = (t) => [0.034 + 0.015 * bump(t, 0.72, 0.24) + 0.004 * bump(t, 0.1, 0.12), -0.092 + 0.282 * t]; // semiancho y z
@@ -428,19 +480,19 @@ function addShoe(put, s) {
     const [w, z] = outline(t);
     const end = Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 6));
     return [x0 + Math.sin(a) * w * end, 0.024 + (upper(t) - 0.024) * Math.cos(a) ** 0.55 * (0.35 + 0.65 * end), z];
-  }), { kind: KIND.plastic, tint: (x, y, z) => tone(C.white).map((c) => c * (bump(z, 0.045, 0.028) * smooth(0.05, 0.075, y) > 0.35 ? 0.8 + 0.2 * Math.sin(z * 420) : 1)), color: C.white }, follow);
+  }), { kind: KIND.plastic, tint: (x, y, z) => tone(upperColor).map((c) => c * (laces && bump(z, 0.045, 0.028) * smooth(0.05, 0.075, y) > 0.35 ? 0.8 + 0.2 * Math.sin(z * 420) : 1)), color: upperColor }, follow);
   put(surface(26, 6, (u, v) => {
     const [w, z] = outline(u);
     const end = Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 8));
     const [k, y] = [[0, 0], [1, 0], [1.06, 0.004], [1.06, 0.022], [1.0, 0.027], [0.9, 0.027], [0, 0.027]][Math.round(v * 6)];
     return [x0 + w * k * end, y, z * (0.98 + 0.05 * k)];
-  }), { color: C.sole, kind: KIND.plastic }, follow);
+  }), { color: soleColor, kind: KIND.plastic }, follow);
   put(surface(26, 6, (u, v) => {
     const [w, z] = outline(u);
     const end = Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 8));
     const [k, y] = [[0, 0], [1, 0], [1.06, 0.004], [1.06, 0.022], [1.0, 0.027], [0.9, 0.027], [0, 0.027]][Math.round(v * 6)];
     return [x0 - w * k * end, y, z * (0.98 + 0.05 * k)];
-  }), { color: C.sole, kind: KIND.plastic }, follow);
+  }), { color: soleColor, kind: KIND.plastic }, follow);
 }
 
 function buildDiver() {
@@ -522,4 +574,5 @@ function buildDiver() {
   return build();
 }
 
+export { arm, armLine, ball, bump, dresser, leg, limbs, loft, mix, nape, only, ribbon, tone, trunk };
 export const OUTFITS = { tourist: buildTourist, diver: buildDiver };

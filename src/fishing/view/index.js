@@ -101,6 +101,7 @@ export function createFishingView({ scene, shared, absorption, rain }, lineNodes
 
   return {
     get tip() { return rod.tip; },
+    dress: rod.dress,
 
     /** Mueve brazos y caña; deja la punta lista para la simulación. raise: 0 = manos fuera de plano. */
     animate(system, camera, raise, relativeFish, dt) {

@@ -74,7 +74,7 @@ export const PALETTE = {
   wrap: 0x5c2620,
   reel: 0x2a2e31,
   reelTrim: 0xa8a59c,
-  spool: 0xa9b3a8,
+  spool: 0x5f8468,
   fish: 0xb5564a,
   fishFin: 0x9c4038,
   lure: 0xa8382a,

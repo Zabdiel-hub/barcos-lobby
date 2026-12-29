@@ -143,7 +143,13 @@ export function createWildlife({ view, area, habitat, memory, sound, announce })
     const { mesh, swim, body } = beast;
     const t = (v.clock += dt);
     const cruise = t < 15.5 ? 0.85 : 0.6;
-    swim.x -= dt * 1.7;
+    // Coletazos lentos, de unos 5 s: da dos o tres y se deja llevar. La onda va de la cabeza a la cola.
+    const leaping = v.jumped && !v.fell;
+    const push = leaping ? (v.out ? 0.35 : 1.25) : v.fell ? 0.3 : 0.62 + 0.38 * Math.sin(t * 0.42 - 0.6);
+    v.power = (v.power ?? 0.6) + (push - (v.power ?? 0.6)) * (1 - Math.exp(-dt * 0.9));
+    v.pace = (v.pace ?? 1.2) + ((leaping && !v.out ? 2.3 : 0.85 + 0.45 * v.power) - (v.pace ?? 1.2)) * (1 - Math.exp(-dt * 1.2));
+    swim.x += dt * v.pace;
+    swim.y = beast.sway * v.power;
     swim.w = 0;
     body.y = 0.06 * Math.sin(t * 0.9);
     let y;
@@ -225,7 +231,7 @@ export function createWildlife({ view, area, habitat, memory, sound, announce })
     }
     view.focusShadow(y > -beast.length * 0.4 ? { x: v.x, y, z: v.z, radius: beast.length * 0.62 } : null);
     mesh.position.set(v.x, y + 0.6 * height(v.x, v.z), v.z);
-    mesh.rotation.set(-pitch, v.heading, roll);
+    mesh.rotation.set(-pitch + 0.022 * v.power * Math.cos(swim.x + 0.5), v.heading, roll); // la cabeza compensa el coletazo
     spout(v, dt);
     return true;
   }

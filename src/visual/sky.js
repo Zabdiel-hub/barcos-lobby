@@ -106,5 +106,11 @@ export function createSky(shared, random = Math.random) {
     /** Hora del ciclo, 0..1. */
     get time() { return time; },
     get rain() { return weather.x; },
+    setTime(value) {
+      if (!Number.isFinite(value)) return;
+      time = clamp01(value) % 1;
+      shower = null;
+      decided = time > DAY.afternoon + 0.1;
+    },
   };
 }

@@ -5,11 +5,11 @@ import { curve } from '../fishing/view/curve.js';
 import { setIcon } from '../icons.js';
 import { LOOKS } from '../fishing/view/fishLooks.js';
 
-const W = 220;
-const H = 104;
+export const W = 220;
+export const H = 104;
 
 /** Silueta de costado a partir de las mismas medidas que la malla del pez. */
-function drawFish(canvas, look, known) {
+export function drawFish(canvas, look, known) {
   const c = canvas.getContext('2d', { willReadFrequently: true });
   const top = curve(look.top);
   const bottom = curve(look.bottom);

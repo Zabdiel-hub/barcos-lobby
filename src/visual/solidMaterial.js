@@ -288,7 +288,7 @@ void main() {
     rough = 0.95;
   } else if (kind == ${KIND.skin}) {
     if (vDecal.y < -1.5) { // uña
-      albedo *= 0.92 + 0.12 * mid.r;
+      albedo *= 1.12 + 0.12 * mid.r;
       rough = 0.3;
       height = 0.0;
     } else {
@@ -302,11 +302,11 @@ void main() {
       if (vDecal.y > 0.0) crease = ramp(0.15, 0.7, vDecal.y) * ramp(0.1, 1.0, 0.5 + 0.5 * cos(vDecal.x * 2900.0 + (grainA - 0.5) * 4.0));
       albedo *= (0.84 + 0.3 * patches.r) * (0.93 + 0.14 * pore) * (1.0 - 0.22 * crease);
       albedo = mix(albedo, albedo * vec3(1.13, 0.82, 0.76), clamp(vSurface.z, 0.0, 1.0) * 0.55);
-      albedo = mix(albedo, albedo * vec3(0.88, 0.97, 1.0), vein * 0.35);
+      albedo = mix(albedo, albedo * vec3(0.82, 0.94, 1.0), vein * 0.5);
       float freckle = ramp(0.76, 0.83, texture(uNoise, q.xy * 3.1 + q.z * 2.0).b);
       albedo *= 1.0 - 0.14 * freckle;
       height = (pore * 0.00022 - crease * 0.00022) * ramp(0.0009, 0.0003, pixel) + vein * 0.0002;
-      rough = 0.46 + 0.16 * patches.g;
+      rough = 0.6 + 0.16 * patches.g;
     }
   } else if (kind == ${KIND.shirt}) {
     // Camisa de algodón: trama fina, descolorida por el sol.
@@ -574,6 +574,11 @@ void main() {
       float blink = vDecal.y > 0.5 ? step(0.72, fract(uTime * 0.36 + vDecal.y)) : 1.0;
       lit += vColor * uSkyTune.y * 2.6 * blink;
     }
+  #endif
+
+  lit += albedo * ao * (lampLight(vWorld, n, uLampA) + lampLight(vWorld, n, uLampB) + lampLight(vWorld, n, uLampC));
+  #ifdef BOAT
+    if (kind == ${KIND.lamp}) lit += vColor * uLampA.w * 5.0; // el cristal del farol: todos se encienden a la vez
   #endif
 
   // Los ojos del cocodrilo devuelven la poca luz de la noche.

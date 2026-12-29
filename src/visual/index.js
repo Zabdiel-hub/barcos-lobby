@@ -1,6 +1,7 @@
 // Capa de presentación. Recibe el estado de la simulación en modo lectura y dibuja.
 import * as THREE from '../three.js';
 import { createSoftShadow } from './living.js';
+import { createLampLight } from './lamp.js';
 import { createMirror } from './mirror.js';
 import { createMotion } from './motion.js';
 import { createNoiseTexture } from './noise.js';
@@ -47,6 +48,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, bu
   const post = createPost(renderer, shared);
   const shadow = createSoftShadow(renderer, shared);
   const move = createMotion();
+  const lampLight = createLampLight(shared);
   const rain = createRain(shared);
   const plume = createPlume(shared);
   rain.addObject(panga.group, panga.full.geometry, 230, { keep: panga.exposed });
@@ -100,6 +102,12 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, bu
     scene, shared, absorption, rain, plume, world,
     /** El barco, para montar cosas en él. */
     boat: panga.group,
+    /** Barco de otro jugador: src/party/fleet.js. */
+    copyBoat: panga.copy,
+    rudder: panga.rudder,
+    lampLight,
+    /** Pone la hora del ciclo, para que toda la sala vea el mismo cielo. */
+    setTime: sky.setTime,
     /** Enfoca la sombra suave en otro ser vivo: { x, y, z, radius }, o null para el barco. */
     focusShadow: shadow.focus,
     /** Hora del ciclo de día, 0..1. */
@@ -191,6 +199,8 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, bu
       panga.group.rotation.set(motion.pitch, pose.heading, motion.roll);
       panga.rudder.rotation.y = -boat.rudder * 0.6;
       panga.sync();
+      lampLight.update(dt);
+      lampLight.hang(panga.lamp, motion, shared.uLampA);
       placeCamera(panga.group);
       if (camera.fov !== fov) {
         fov = camera.fov;

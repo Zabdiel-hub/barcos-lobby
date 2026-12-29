@@ -32,6 +32,7 @@ El juego empieza en la pantalla principal: pulsa **Jugar** (o Intro) cuando term
 | R | Volver al centro |
 | F o E | Pescar / volver a manejar |
 | T | Hablar con Don Pelícano |
+| V | Abrir o cerrar el micrófono (multijugador) |
 | 1 / 2 / 3 | Calidad baja / media / alta |
 
 La vista vuelve sola detrás del barco a los 2,5 s de soltarla si está navegando; parado, se queda donde la dejes.
@@ -69,6 +70,22 @@ Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fue
 **Animales:** la ballena jorobada pasa casi todas las mañanas, y solo en las aguas profundas del Banco de la boca. Cada 3 a 5 noches ronda un depredador: el cocodrilo americano junto a los manglares, el tiburón martillo en agua profunda. Mientras está cerca no pica nada y puede comerse la carnada o llevarse tu pez: aléjate o espera a que se vaya. Ninguno se pesca ni toca el barco.
 
 El timón necesita que el agua fluya: parado no gira, y marcha atrás el giro se invierte, como en un barco real.
+
+**Personaje:** Emma o Santiago, a elegir en la pantalla principal. Se ve al timón, con la mano en la caña, y sus brazos salen en la pesca.
+
+**Farol:** cuelga en la popa y se enciende solo al anochecer.
+
+## Multijugador
+
+**Multijugador** en la pantalla principal: pon tu nombre, crea una sala y pasa el código de 5 letras o el enlace. Caben 8. Gana quien consiga antes las 18 especies; también hay carreras de 10 y 20 minutos.
+
+- En carrera la bahía está abierta entera, la gasolina no se gasta y las especies que te faltan pican más.
+- Se puede entrar con la carrera empezada. Si el anfitrión se va, la sala sigue con otro.
+- Cada jugador tiene una ficha con su personaje, especies, mejor captura y carreras ganadas.
+- **Voz por cercanía:** apagada al entrar. Se enciende con el botón del micrófono o la tecla V. Se oye bien a 4 m y se apaga a los 45. En la ficha de cada uno se le puede dejar de oír.
+- La lluvia es de cada jugador: puede llover a uno y a otro no.
+
+**Cómo conecta:** el código pasa por el servidor público y gratuito de [PeerJS](https://peerjs.com); si ese servidor no responde, no se pueden crear salas. Después el juego y la voz van de un jugador a otro (WebRTC), así que cada navegador conoce la dirección IP de los demás. Alguna red muy cerrada puede no conectar.
 
 ## Estructura
 
@@ -167,6 +184,19 @@ schedule.js           Cuándo aparece cada uno
 beasts.js             Mallas de la ballena, el cocodrilo y el tiburón
 index.js              Cómo se mueven
 
+Personajes (src/captain/)
+looks.js              Emma y Santiago: nombre, altura y colores
+body.js               Su malla y su ropa
+index.js              Postura al timón: la mano sigue a la caña
+
+Multijugador (src/party/)
+link.js               Conexiones entre jugadores y encuentro por código
+race.js               Reglas de la carrera y clasificación
+track.js              Movimiento suave de los barcos ajenos y choques
+fleet.js              Los barcos ajenos en pantalla
+voice.js              Voz por cercanía
+panel.js, index.js    Pantallas y lo que une todo
+
 Sonido (src/audio/)
 sound.js              Agua, coletazos, carrete y botón de música; todo sintetizado
 music.js, songs.js    Cuatro canciones de guitarra y marimba, generadas al vuelo
@@ -225,6 +255,8 @@ En `src/fishing/settings.js`:
 - **Especies:** `weight` en `species.js` marca lo a menudo que pica cada una. `speciesAt(x, z)` en `FishingSystem` permite limitar especies por zona.
 - **Captura:** `LANDING` marca los segundos de cada parte; `hold` es el tiempo que se enseña el pez.
 - **Música:** tecla M o el icono de la nota. El volumen es `VOLUME` en `music.js`; las canciones están en `songs.js`.
+- **Voz:** a qué distancia se oye, en `HEAR`, en `src/party/voice.js`.
+- **Personajes:** uno nuevo es una entrada en `src/captain/looks.js` y su ropa en `body.js`.
 - **Mar y lluvia:** los volúmenes están en `SEA`, en `sea.js`.
 - **Suspenso:** el volumen es `SUSPENSE.volume`, en `suspense.js`.
 - **Animales:** las horas, probabilidades y noches están en `VISITS`, en `src/wildlife/schedule.js`.

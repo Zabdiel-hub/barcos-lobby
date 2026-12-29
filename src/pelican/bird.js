@@ -3,6 +3,7 @@
 // girar la cabeza, abrir el pico y parpadear.
 import * as THREE from '../three.js';
 import { bakeOcclusion } from '../visual/bake.js';
+import { dress } from './clothes.js';
 import { createBuilder, surface } from '../visual/geometry.js';
 import { NEST } from '../visual/canopy.js';
 import { addOutline, castsShadow } from '../visual/living.js';
@@ -55,7 +56,19 @@ const bodyAt = (t, a, out = 0) => {
 /** Cuánto sigue a la cabeza cada altura del cuello. */
 const follow = (y) => smooth(0.48, 0.88, y);
 
-export function buildBird() {
+/** Punto del ala plegada, `extra` por encima de las plumas. */
+function wingAt(side, u, v, extra = 0) {
+  const t = 0.1 + 0.98 * v;
+  const top = 0.16 + 0.1 * v;
+  const low = top + (1.78 - 1.05 * v ** 1.6) * (0.35 + 0.65 * smooth(0, 0.18, v)) * (1 - 0.8 * smooth(0.82, 1, v));
+  const a = top + (low - top) * u;
+  const [x, y, z] = bodyAt(Math.min(t, 0.93), a, extra - 0.006 + (0.022 + 0.018 * Math.sin(Math.PI * clamp(u * 1.15, 0, 1))) * smooth(0, 0.16, v) * smooth(1.02, 0.86, u));
+  const past = Math.max(0, t - 0.93);
+  return [side * (x * (1 - past * 2.2) + 0.006), y - past * 0.12, z - past * 0.95];
+}
+
+/** dressed: con la ropa de Don Pelícano; los de la isla van sin ella. */
+export function buildBird(dressed = false) {
   const { add, build } = createBuilder();
   const kind = KIND.feather;
   const breathe = (x, y) => smooth(0.1, 0.3, y);
@@ -67,15 +80,7 @@ export function buildBird() {
   });
   // Alas plegadas: coberteras con borde claro y remeras largas y oscuras que se cruzan sobre la cola.
   for (const side of [-1, 1]) {
-    add(surface(18, 30, (u, v) => {
-      const t = 0.1 + 0.98 * v;
-      const top = 0.16 + 0.1 * v;
-      const low = top + (1.78 - 1.05 * v ** 1.6) * (0.35 + 0.65 * smooth(0, 0.18, v)) * (1 - 0.8 * smooth(0.82, 1, v));
-      const a = top + (low - top) * u;
-      const [x, y, z] = bodyAt(Math.min(t, 0.93), a, -0.006 + (0.022 + 0.018 * Math.sin(Math.PI * Math.min(1, u * 1.15))) * smooth(0, 0.16, v) * smooth(1.02, 0.86, u));
-      const past = Math.max(0, t - 0.93);
-      return [side * (x * (1 - past * 2.2) + 0.006), y - past * 0.12, z - past * 0.95];
-    }), {
+    add(surface(18, 30, (u, v) => wingAt(side, u, v)), {
       kind, band: breathe,
       tint: (x, y, z, u, v) => blend(C.wing, C.flight, smooth(0.5, 0.72, v + 0.14 * u)),
       // Hileras cortas en el hombro que se alargan hacia la punta.
@@ -137,13 +142,14 @@ export function buildBird() {
     kind, wave: 1, band: 1, glow: 0.25, decal: BILL,
     tint: (x, y, z, u, v) => blend(blend(C.pouch, C.bill, smooth(0.32, 0.5, Math.abs(u - 0.5)) * 0.8), C.hook, smooth(0.93, 0.98, v)),
   });
+  if (dressed) dress(add, { girth, bodyAt, wingAt, breathe });
   return bakeOcclusion(build(), { strength: 0.7 });
 }
 
 export function createBird(view) {
   const uHead = { value: new THREE.Vector4() }; // giro, cabeceo, pico abierto, párpado
   const uBreath = { value: 0 };
-  const mesh = new THREE.Mesh(buildBird(), createSolidMaterial(view.shared, {
+  const mesh = new THREE.Mesh(buildBird(true), createSolidMaterial(view.shared, {
     defines: { BIRD: '', DRY: '', LIVE: '1.0', SHADED: '' },
     uniforms: { uAbsorption: view.absorption, uHead, uBreath },
   }));
@@ -184,7 +190,7 @@ export function createBird(view) {
     },
     /** Punto de la pantalla (px) sobre su cabeza, o null si queda detrás. */
     top(camera) {
-      mesh.localToWorld(crown.set(0, 1.1, 0.15)).project(camera);
+      mesh.localToWorld(crown.set(0, 1.2, 0.15)).project(camera);
       return crown.z < 1 ? [((crown.x + 1) / 2) * innerWidth, ((1 - crown.y) / 2) * innerHeight] : null;
     },
   };

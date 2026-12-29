@@ -13,7 +13,7 @@ const SIDES = 14;
 const BASE = 0.13;                                   // donde el blank sale de la empuñadura
 const GUIDES = [0.2, 0.38, 0.54, 0.68, 0.8, 0.91, 1]; // fracción del blank
 const REEL_Z = -0.075;
-const CRANK = { x: -0.034, arm: 0.036, knob: -0.022 };
+const CRANK = { x: -0.034, arm: 0.036, knob: -0.027 };
 
 const radiusAt = (t) => 0.0052 * (1 - t) + 0.0011;
 const guideDrop = (t) => 0.022 * (1 - t) ** 1.4 + 0.004;
@@ -73,7 +73,7 @@ function buildCrank() { // gira alrededor de X; pomo a distancia `arm`
   add(rope([[0, -0.007, 0], [-0.0015, 0.008, 0], [-0.0035, 0.024, 0], [-0.002, CRANK.arm, 0]], 0.0029, 20, 12), metal);
   add(new THREE.SphereGeometry(0.0052, 20, 14), metal);
   add(cylinder([0, CRANK.arm, 0], [CRANK.knob * 0.5, CRANK.arm, 0], 0.0022, 14), metal);
-  add(new THREE.SphereGeometry(1, 26, 18).scale(0.0100, 0.0075, 0.0075).translate(CRANK.knob, CRANK.arm, 0), { color: C.wrap, kind: KIND.gloss });
+  add(new THREE.SphereGeometry(1, 26, 18).scale(0.0175, 0.0098, 0.0105).translate(CRANK.knob, CRANK.arm, 0), { color: C.reel, kind: KIND.gloss });
   return build();
 }
 
@@ -122,7 +122,7 @@ function createArm({ geometry, wrist, arm }, createMaterial) {
   const bend = new THREE.Matrix3();
   const mesh = new THREE.Mesh(geometry, createMaterial({ uBend: { value: bend }, uWrist: { value: wrist } }));
   castsShadow(mesh);
-  addOutline(mesh, 0.0012);
+  addOutline(mesh, 0.0005);
   const rest = arm.clone().normalize();
   const want = new THREE.Vector3();
   const turn = new THREE.Quaternion();
@@ -143,7 +143,7 @@ function createArm({ geometry, wrist, arm }, createMaterial) {
 }
 
 // Codos en reposo, en ejes de cámara (m reales).
-const ELBOW = { right: new THREE.Vector3(0.235, -0.5, -0.17), left: new THREE.Vector3(-0.13, -0.5, -0.2) };
+const ELBOW = { right: new THREE.Vector3(0.235, -0.5, -0.17), left: new THREE.Vector3(-0.36, -0.36, -0.4) };
 
 export function createRod(material, createArmMaterial) {
   const pivot = new THREE.Group();
@@ -187,6 +187,23 @@ export function createRod(material, createArmMaterial) {
 
   return {
     pivot,
+    /** Tiñe piel y manga con los colores de quien pesca. */
+    dress({ skin, sleeve, light: sun = 0.56 }) {
+      for (const { geometry } of [rightArm.mesh, left]) {
+        const { color, aKind } = geometry.attributes;
+        const base = (geometry.userData.base ??= color.array.slice());
+        const [s, c] = [[skin, C.skin, sun], [sleeve, C.sleeve, 0.85]].map(([to, from, light]) => { // de cerca y al sol, la piel pide menos luz
+          const [a, b] = [new THREE.Color(to).toArray(), new THREE.Color(from).toArray()];
+          return a.map((v, i) => (light * v) / b[i]);
+        });
+        for (let i = 0; i < color.count; i++) {
+          const k = Math.round(aKind.getX(i));
+          const tint = k === KIND.skin ? s : k === KIND.shirt ? c : null;
+          for (let j = 0; j < 3; j++) color.array[i * 3 + j] = base[i * 3 + j] * (tint ? tint[j] : 1);
+        }
+        color.needsUpdate = true;
+      }
+    },
     exposed: [handle, rightArm.mesh, left], // donde salpica la lluvia
     /** Puntos del sedal pegados a la caña: bobina, anillas y punta. */
     path: Array.from({ length: GUIDES.length + 1 }, () => new THREE.Vector3()),
@@ -267,6 +284,7 @@ export function createRod(material, createArmMaterial) {
       elbow.z += (pivot.position.z + 0.5) * 0.6;
       rightArm.reach(elbow, pivot);
       elbow.x += ELBOW.left.x - ELBOW.right.x;
+      elbow.y += ELBOW.left.y - ELBOW.right.y;
       elbow.z += ELBOW.left.z - ELBOW.right.z;
       leftArm.reach(elbow, pivot);
     },

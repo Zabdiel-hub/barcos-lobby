@@ -5,6 +5,7 @@ import { CANOPY, NEST } from './canopy.js';
 import { DECAL, createDecalTexture } from './decals.js';
 import { box, createBuilder, rod, rope, surface } from './geometry.js';
 import { LENGTH, hullHalf } from './hull.js';
+import { buildLamp, LAMP } from './lamp.js';
 import { KIND, createSolidMaterial } from './solidMaterial.js';
 import { PALETTE as C } from './settings.js';
 
@@ -146,6 +147,7 @@ function buildGeometry(detailed) {
     }
   }
   addNest(add);
+  add(rod([0.245, 0.66, 0.775], [LAMP[0], LAMP[1] + 0.022, LAMP[2] + 0.012], 0.0075, 6), { color: C.post, grain: 1 }); // brazo del farol
   if (!detailed) return build();
 
   // Cuerda verde en la proa: dos vueltas al poste y un cabo que cae a cubierta.
@@ -180,10 +182,13 @@ function buildGeometry(detailed) {
   return build();
 }
 
+/** Centro de la empuñadura del timón, en ejes de la pala. */
+export const TILLER = [0, 0.252, -0.225];
 function buildRudder() {
   const { add, build } = createBuilder();
   add(box(0.03, 0.3, 0.1, 0, 0.05, 0.05), { color: C.bench, kind: KIND.wood, grain: 1 });
-  add(rod([0, 0.2, 0.03], [0, 0.25, -0.22], 0.012), { color: C.bench, kind: KIND.wood, grain: 1 });
+  add(rod([0, 0.2, 0.03], [0, 0.236, -0.15], 0.012), { color: C.bench, kind: KIND.wood, grain: 1 });
+  add(rod([0, 0.236, -0.14], [0, TILLER[1] + 0.003, TILLER[2] - 0.035], 0.0058, 10), { color: C.bench, kind: KIND.wood, grain: 1 }); // empuñadura
   return build();
 }
 
@@ -206,14 +211,46 @@ export function createPanga(shared, absorption) {
   simple.layers.set(1);
   const rudder = new THREE.Mesh(buildRudder(), material);
   rudder.position.set(0, 0, LENGTH / 2);
-  group.add(full, simple, rudder);
+  const lamp = new THREE.Mesh(buildLamp(), material);
+  lamp.position.set(...LAMP);
+  lamp.layers.enable(1);
+  group.add(full, simple, rudder, lamp);
 
   return {
     group,
     full,
+    /** Otro barco igual con las mismas mallas: el de otro jugador. */
+    copy() {
+      const turn = new THREE.Matrix3();
+      const own = material.clone();
+      own.uniforms = { ...material.uniforms, uBoatRotation: { value: turn } };
+      const twin = new THREE.Group();
+      twin.rotation.order = 'YXZ';
+      const [near, far, helm, light] = [full, simple, rudder, lamp].map((m) => new THREE.Mesh(m.geometry, own));
+      far.layers.set(1);
+      helm.position.copy(rudder.position);
+      light.position.copy(lamp.position);
+      light.layers.enable(1);
+      twin.add(near, far, helm, light);
+      return {
+        group: twin,
+        rudder: helm,
+        lamp: light,
+        setDetailed(on) {
+          near.visible = on && full.visible;
+          if (near.visible) far.layers.disable(0); else far.layers.enable(0);
+        },
+        sync() {
+          twin.updateMatrixWorld();
+          turn.setFromMatrix4(twin.matrixWorld);
+        },
+        dispose() { own.dispose(); },
+      };
+    },
     /** ¿Le cae la lluvia a este punto? Lo que hay bajo el toldo queda seco. */
     exposed: (x, y, z) => y > CANOPY.height - 0.02 || z < CANOPY.front - 0.02 || z > CANOPY.back + 0.01,
     rudder,
+    lamp,
     setDetailed(detailed) {
       full.visible = detailed;
       if (detailed) simple.layers.disable(0);

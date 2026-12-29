@@ -1,7 +1,7 @@
 // Toca las canciones de songs.js una tras otra: guitarra o marimba sobre un colchón suave.
 import { SONGS } from './songs.js';
 
-const VOLUME = 0.5;
+const VOLUME = 0.32;
 const AHEAD = 0.35;       // s que se programan por adelantado
 const REST = 4.5;         // s de mar entre canción y canción
 const STRING_RATE = 24000;

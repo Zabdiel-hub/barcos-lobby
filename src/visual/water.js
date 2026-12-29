@@ -127,6 +127,7 @@ vec2 drops(vec2 p, float cell, float rate) {
   }
 #endif
 
+uniform vec4 uOthers[4];
 uniform vec4 uBeast;
 uniform vec4 uBeastLook;
 uniform vec3 uBeastBend;
@@ -158,12 +159,27 @@ vec2 beastShade(vec2 p) {
   return vec2(shade, stir) * uBeastLook.w;
 }
 
+// Dentro del casco de otro jugador. Sin bucle, como en rings().
+bool aboard(vec2 p, vec4 pose) {
+  vec2 o = toBoat(p, pose);
+  return abs(o.x) < 0.4 && o.y < 0.5 && o.y > -1.0 && hullDistance(o) < -0.085;
+}
+
+// Farol sobre el agua: un charco de luz y su reflejo roto por las olas.
+vec3 lampOnWater(vec3 n, vec3 v, vec4 lamp) {
+  if (lamp.w <= 0.0) return vec3(0.0);
+  vec3 h = normalize(v + normalize(lamp.xyz - vWorld));
+  return lampLight(vWorld, n, lamp) * (vec3(0.03, 0.042, 0.034) + 1.1 * pow(max(dot(n, h), 0.0), 320.0));
+}
+
 void main() {
   vec2 p = vWorld.xz;
 
   vec2 boat = toBoat(p, uBoat);
   float hull = hullDistance(boat);
   if (hull < -0.085 && boat.y < 0.5) discard; // el interior del bote es hueco (la proa va por encima)
+
+  if (aboard(p, uOthers[0]) || aboard(p, uOthers[1]) || aboard(p, uOthers[2]) || aboard(p, uOthers[3])) discard;
 
   vec3 toEye = cameraPosition - vWorld;
   float dist = length(toEye);
@@ -273,6 +289,8 @@ void main() {
   float light = max(dot(n, uSun), 0.0) * sunlit;
   col = mix(col, vec3(0.62, 0.66, 0.66) * (0.3 * uWaterLight + light * SUN_COLOR * 0.42), foam * 0.92);
   col += ${color('waterScatter')} * uWaterLight * amount * 0.12; // burbujas bajo la superficie
+
+  col += lampOnWater(n, v, uLampA) + lampOnWater(n, v, uLampB) + lampOnWater(n, v, uLampC);
 
   // Oclusión de contacto con casco y pilotes.
   col *= mix(0.45, 1.0, ramp(-0.03, 0.14, hull));
