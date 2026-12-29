@@ -17,7 +17,7 @@ export const MISSIONS = [
   { kind: 'catch', species: 'lookdown', n: 1, prize: 3, text: 'Tráeme un jorobado. Se esconde a la sombra de los muelles.' },
   { kind: 'visit', place: 'puntarenitas', prize: 2, text: 'Llega a Puntarenitas, la lengua de arena que cierra la bahía.' },
   { kind: 'catch', species: 'rooster', n: 1, prize: 3, text: 'A ver si puedes con un pez gallo. Caza pegado a las playas.' },
-  { kind: 'measure', from: 'pueblo_civil', to: 'san_martin', prize: 3 },
+  { kind: 'measure', from: 'pueblo_civil_km1', to: 'san_martin_km3', prize: 3 },
   { kind: 'catch', species: 'dorado', n: 1, prize: 4, text: 'Quiero ver un dorado. Pasan por el banco de la boca, donde entra el golfo.' },
   { kind: 'big', n: 15, prize: 4, text: 'Saca un pez de 15 kilos o más. Uno solo, sin sumar.' },
   { kind: 'quiz', prize: 2, minutes: 2.5 },

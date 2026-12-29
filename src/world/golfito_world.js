@@ -72,7 +72,7 @@ export function createRules(map, relief, propRegistry = catalogue) {
     ...(p.spots ?? []).map((h) => [h.x, h.z]),
     ...(p.type.startsWith('pier') ? p.path.map(toWorld) : []),
   ]);
-  const habitat = createHabitat({ shore: relief.shore, mud: relief.mud, people });
+  const habitat = createHabitat({ shore: relief.shore, mud: relief.mud, people, bank: zones.find((z) => z.id === 'spot_boca') });
   const piers = props.filter((p) => p.type.startsWith('pier')).map((p) => ({ expansion: p.expansion, points: p.path.map(toWorld) }));
   const nearPier = (x, z) => piers.some(({ expansion, points }) => open.has(expansion) && points.some(([bx, bz], i) => {
     if (!i) return false;
@@ -89,7 +89,7 @@ export function createRules(map, relief, propRegistry = catalogue) {
   })]));
   const inside = (list, x, z) => list.find((o) => open.has(o.expansion) && Math.hypot(x - o.x, z - o.z) < o.r) ?? null;
   return {
-    area, props, zones, landmarks, habitat, waterAt,
+    relief, area, props, zones, landmarks, habitat, waterAt,
     /** Dónde vive una especie: { banks: bancos con su expansión, waters: tipos de agua }. */
     whereIs: (id) => ({
       banks: zones.filter((z) => z.species.includes(id)),

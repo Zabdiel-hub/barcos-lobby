@@ -217,6 +217,8 @@ body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
   font: bold 14px/18px Georgia, 'Times New Roman', serif; text-align: center; color: #0c1a24; background: #ffd45e;
 }
 @keyframes calling { from { box-shadow: 0 0 0 2px #ffd45e, 0 0 6px 1px rgb(255 205 80 / .5); } }
+#fade { position: fixed; inset: 0; background: #06101a; opacity: 0; pointer-events: none; transition: opacity .4s; }
+#fade.on { opacity: 1; }
 #bubble, #talkbox .cloud {
   border: 2.5px solid #1a1613; color: #1a1613; background: #fdf8ea; font-family: Georgia, 'Times New Roman', serif;
 }
@@ -233,7 +235,8 @@ body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
   background: linear-gradient(rgb(8 18 25 / 0) 25%, rgb(8 18 25 / .72)); font-family: Georgia, 'Times New Roman', serif;
 }
 #talkbox[hidden] { display: none; }
-#talkbox .actor { flex: none; height: min(74vh, 620px); margin: 0 -14px min(-6.5vh, -30px) 0; transform: scaleX(-1); pointer-events: none; }
+#talkbox .actor { flex: none; height: min(74vh, 620px); margin: 0 -14px min(-6.5vh, -30px) 0; pointer-events: none; }
+#talkbox .actor.mirrored { transform: scaleX(-1); }
 #talkbox .side { flex: 0 1 430px; min-width: 0; padding: 0 16px max(9vh, 40px) 0; }
 #talkbox .cloud { position: relative; padding: 14px 22px 17px; border-radius: 34px 30px 36px 28px; cursor: pointer; }
 #talkbox .cloud::before, #talkbox .cloud::after { content: ''; position: absolute; border: 2.5px solid #1a1613; border-radius: 50%; background: #fdf8ea; }

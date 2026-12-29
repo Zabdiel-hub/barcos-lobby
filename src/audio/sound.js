@@ -120,8 +120,27 @@ export function createEffects(audio, out) {
       burst({ type: 'lowpass', from: 320, to: 620, q: 0.4, volume: 0.05, attack: 0.5, length: 1.6 });
       if (croc) for (let i = 0; i < 9; i++) burst({ type: 'lowpass', from: 150, to: 85, q: 2.5, volume: 0.13 * Math.sin((Math.PI * (i + 1)) / 10), attack: 0.02, length: 0.085, delay: 0.5 + i * 0.075 });
     },
-    /** Sílaba del pelícano: un graznido grave y muy suave. */
-    voice() {
+    /** Sílaba al hablar: el pelícano, un graznido grave y suave; 'human', una vocal de hombre a media voz. */
+    voice(kind) {
+      if (kind === 'human') {
+        const t = audio.currentTime;
+        const [low, high] = [[650, 1080], [480, 1750], [430, 820], [560, 1400]][Math.floor(Math.random() * 4)];
+        const pitch = between(104, 138);
+        const long = between(0.09, 0.13);
+        const tone = new OscillatorNode(audio, { type: 'sawtooth', frequency: pitch });
+        tone.frequency.linearRampToValueAtTime(pitch * between(0.88, 1.08), t + long);
+        const gain = new GainNode(audio, { gain: 0 });
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(0.05, t + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + long);
+        for (const [frequency, level] of [[low, 1], [high, 0.35]]) {
+          tone.connect(new BiquadFilterNode(audio, { type: 'bandpass', frequency, Q: 5 })).connect(new GainNode(audio, { gain: level })).connect(gain);
+        }
+        gain.connect(out);
+        tone.start(t);
+        tone.stop(t + long + 0.02);
+        return;
+      }
       const t = audio.currentTime;
       const pitch = between(125, 185);
       const tone = new OscillatorNode(audio, { type: 'sawtooth', frequency: pitch });
@@ -210,7 +229,7 @@ export function createSound(button) {
     rise: () => effects?.rise(),
     snap: () => effects?.snap(),
     award: () => effects?.award(),
-    voice: () => effects?.voice(),
+    voice: (kind) => effects?.voice(kind),
     coins: () => effects?.coins(),
     whaleBlow: (strength) => effects?.whaleBlow(strength),
     whaleBreach: (strength) => effects?.whaleBreach(strength),

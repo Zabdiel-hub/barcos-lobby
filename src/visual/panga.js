@@ -13,7 +13,8 @@ const FLOOR = 0.05;
 const POSTS = [-0.44, -0.03, 0.38, 0.78]; // 4 pares
 
 const keelY = (s) => -0.13 + 0.2 * s ** 7;
-const sheerY = (s) => 0.2 + 0.025 * (1 - s) ** 2 + 0.17 * s ** 2.8;
+/** Altura de la borda. s: 0 = popa, 1 = proa. */
+export const sheerY = (s) => 0.2 + 0.025 * (1 - s) ** 2 + 0.17 * s ** 2.8;
 const flare = (t) => 0.12 * t + 0.88 * t ** 0.2;
 const zAt = (s, t = 1) => LENGTH / 2 - LENGTH * s + 0.13 * (1 - t) * s ** 6; // proa lanzada
 const sAt = (z) => 0.5 - z / LENGTH;

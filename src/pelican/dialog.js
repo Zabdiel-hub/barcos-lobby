@@ -1,11 +1,12 @@
-// Conversación con el pelícano: él en grande, su nube de texto y las respuestas del jugador.
+// Conversación con el pelícano o el biólogo: el que habla en grande, su nube de texto y las respuestas del jugador.
 // Teclas: 1 a 4 eligen, Escape cierra. Un toque en la nube la completa de golpe.
 import { SIZE } from './puppet.js';
 
 const PACE = 42; // letras por segundo
 const TICK = 0.095; // s entre sílabas
 
-export function createDialog({ panel, puppet, sound }) {
+/** cast: quién puede hablar, { id: { name, puppet, voice, mirrored } }. Se pueden añadir más después. */
+export function createDialog({ panel, cast, sound }) {
   const make = (tag, className, parent) => {
     const node = document.createElement(tag);
     node.className = className;
@@ -20,7 +21,6 @@ export function createDialog({ panel, puppet, sound }) {
   const cloud = make('div', 'cloud', side);
   const name = make('strong', '', cloud);
   name.id = 'talk-name';
-  name.textContent = 'Don Pelícano';
   // El texto entero ocupa su sitio desde el principio: la nube no crece mientras habla.
   const line = make('p', '', cloud);
   const shown = make('span', '', line);
@@ -34,6 +34,7 @@ export function createDialog({ panel, puppet, sound }) {
   let at = 0;
   let tick = 0;
   let options = [];
+  let speaking = Object.keys(cast)[0];
 
   function finish() {
     at = text.length;
@@ -48,7 +49,7 @@ export function createDialog({ panel, puppet, sound }) {
     rest.textContent = message;
     spoken.textContent = message;
     options = choices;
-    puppet.setPose(mood);
+    cast[speaking].puppet.setPose(mood);
     answers.replaceChildren(...choices.map(({ label, act }) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -63,8 +64,8 @@ export function createDialog({ panel, puppet, sound }) {
   function close() {
     if (panel.hidden) return;
     panel.hidden = true;
-    puppet.setTalking(false);
-    puppet.setPose('talk');
+    cast[speaking].puppet.setTalking(false);
+    cast[speaking].puppet.setPose('talk');
     document.activeElement?.blur(); // que Espacio siga siendo el freno
   }
   addEventListener('keydown', (e) => {
@@ -78,12 +79,20 @@ export function createDialog({ panel, puppet, sound }) {
   }, true);
 
   return {
-    say, close,
+    say, close, cast,
+    /** Quién habla (o habló el último). */
+    get speaking() { return speaking; },
     get isOpen() { return !panel.hidden; },
     get isTalking() { return !panel.hidden && at < text.length; },
-    open() { panel.hidden = false; },
+    open(who) {
+      speaking = who;
+      name.textContent = cast[who].name;
+      canvas.classList.toggle('mirrored', Boolean(cast[who].mirrored));
+      panel.hidden = false;
+    },
     update(dt) {
       if (panel.hidden) return;
+      const { puppet, voice } = cast[speaking];
       const talking = at < text.length;
       puppet.setTalking(talking);
       if (talking) {
@@ -92,9 +101,11 @@ export function createDialog({ panel, puppet, sound }) {
         rest.textContent = text.slice(Math.floor(at));
         if ((tick -= dt) <= 0) {
           tick = TICK * (0.8 + 0.5 * Math.random());
-          if (/\p{L}/u.test(text[Math.floor(at)] ?? '')) sound.voice();
+          if (/\p{L}/u.test(text[Math.floor(at)] ?? '')) sound.voice(voice);
         }
       }
+      puppet.update(dt);
+      puppet.draw();
       c.clearRect(0, 0, ...SIZE);
       c.drawImage(puppet.canvas, 0, 0);
     },

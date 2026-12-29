@@ -36,6 +36,8 @@ export class CameraController {
     this.ground = null;     // (x, z) => altura del terreno; null en el lobby
     this.lift = 0;
     this.blocked = null;    // (x, y, z, margen) => hay un ferri o una casa; null en el lobby
+    this.near = 0;          // cuánto se acerca al barco en una escena, 0..1
+    this.nearGoal = 0;
     this.rise = 0;          // rad que sube para mirar por encima
     this.view = { yaw: 0, pitch: 0 };
     this.scenic = new THREE.PerspectiveCamera(); // solo posición y giro
@@ -45,7 +47,14 @@ export class CameraController {
     this.euler = new THREE.Euler(0, 0, 0, 'YXZ');
   }
 
+  /** Plano de una escena: mira el barco desde ese giro y se acerca. Sin argumentos, vuelve detrás del barco. */
+  show(yaw = 0, pitch = 0, near = 0) {
+    this.look.aim(yaw, pitch);
+    this.nearGoal = near;
+  }
+
   snap(pose) {
+    this.near = this.nearGoal = 0;
     this.look.reset();
     this.follow.snap(pose);
     this.firstPerson = false;
@@ -128,6 +137,8 @@ export class CameraController {
       camera.position.lerp(this.scenic.position, m);
       camera.quaternion.slerp(this.scenic.quaternion, m);
     }
+    this.near += ((this.firstPerson ? 0 : this.nearGoal) - this.near) * (1 - Math.exp(-2.5 * dt));
+    if (this.near > 0.001) camera.position.lerp(this.above.set(pose.x, PIVOT, pose.z), this.near);
     if (this.ground) { // junto a la orilla sube para no meterse en el terreno
       const need = Math.max(0, this.ground(camera.position.x, camera.position.z) + 0.7 - camera.position.y);
       this.lift += (need - this.lift) * (1 - Math.exp(-(need > this.lift ? 12 : 3) * Math.min(dt, 0.1)));

@@ -1,11 +1,11 @@
-// Marioneta 2D del pelícano: anima los dos dibujos sin redibujarlos.
-// Pico y ala se deforman con unos pocos fotogramas calculados una sola vez; el parpadeo y la
+// Marionetas 2D de los diálogos (el pelícano y el biólogo): animan sus dibujos sin redibujarlos.
+// Boca y ala (o mano) se deforman con unos pocos fotogramas calculados una sola vez; el parpadeo y la
 // respiración se pintan encima. Las medidas van en píxeles del dibujo original (864 x 1152).
 const FULL = [864, 1152];
 const SCALE = 0.7; // resolución de trabajo
 export const SIZE = FULL.map((v) => Math.round(v * SCALE));
 
-const POSES = {
+const PELICAN = {
   talk: {
     file: 'pelicano-habla.webp',
     // Ángulos en grados desde la bisagra: borde del pico de arriba, borde y panza del de abajo, y cuello.
@@ -20,6 +20,16 @@ const POSES = {
     wing: { box: [10, 200, 292, 690], pivot: [215, 800], span: [90, 260], swing: -3.5, area: [[0, 190], [243, 190], [243, 378], [310, 392], [318, 500], [318, 900], [0, 900]], hold: (x, y) => 1 - smooth(440, 560, y) * smooth(245, 300, x) },
     eyes: [[412, 302, 19, 21], [497, 293, 10, 18]],
     lid: '#a98784',
+  },
+};
+/** Martín, el biólogo: habla bajando la mandíbula y saluda con la mano. */
+export const BIOLOGIST = {
+  talk: {
+    file: 'biologo.webp',
+    beak: { box: [350, 335, 225, 145], map: jawMap, close: -9, open: 8 },
+    wing: { box: [10, 340, 300, 490], pivot: [235, 770], span: [60, 210], swing: 4.5, area: [[0, 340], [300, 340], [300, 470], [235, 600], [225, 640], [240, 690], [305, 740], [305, 830], [0, 830]], hold: () => 1 },
+    eyes: [[420, 268, 17, 8], [500, 266, 18, 8]],
+    lid: '#cf9670',
   },
 };
 const BEAK_FRAMES = 7;
@@ -70,6 +80,11 @@ function warp(image, box, from) {
   return out;
 }
 
+/** Mandíbula de una cara de frente: el labio de abajo y el mentón bajan `drop` píxeles; los dientes no se mueven. */
+function jawMap(_, drop) {
+  return (x, y) => [x, y - drop * smooth(355, 373, y) * smooth(474, 436, y) * smooth(108, 42, Math.abs(x - 463))];
+}
+
 /** Baja o sube la mandíbula girándola en la bisagra; la boca y el cuello se estiran para acompañar. */
 const beakMap = ({ hinge: [hx, hy], flip, angles: [top, lip, belly, neck], reach }, turn) => (x, y) => {
   const dx = (x - hx) * flip;
@@ -112,8 +127,8 @@ async function load(pose) {
   return { base, pixels: c.getImageData(0, 0, ...SIZE) };
 }
 
-/** Movimiento del pelícano. update(dt) avanza y draw() deja el dibujo en `canvas`. */
-export function createPuppet() {
+/** poses: PELICAN o BIOLOGIST. update(dt) avanza y draw() deja el dibujo en `canvas`. */
+export function createPuppet(poses = PELICAN) {
   const canvas = canvasOf(...SIZE);
   const c = canvas.getContext('2d');
   const sheets = {};
@@ -128,14 +143,14 @@ export function createPuppet() {
 
   /** Carga los dibujos y calcula los fotogramas, poco a poco para no dar tirones. */
   async function prepare() {
-    for (const [name, def] of Object.entries(POSES)) {
+    for (const [name, def] of Object.entries(poses)) {
       const { base, pixels } = await load(def);
       const sheet = { base, beak: [], wing: [] };
       const add = async (list, box, map) => {
         list.push(warp(pixels, box, map));
         await new Promise((resolve) => setTimeout(resolve, 30));
       };
-      for (let i = 0; i < BEAK_FRAMES; i++) await add(sheet.beak, def.beak.box, beakMap(def.beak, def.beak.close + ((def.beak.open - def.beak.close) * i) / (BEAK_FRAMES - 1)));
+      for (let i = 0; i < BEAK_FRAMES; i++) await add(sheet.beak, def.beak.box, (def.beak.map ?? beakMap)(def.beak, def.beak.close + ((def.beak.open - def.beak.close) * i) / (BEAK_FRAMES - 1)));
       for (let i = 0; i < WING_FRAMES; i++) await add(sheet.wing, def.wing.box, wingMap(def.wing, def.wing.swing * ((2 * i) / (WING_FRAMES - 1) - 1)));
       sheets[name] = sheet;
       ready = true;
@@ -160,7 +175,7 @@ export function createPuppet() {
   function draw() {
     const sheet = sheets[pose] ?? sheets.talk;
     if (!sheet) return false;
-    const def = POSES[sheets[pose] ? pose : 'talk'];
+    const def = poses[sheets[pose] ? pose : 'talk'];
     l.clearRect(0, 0, ...SIZE);
     l.drawImage(sheet.base, 0, 0);
     const patch = (frames, box, t) => {

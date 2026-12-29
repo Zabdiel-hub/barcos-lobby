@@ -56,15 +56,17 @@ Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fue
 
 **Monedas:** cada pez se cobra al sacarlo. Paga más cuanto más raro, peleón y grande es: de unas 11 monedas un jurel a más de 170 un marlín azul.
 
-**Gasolina:** el tanque lleva 20 litros y navegando a fondo gasta 5 por minuto. Solo se compra a Don Pelícano, a 2 monedas el litro, con lo que pagan los peces. Sin gasolina se rema despacio y se puede pescar igual.
+**Gasolina:** el tanque lleva 20 litros y navegando a fondo gasta 5 por minuto. Solo se compra a Don Pelícano, a 2 monedas el litro, con lo que pagan los peces y el biólogo. Sin gasolina se rema despacio y se puede pescar igual.
 
 **Don Pelícano:** va en su nido, sobre el toldo. Se le habla con T o con su botón, que se ilumina cuando tiene un reto o hay uno cumplido. Vende gasolina (con rebaja si aciertas la cuenta), dice dónde pica cada pez y propone retos. Los retos no dan monedas: hacen que los siguientes peces paguen el doble.
+
+**Misión del biólogo:** Don Pelícano avisa de que Martín, un biólogo marino, busca bote en el muelle del Pueblo Civil (sale marcado en el mapa). Arrímate, para y te habla. Se sube, viaja sentado contigo y en el Banco de la boca se pone el neopreno y la máscara, se tira al agua y vuelve en un minuto, mientras pasa una ballena. Al subir paga 60 monedas; después se baja en su muelle. A los 4 minutos de juego vuelve a haber misión. Si cierras el juego a mitad del buceo, el buceo empieza de nuevo.
 
 **Botones de arriba:** pelícano, mapa, logros, música (M), calidad y pantalla completa.
 
 **Logros:** cada especie nueva es un logro. El icono del trofeo enseña las 18 con tu récord de peso y talla. El perfil se guarda en el navegador (`localStorage`): no pasa de un aparato a otro.
 
-**Animales:** la ballena jorobada pasa casi todas las mañanas, solo por agua profunda y lejos de la costa y de las casas. Cada 3 a 5 noches ronda un depredador: el cocodrilo americano junto a los manglares, el tiburón martillo en agua profunda. Mientras está cerca no pica nada y puede comerse la carnada o llevarse tu pez: aléjate o espera a que se vaya. Ninguno se pesca ni toca el barco.
+**Animales:** la ballena jorobada pasa casi todas las mañanas, y solo en las aguas profundas del Banco de la boca. Cada 3 a 5 noches ronda un depredador: el cocodrilo americano junto a los manglares, el tiburón martillo en agua profunda. Mientras está cerca no pica nada y puede comerse la carnada o llevarse tu pez: aléjate o espera a que se vaya. Ninguno se pesca ni toca el barco.
 
 El timón necesita que el agua fluya: parado no gira, y marcha atrás el giro se invierte, como en un barco real.
 
@@ -150,6 +152,12 @@ bird.js               El ave realista del techo: respira, parpadea y mira
 puppet.js             El dibujo de la conversación (assets/), animado
 dialog.js             Ventana de conversación
 index.js              Lo que dice, la venta y los retos
+
+El biólogo (src/biologist/)
+body.js               Su malla con huesos: ropa de turista y traje de buceo
+actor.js              Posturas y movimiento: andar, saltar, sentarse, bucear
+trip.js               Pasos del viaje, pago (PAY), buceo (DIVE) y descanso (REST)
+index.js              La misión: qué dice y cuándo
 
 Animales (src/wildlife/)
 schedule.js           Cuándo aparece cada uno

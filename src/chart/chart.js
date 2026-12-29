@@ -21,7 +21,7 @@ export const formatMetres = (m) => (m < 1000
 export const metresBetween = (relief, a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]) / relief.scale;
 
 /** world: de buildGolfitoWorld · map: golfito_map.json · boat: { x, z, heading } · canOpen: ¿se puede abrir ahora? */
-export function createChart({ panel, opener, world, map, boat, storage, canOpen }) {
+export function createChart({ panel, opener, world, map, boat, storage, target, canOpen }) {
   const { relief } = world;
   const { bounds, toWorld } = relief;
   const S = relief.scale;
@@ -415,6 +415,25 @@ export function createChart({ panel, opener, world, map, boat, storage, canOpen 
     for (const o of [...world.zones, ...world.landmarks]) { // hay algo por descubrir
       if (known(o)) continue;
       text('?', ...toScreen(o.x, o.z), { size: 22, color: 'rgb(241 230 203 / .8)' });
+    }
+    const goal = target?.();
+    if (goal) { // adónde pide ir la misión
+      const [x, y] = toScreen(goal.x, goal.z);
+      c.beginPath();
+      c.moveTo(x, y);
+      c.bezierCurveTo(x - 4, y - 11, x - 12, y - 15, x - 12, y - 24);
+      c.arc(x, y - 24, 12, Math.PI, 0);
+      c.bezierCurveTo(x + 12, y - 15, x + 4, y - 11, x, y);
+      c.fillStyle = '#d2543a';
+      c.strokeStyle = '#fbf3dd';
+      c.lineWidth = 2.5;
+      c.fill();
+      c.stroke();
+      c.beginPath();
+      c.arc(x, y - 24, 4.5, 0, 7);
+      c.fillStyle = '#fbf3dd';
+      c.fill();
+      text(goal.name, x, y - 48, { size: 17, color: '#ffd9a0', force: true });
     }
     drawBoat();
     drawMarks();

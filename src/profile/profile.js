@@ -7,7 +7,7 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 /** storage: como localStorage. Si no se puede usar, el perfil dura lo que la partida. */
 export function createProfile(storage) {
-  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0 }, mission: {} };
+  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0 }, mission: {}, guest: {} };
   try {
     const saved = JSON.parse(storage.getItem(KEY));
     // Se copia dato a dato: un guardado estropeado o antiguo no debe impedir jugar.
@@ -16,12 +16,13 @@ export function createProfile(storage) {
       if (s && count(s.count)) data.species[id] = { count: Math.floor(s.count), weight: count(s.weight), length: count(s.length), first: count(s.first) };
     }
     for (const [k, v] of Object.entries(saved?.wild ?? {})) if (Number.isFinite(v)) data.wild[k] = v;
-    const { wallet, mission } = saved ?? {};
+    const { wallet, mission, guest } = saved ?? {};
     if (wallet) {
       for (const key of ['coins', 'earned', 'bonus']) data.wallet[key] = Math.floor(count(wallet[key]));
       if (Number.isFinite(wallet.fuel)) data.wallet.fuel = Math.min(TANK, Math.max(0, wallet.fuel));
     }
     if (mission) data.mission = { index: Math.floor(count(mission.index)), step: String(mission.step), progress: count(mission.progress), rest: count(mission.rest) };
+    if (guest) data.guest = { step: String(guest.step), rest: count(guest.rest) };
   } catch { /* sin guardado previo */ }
 
   const save = () => {
@@ -62,6 +63,12 @@ export function createProfile(storage) {
         save();
         return paid;
       },
+      /** Pago por un encargo: no gasta el pago doble de los peces. */
+      tip(coins) {
+        data.wallet.coins += coins;
+        data.wallet.earned += coins;
+        save();
+      },
       /** Compra gasolina. Devuelve false si no alcanza. */
       buyFuel(litres, coins) {
         if (coins > data.wallet.coins) return false;
@@ -78,6 +85,8 @@ export function createProfile(storage) {
       burn(litres) { data.wallet.fuel = Math.max(0, data.wallet.fuel - litres); },
     },
     mission: data.mission,
+    /** Viaje del biólogo: src/biologist/trip.js. */
+    guest: data.guest,
     save,
     /** Memoria de los animales salvajes: noches que faltan para la próxima visita. */
     wild: {

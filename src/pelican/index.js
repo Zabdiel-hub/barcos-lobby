@@ -8,7 +8,6 @@ import { createBird } from './bird.js';
 import { createDialog } from './dialog.js';
 import { createPuppet } from './puppet.js';
 
-
 const SAVE_EVERY = 5; // s: la gasolina se guarda a ratos
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const coins = (n) => `${n} ${n === 1 ? 'moneda' : 'monedas'}`;
@@ -23,7 +22,7 @@ export function createPelican({ elements, view, camera, profile, world, places, 
   const { wallet } = profile;
   const puppet = createPuppet();
   const bird = createBird(view);
-  const dialog = createDialog({ panel: elements.panel, puppet, sound });
+  const dialog = createDialog({ panel: elements.panel, cast: { pelican: { name: 'Don Pelícano', puppet, mirrored: true } }, sound });
   const missions = createMissions({
     state: profile.mission, save: profile.save, places,
     names: Object.fromEntries(SPECIES.map((s) => [s.id, s.name])),
@@ -39,10 +38,12 @@ export function createPelican({ elements, view, camera, profile, world, places, 
   const gauge = purse.querySelector('.fuel i');
   const fuelText = purse.querySelector('.fuel span');
   const goal = purse.querySelector('.goal');
+  let guest = null; // el biólogo: su misión va antes que los retos
   let last = '';
   function showPurse() {
     const fuel = Math.ceil(wallet.fuel);
-    const key = [wallet.coins, fuel, wallet.bonus, missions.goal].join('|');
+    const task = guest?.goal || missions.goal;
+    const key = [wallet.coins, fuel, wallet.bonus, task].join('|');
     if (key === last) return;
     last = key;
     money.textContent = `${wallet.coins}${wallet.bonus ? ` · x2 en ${wallet.bonus}` : ''}`;
@@ -50,10 +51,10 @@ export function createPelican({ elements, view, camera, profile, world, places, 
     gauge.style.transform = `scaleX(${(wallet.fuel / TANK).toFixed(3)})`;
     fuelText.textContent = `${fuel} L`;
     purse.classList.toggle('low', wallet.fuel <= LOW);
-    goal.textContent = missions.goal;
+    goal.textContent = task;
   }
   function showCall() {
-    const on = missions.calling;
+    const on = missions.calling || Boolean(guest?.calling);
     if (button.classList.contains('calling') === on) return;
     button.classList.toggle('calling', on);
     const label = on ? 'Hablar con Don Pelícano: tiene algo para ti (T)' : 'Hablar con Don Pelícano (T)';
@@ -65,7 +66,10 @@ export function createPelican({ elements, view, camera, profile, world, places, 
 
   // ---------- Nubes sobre el barco ----------
   let bubbleTime = 0;
-  function shout(text, time = 5) {
+  let bubbleSpot = null;
+  /** spot(): dónde sale la nube en pantalla, o null; sin él, sobre el pelícano. */
+  function shout(text, time = 5, spot = null) {
+    bubbleSpot = spot;
     bubble.textContent = text;
     bubbleTime = time;
   }
@@ -76,6 +80,8 @@ export function createPelican({ elements, view, camera, profile, world, places, 
 
   function hello(greeting) {
     const choices = [];
+    const about = guest?.label();
+    if (about) choices.push({ label: about, act: () => guest.tell(back, bye) });
     if (missions.step === 'done') choices.push({ label: 'Cumplí tu reto', act: reward });
     else if (missions.step === 'offer') choices.push({ label: '¿Tienes un reto?', act: offer });
     else if (missions.step === 'active') choices.push({ label: 'Sobre el reto…', act: follow });
@@ -86,6 +92,7 @@ export function createPelican({ elements, view, camera, profile, world, places, 
     if (missions.step === 'done') return '¡No lo puedo creer! ¿De verdad lo lograste?';
     if (wallet.fuel <= 0) return 'Nos quedamos sin gasolina, capi. Yo te vendo, pero primero enséñame las monedas.';
     if (wallet.fuel <= LOW) return `Te quedan ${litres(Math.ceil(wallet.fuel))}. Yo que tú llenaba el tanque.`;
+    if (guest?.calling) return guest.greeting;
     if (missions.step === 'offer') return '¡Capi! Tengo un reto para ti.';
     return pick(['¡Pura vida, capi! ¿Qué se te ofrece?', 'Aquí arriba se ve toda la bahía. ¿Qué ocupas?', 'Huele a pescado fresco. ¿Hacemos negocio?']);
   }
@@ -188,7 +195,7 @@ export function createPelican({ elements, view, camera, profile, world, places, 
       return;
     }
     bubbleTime = 0;
-    dialog.open();
+    dialog.open('pelican');
     hello(welcome());
     sound.unlock();
   }
@@ -209,7 +216,9 @@ export function createPelican({ elements, view, camera, profile, world, places, 
 
   return {
     get isOpen() { return dialog.isOpen; },
-    shout,
+    shout, dialog,
+    /** guest: { calling, goal, greeting, label(), tell(back, bye) }, de src/biologist. */
+    setGuest(value) { guest = value; },
     /** Un pez cobrado: avanza el reto. */
     caught(fish) {
       if (missions.caught(fish)) shout('¡Reto cumplido! Ven a hablar conmigo.', 8);
@@ -226,14 +235,11 @@ export function createPelican({ elements, view, camera, profile, world, places, 
     },
     /** playing: manejando o pescando, sin menús · firstPerson: pescando, el pelícano queda detrás. */
     update(dt, pose, { playing, firstPerson }) {
-      if (dialog.isOpen) {
-        puppet.update(dt);
-        puppet.draw();
-      }
       dialog.update(dt);
       if (playing) {
         if (missions.update(dt)) shout('¡Capi! Se me ocurrió otro reto.', 7);
-        if (!greeted && missions.step === 'offer') shout('¡Pura vida! Toca mi botón, que tengo un reto.', 9);
+        if (!greeted && guest?.calling) shout('¡Capi, tienes una misión! Toca mi botón.', 9);
+        else if (!greeted && !guest?.goal && missions.step === 'offer') shout('¡Pura vida! Toca mi botón, que tengo un reto.', 9);
         greeted = true;
         const level = wallet.fuel <= 0 ? 2 : wallet.fuel <= LOW ? 1 : 0;
         if (level > warned) shout(level === 2 ? 'Se acabó la gasolina: toca remar. Pesca y te vendo más.' : `Ojo, quedan ${LOW} litros.`, 8);
@@ -247,7 +253,7 @@ export function createPelican({ elements, view, camera, profile, world, places, 
       showCall();
 
       // La nube sigue al pelícano; si no se le ve (pescando), espera.
-      const spot = playing && !firstPerson && !dialog.isOpen && bubbleTime > 0 ? bird.top(camera) : null;
+      const spot = playing && !firstPerson && !dialog.isOpen && bubbleTime > 0 ? (bubbleSpot ?? (() => bird.top(camera)))() : null;
       if (spot) {
         bubbleTime -= dt;
         const half = bubble.offsetWidth / 2 + 8;
@@ -255,7 +261,7 @@ export function createPelican({ elements, view, camera, profile, world, places, 
         const y = Math.min(innerHeight - 40, Math.max(bubble.offsetHeight + 74, spot[1] - 12));
         bubble.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
       }
-      bird.update(dt, pose, camera, dialog.isTalking || (Boolean(spot) && bubbleTime > 0.4 && Math.sin(bubbleTime * 2.1) > -0.6));
+      bird.update(dt, pose, camera, (dialog.isTalking && dialog.speaking === 'pelican') || (Boolean(spot) && !bubbleSpot && bubbleTime > 0.4 && Math.sin(bubbleTime * 2.1) > -0.6));
       bubble.classList.toggle('on', Boolean(spot));
     },
   };

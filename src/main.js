@@ -10,6 +10,7 @@ import { bindLook } from './look.js';
 import { createMenu } from './menu.js';
 import { coinsFor } from './economy/prices.js';
 import { createPelican } from './pelican/index.js';
+import { createBiologist } from './biologist/index.js';
 import { createLogbook } from './profile/logbook.js';
 import { createProfile } from './profile/profile.js';
 import { createToolbar } from './toolbar.js';
@@ -27,6 +28,7 @@ const rig = new CameraController();
 const boat = createBoat();
 const previous = createBoat();
 const pose = { x: 0, z: 0, heading: 0, speed: 0 };
+const HELD = Object.freeze({ throttle: 0, steer: 0, brake: true });
 const IDLE = Object.freeze({ throttle: 0, steer: 0, brake: false });
 const sound = createSound(document.getElementById('music'));
 let storage = null;
@@ -175,14 +177,21 @@ async function run() {
     canOpen: () => !menu.open && !logbook.open && !chart?.isOpen && !rig.firstPerson,
     announce: fishing.announce,
   });
-  let chart = null; // solo hay mapa en la bahía
+  let chart = null; // solo hay mapa y biólogo en la bahía
+  let biologist = null;
   if (world) {
+    biologist = createBiologist({
+      view, camera: rig.camera, map: golfito.map, world, profile, sound, pelican, wildlife,
+      canTalk: () => !menu.open && !logbook.open && !chart?.isOpen && !rig.firstPerson,
+      announce: fishing.announce, rig,
+    });
     const opener = setIcon(document.getElementById('map'), 'map', 'Mapa (G)');
     opener.hidden = false;
     chart = createChart({
       panel: document.getElementById('chart'),
       opener, world, boat, storage,
       map: golfito.map,
+      target: () => biologist.target,
       canOpen: () => !menu.open && !logbook.open && !pelican.isOpen,
     });
   }
@@ -269,7 +278,7 @@ async function run() {
     }
 
     touch.setFishing(rig.firstPerson);
-    const control = menu.open || logbook.open || pelican.isOpen ? IDLE : pelican.drive(fishing.control(touch.merge(input, intent)), dt);
+    const control = biologist?.anchored ? HELD : menu.open || logbook.open || pelican.isOpen ? IDLE : pelican.drive(fishing.control(touch.merge(input, intent)), dt);
 
     // Física a paso fijo: se comporta igual a 30, 60 o 144 Hz.
     accumulator += dt;
@@ -290,6 +299,7 @@ async function run() {
     wildlife.update(dt, { time: view.time, playing: !menu.open, raining: view.raining, boat: pose, camera: rig.camera });
     view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt), menu.open);
     lookAround(dt);
+    biologist?.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson });
     pelican.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson || rig.blend > 0.25 });
     sound.ambience(forwardSpeed(boat), view.raining, wildlife.menace);
     // iOS puede parar la gráfica sin avisar: se seguiría «dibujando» sobre una pantalla vacía.

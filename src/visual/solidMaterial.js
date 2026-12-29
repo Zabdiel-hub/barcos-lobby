@@ -41,6 +41,9 @@ varying float vSeed;
   uniform float uBreath;
   vec2 turn(vec2 p, float a) { return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)); }
 #endif
+#ifdef PERSON
+  #include <skinning_pars_vertex>
+#endif
 #ifdef ARM
   uniform mat3 uBend;  // giro del antebrazo respecto a la mano
   uniform vec3 uWrist;
@@ -77,6 +80,11 @@ void main() {
     n.zy = turn(n.zy, uHead.y * aSurface.w);
     p.zx = turn(p.zx - vec2(0.12, 0.0), uHead.x * aSurface.w) + vec2(0.12, 0.0); // cada altura del cuello, su parte
     n.zx = turn(n.zx, uHead.x * aSurface.w);
+  #elif defined(PERSON)
+    #include <skinbase_vertex>
+    mat4 bones = bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY) * bindMatrix;
+    p = (bones * vec4(p, 1.0)).xyz;
+    n = mat3(bones) * n;
   #elif defined(ARM)
     p = mix(p, uBend * (p - uWrist) + uWrist, aSurface.w);
     n = normalize(mix(n, uBend * n, aSurface.w));
@@ -96,7 +104,7 @@ void main() {
     world.y += w.x + dot(world.xz - instanceMatrix[3].xz, w.yz) * 2.0;
   #endif
   vWorld = world.xyz;
-  #if defined(ARM) || defined(BIRD)
+  #if defined(ARM) || defined(BIRD) || defined(PERSON)
     vLocal = position; // la textura no resbala al doblar la muñeca
   #else
   vLocal = p;
@@ -128,6 +136,9 @@ uniform float uAbsorption;
 #endif
 #ifdef BIRD
   uniform vec4 uHead;
+#endif
+#ifdef PERSON
+  uniform vec2 uCover; // sol que le llega (bajo el toldo, poco), escala
 #endif
 #ifdef TOWN
   uniform sampler2D uMap; // textura de un modelo .glb
@@ -426,6 +437,9 @@ void main() {
     rough = mix(rough, 0.2 + 0.18 * mid.b, soaked * 0.8);
   }
 
+  #ifdef PERSON
+    height *= uCover.y;
+  #endif
   n = bump(n, height * ${MATERIAL.relief.toFixed(3)});
 
   float ao = vSurface.x * (1.0 - 0.25 * crack * float(kind == ${KIND.wood}));
@@ -441,6 +455,10 @@ void main() {
       float soft = 0.012 + rise * 0.05;
       shade = mix(0.06, 1.0, ramp(-soft, soft, max(d.x, d.y)));
     }
+  #endif
+
+  #ifdef PERSON
+    shade = uCover.x;
   #endif
 
   vec3 v = normalize(cameraPosition - vWorld);

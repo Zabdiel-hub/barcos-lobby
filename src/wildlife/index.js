@@ -88,7 +88,9 @@ export function createWildlife({ view, area, habitat, memory, sound, announce })
 
   // ---------- Ballena ----------
   function startWhale(boat, camera) {
-    const spot = outsideAhead(boat, camera, between(-0.2, 0.2), 8);
+    // Mejor por delante; si ahí no cabe, por los lados o por detrás.
+    let spot = null;
+    for (const turn of [0, 0.9, -0.9, 1.8, -1.8, 3.1]) spot ??= outsideAhead(boat, camera, turn + between(-0.2, 0.2), 8);
     if (!spot) return null; // aquí no cabe: se intenta más tarde
     // Empieza algo antes para que su lomo cruce por delante.
     return { kind: 'whale', clock: 0, ...spot, x: spot.x - Math.sin(spot.heading) * 5, z: spot.z - Math.cos(spot.heading) * 5, blows: 0, jumped: 0, fell: false, roll: Math.random() < 0.5 ? 1 : -1 };
@@ -314,6 +316,9 @@ export function createWildlife({ view, area, habitat, memory, sound, announce })
     get menace() { return menace; },
     /** 'crocodile' o 'shark' si hay uno cerca: mientras tanto no se puede pescar. */
     get threat() { return threat; },
+
+    /** Llama a un animal cuanto antes, sea la hora que sea. */
+    call(kind) { if (visit?.kind !== kind) waiting = { kind, forced: true }; },
 
     /** time: hora del ciclo · playing: ya se ha pulsado Jugar. */
     update(dt, { time, playing, raining, boat, camera }) {

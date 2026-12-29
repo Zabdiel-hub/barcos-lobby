@@ -2,12 +2,13 @@
 export const HABITAT = {
   mangrove: 8,     // el cocodrilo sale si hay manglar a menos de esto del barco: unos 180 m
   deep: 10,        // el tiburón, a más de esto de cualquier orilla: unos 220 m
-  whaleShore: 12,  // la ballena, a más de unos 270 m de la costa...
+  whaleBank: 24,   // la ballena, solo alrededor del Banco de la boca, a menos de unos 530 m de su centro...
+  whaleShore: 8,   // ...a más de unos 180 m de la costa...
   whaleHouses: 25, // ...y a más de unos 550 m de las casas y los muelles
 };
 
-/** shore(x, z): distancia a la orilla, negativa en el agua · mud(x, z): 0..1, manglar · people: [[x, z], ...] */
-export function createHabitat({ shore, mud, people }) {
+/** shore(x, z): distancia a la orilla, negativa en el agua · mud(x, z): 0..1, manglar · people: [[x, z], ...] · bank: { x, z } del Banco de la boca */
+export function createHabitat({ shore, mud, people, bank }) {
   /** Manglar más cercano: { angle, distance } desde el punto, o null si no hay. */
   function mangrove(x, z, reach = HABITAT.mangrove) {
     for (let d = 1; d <= reach; d++) for (let i = 0; i < 20; i++) {
@@ -20,7 +21,7 @@ export function createHabitat({ shore, mud, people }) {
   return {
     mangrove,
     deep,
-    whale: (x, z) => shore(x, z) < -HABITAT.whaleShore && people.every(([px, pz]) => Math.hypot(px - x, pz - z) > HABITAT.whaleHouses),
+    whale: (x, z) => (!bank || Math.hypot(bank.x - x, bank.z - z) < HABITAT.whaleBank) && shore(x, z) < -HABITAT.whaleShore && people.every(([px, pz]) => Math.hypot(px - x, pz - z) > HABITAT.whaleHouses),
     /** Depredador que puede rondar un barco en ese punto. */
     hunterAt: (x, z) => (mangrove(x, z) ? 'crocodile' : deep(x, z) ? 'shark' : null),
     /** ¿Puede ese animal estar ahí? El margen evita que se vaya por rozar el borde. */
