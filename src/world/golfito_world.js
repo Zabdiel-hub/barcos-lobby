@@ -4,6 +4,8 @@ import { createBuilder, rope } from '../visual/geometry.js';
 import { KIND, createSolidMaterial } from '../visual/solidMaterial.js';
 import { PALETTE } from '../visual/settings.js';
 import { SPECIES } from '../fishing/species.js';
+import { BUOY } from '../buoys/job.js';
+import { createPlane } from '../chart/plane.js';
 import { createArea } from './area.js';
 import { createBirds } from './birds.js';
 import { createCanopyTexture } from './canopy.js';
@@ -31,7 +33,11 @@ export async function loadGolfito() {
     return response;
   };
   const map = await (await get('golfito_map.json')).json();
-  return { map, relief: createRelief(map, await (await get(map.grid.file)).arrayBuffer()) };
+  const relief = createRelief(map, await (await get(map.grid.file)).arrayBuffer());
+  // La boya de la primera misión se coloca con sus coordenadas del plano: src/buoys/job.js.
+  const [x, z] = createPlane(relief).toWorld(BUOY);
+  map.expansions[0].props.push({ id: 'boya_averiada', type: 'nav_buoy', pos: relief.toReal(x, z), color: 'red', unlit: true });
+  return { map, relief };
 }
 
 /** Reglas de la bahía sin dibujo: por dónde se navega, qué pica y qué está abierto. */

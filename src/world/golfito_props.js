@@ -265,7 +265,7 @@ function nav_buoy(p, { toWorld, M }) {
           for (const [h, r] of [[1.5, 0.56], [2.4, 0.4]]) add(rod([Math.cos(a) * r, h, Math.sin(a) * r], [Math.cos(c) * r, h, Math.sin(c) * r], 0.035, 4), { color, kind: KIND.concrete });
         }
         add(p.color === 'green' ? box(0.85, 0.85, 0.06, 0, 2.6, 0) : new THREE.CylinderGeometry(0.06, 0.62, 1, 3).scale(1, 1, 0.12).translate(0, 2.6, 0), { color, kind: KIND.concrete });
-        add(new THREE.CylinderGeometry(0.15, 0.18, 0.35, 10).translate(0, 3.4, 0), { color: p.color === 'green' ? 0x55d98a : 0xff5a40, kind: KIND.lamp, decal: () => [1, 1 + hash(x)] });
+        add(new THREE.CylinderGeometry(0.15, 0.18, 0.35, 10).translate(0, 3.4, 0), { color: p.color === 'green' ? 0x55d98a : p.unlit ? 0x5a2a24 : 0xff5a40, kind: p.unlit ? KIND.gloss : KIND.lamp, decal: () => [1, 1 + hash(x)] });
         return b.build();
       },
     }],

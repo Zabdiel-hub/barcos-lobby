@@ -1,4 +1,5 @@
 // Regateo de la gasolina: una rebaja a cambio de una cuenta bien hecha.
+import { colones } from '../format.js';
 import { PRICE } from './prices.js';
 
 const FRACTIONS = [
@@ -7,10 +8,10 @@ const FRACTIONS = [
   [0.1, 'la décima parte', 'el 10 %'],
 ];
 
-/** Tres respuestas distintas y desordenadas, con la buena dentro. near: errores típicos. */
-export function choices(answer, near, random = Math.random) {
+/** Tres respuestas distintas y desordenadas, con la buena dentro. near: errores típicos · step: separación de las de relleno. */
+export function choices(answer, near, random = Math.random, step = 1) {
   const list = [answer];
-  for (const n of [...near, answer + 1, answer - 1, answer + 2, answer + 3]) if (list.length < 3 && n > 0 && !list.includes(n)) list.push(n);
+  for (const n of [...near, answer + step, answer - step, answer + 2 * step, answer + 3 * step]) if (list.length < 3 && n > 0 && !list.includes(n)) list.push(n);
   for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [list[i], list[j]] = [list[j], list[i]];
@@ -31,10 +32,10 @@ export function haggle(litres, random = Math.random) {
   if (exact.length && random() < 0.65) {
     const [part, words, percent] = exact[Math.floor(random() * exact.length)];
     const off = Math.round(full * part);
-    const text = `${litres} litros a ${PRICE} monedas son ${full}. Te rebajo ${random() < 0.5 ? words : percent}. ¿Cuánto me pagas?`;
-    return { text, full, answer: full - off, options: choices(full - off, [off, full - off - 1, full - 1], random) };
+    const text = `${litres} litros a ${colones(PRICE)} son ${colones(full)}. Te rebajo ${random() < 0.5 ? words : percent}. ¿Cuánto me pagas?`;
+    return { text, full, answer: full - off, options: choices(full - off, [off, full - off - 100, full - 100], random, 100) };
   }
-  const off = Math.max(1, Math.floor(full * (0.1 + 0.15 * random())));
-  const text = `Cada litro vale ${PRICE} monedas. Te llevas ${litres} y te rebajo ${off} en total. ¿Cuánto me pagas?`;
-  return { text, full, answer: full - off, options: choices(full - off, [full + off, litres + PRICE - off, full - off + 2], random) };
+  const off = 50 * Math.max(1, Math.floor((full / 50) * (0.1 + 0.15 * random())));
+  const text = `Cada litro vale ${colones(PRICE)}. Te llevas ${litres} y te rebajo ${colones(off)} en total. ¿Cuánto me pagas?`;
+  return { text, full, answer: full - off, options: choices(full - off, [full + off, full - 2 * off, full - off + 200], random, 100) };
 }

@@ -1,4 +1,4 @@
-import { number } from './format.js';
+import { colones, number } from './format.js';
 import { FIXED_DT, LOBBY } from './config.js';
 import { createBoat, forwardSpeed, stepBoat } from './boat.js';
 import { CameraController } from './fishing/CameraController.js';
@@ -15,6 +15,7 @@ import { createCaptain } from './captain/index.js';
 import { CAPTAINS } from './captain/looks.js';
 import { createParty } from './party/index.js';
 import { createPelican } from './pelican/index.js';
+import { createBuoyCrew } from './buoys/index.js';
 import { createBiologist } from './biologist/index.js';
 import { createLogbook } from './profile/logbook.js';
 import { createProfile } from './profile/profile.js';
@@ -47,13 +48,14 @@ const logbook = createLogbook({
 
 let pelican = null;
 let party = null; // multijugador
+let crew = null;  // equipo de las boyas: la primera misión
 
 /** Apunta el pez en el perfil, lo cobra y devuelve las líneas que se añaden a su ficha. */
 function onCatch(fish) {
   const { first, record, caught, total } = profile.record(fish);
   const double = profile.wallet.bonus > 0;
   const score = party?.caught(fish);
-  const pay = `+${profile.wallet.earn(coinsFor(fish))} monedas${double ? ' (pago doble)' : ''}${score ? `\n${score}` : ''}`;
+  const pay = `+${colones(profile.wallet.earn(coinsFor(fish)))}${double ? ' (pago doble)' : ''}${score ? `\n${score}` : ''}`;
   sound.coins();
   pelican?.caught(fish);
   logbook.refresh();
@@ -97,7 +99,7 @@ const menu = createMenu({
 let fishing = null;
 const input = createInput({
   onReset() {
-    if (party?.racing) return; // en carrera no se vuelve de golpe a la salida
+    if (party?.racing || crew?.anchored) return; // en carrera no se vuelve de golpe a la salida
     Object.assign(boat, createBoat(), start);
     Object.assign(previous, boat);
     fishing?.cancel(); // aún cargando: no hay pesca que cancelar
@@ -188,9 +190,16 @@ async function run() {
   let chart = null; // solo hay mapa y biólogo en la bahía
   let biologist = null;
   if (world) {
+    if (query.has('mision')) Object.assign(profile.job, { step: 'offer' }); // ?mision: la primera misión desde el principio
+    const calm = () => !party?.racing && !menu.open && !logbook.open && !chart?.isOpen && !party?.isOpen && !rig.firstPerson;
+    crew = createBuoyCrew({
+      view, camera: rig.camera, map: golfito.map, world, boat, previous, profile, sound, pelican, rig,
+      chart: () => chart,
+      canTalk: () => calm() && !biologist?.anchored,
+    });
     biologist = createBiologist({
       view, camera: rig.camera, map: golfito.map, world, profile, sound, pelican, wildlife,
-      canTalk: () => !party?.racing && !menu.open && !logbook.open && !chart?.isOpen && !rig.firstPerson,
+      canTalk: () => !crew.anchored && !party?.racing && !menu.open && !logbook.open && !chart?.isOpen && !rig.firstPerson,
       announce: fishing.announce, rig,
     });
     const opener = setIcon(document.getElementById('map'), 'map', 'Mapa (G)');
@@ -201,6 +210,7 @@ async function run() {
       map: golfito.map,
       target: () => biologist.target,
       others: () => party?.others ?? [],
+      trail: () => crew.trailing,
       canOpen: () => !menu.open && !logbook.open && !pelican.isOpen && !party?.isOpen,
     });
   }
@@ -334,7 +344,7 @@ async function run() {
     }
 
     touch.setFishing(rig.firstPerson);
-    const control = biologist?.anchored || party.held ? HELD : menu.open || logbook.open || pelican.isOpen || party.isOpen ? IDLE : pelican.drive(fishing.control(touch.merge(input, intent)));
+    const control = crew?.anchored || biologist?.anchored || party.held ? HELD : menu.open || logbook.open || pelican.isOpen || party.isOpen ? IDLE : pelican.drive(fishing.control(touch.merge(input, intent)));
 
     // Física a paso fijo: se comporta igual a 30, 60 o 144 Hz.
     accumulator += dt;
@@ -344,7 +354,7 @@ async function run() {
       stepBoat(boat, control, lobby, FIXED_DT);
       party.push(boat); // antes que la orilla: nadie acaba empujado a tierra
       area.collide(boat, FIXED_DT);
-      sailed += Math.hypot(boat.x - previous.x, boat.z - previous.z);
+      if (!crew?.anchored) sailed += Math.hypot(boat.x - previous.x, boat.z - previous.z);
       accumulator -= FIXED_DT;
     }
 
@@ -359,10 +369,11 @@ async function run() {
 
     wildlife.update(dt, { time: view.time, playing: !menu.open, raining: view.raining, boat: pose, camera: rig.camera });
     view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt), menu.open);
-    captain.visible = rig.blend < 0.3;
+    captain.visible = rig.blend < 0.3 && !crew?.standing;
     captain.update(dt, { rudder: boat.rudder, speed: forwardSpeed(boat), omega: boat.omega });
     party.update(dt, pose, boat, { playing: !menu.open && !logbook.open && !party.isOpen, fishing: rig.firstPerson });
     lookAround(dt);
+    crew?.update(dt, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson });
     biologist?.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson });
     pelican.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson || rig.blend > 0.25 });
     sound.ambience(forwardSpeed(boat), view.raining, wildlife.menace);

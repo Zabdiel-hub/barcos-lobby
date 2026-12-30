@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { amounts, choices, haggle } from '../src/economy/deal.js';
 import { MISSIONS, REST, createMissions } from '../src/economy/missions.js';
-import { BURN, PRICE, TANK, burned, coinsFor, typicalPrice } from '../src/economy/prices.js';
+import { BURN, COLONES, PRICE, TANK, burned, coinsFor, typicalPrice } from '../src/economy/prices.js';
 import { SPECIES } from '../src/fishing/species.js';
 import { createProfile } from '../src/profile/profile.js';
 
@@ -33,9 +33,17 @@ test('las cuentas del regateo son enteras, justas y con una sola respuesta buena
 
 test('solo se ofrece gasolina que cabe y se puede pagar', () => {
   assert.equal(amounts(20, 0).length, 0);
-  assert.equal(amounts(20, 9).join(), '4');
-  assert.equal(amounts(20, 500).join(), '5,10,20');
-  assert.equal(amounts(3.7, 500).join(), '3');
+  assert.equal(amounts(20, 3150).join(), '4');
+  assert.equal(amounts(20, 50000).join(), '5,10,20');
+  assert.equal(amounts(3.7, 50000).join(), '3');
+});
+
+test('las partidas en monedas pasan a colones una sola vez', () => {
+  const storage = memory('{"wallet":{"coins":60,"earned":100,"fuel":7,"bonus":2}}');
+  const { wallet, save } = createProfile(storage);
+  assert.ok(wallet.coins === 60 * COLONES && wallet.fuel === 7 && wallet.bonus === 2);
+  save();
+  assert.equal(createProfile(storage).wallet.coins, 21000);
 });
 
 test('monedas y gasolina se guardan, y nunca quedan en negativo', () => {

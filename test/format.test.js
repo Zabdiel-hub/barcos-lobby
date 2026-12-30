@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { division } from '../src/chart/plane.js';
-import { kilos, number, pair } from '../src/format.js';
+import { colones, kilos, number, pair } from '../src/format.js';
 
 test('punto decimal siempre, sin miles ni ceros sobrantes', () => {
   assert.equal(number(6.5), '6.5');
@@ -14,6 +14,14 @@ test('punto decimal siempre, sin miles ni ceros sobrantes', () => {
   assert.equal(kilos(4.26), '4.3');
   assert.equal(kilos(120.4), '120');
   assert.equal(pair([3, 6.5]), '(3, 6.5)');
+});
+
+test('los colones van sin punto ni coma, con espacio desde cinco cifras', () => {
+  assert.equal(colones(0), '₡0');
+  assert.equal(colones(700), '₡700');
+  assert.equal(colones(3850), '₡3850');
+  assert.equal(colones(15000).replace(/\s/g, ' '), '₡15 000');
+  assert.equal(colones(1234567).replace(/\s/g, ' '), '₡1 234 567');
 });
 
 test('ningún eje lleva coma, a ningún zoom', () => {

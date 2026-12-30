@@ -1,10 +1,11 @@
-// Movimiento del biólogo: posturas de los huesos y una cola de pasos (andar, saltar, sentarse, nadar).
+// Movimiento de las personas que andan por ahí (el biólogo, el equipo de las boyas): posturas de los huesos y una cola de pasos (andar, saltar, sentarse, nadar).
 // No sabe nada de la misión. Puede ir suelto por el mundo o subido al barco.
 import * as THREE from '../three.js';
 import { addOutline, castsShadow } from '../visual/living.js';
 import { createSolidMaterial } from '../visual/solidMaterial.js';
 import { waveHeight } from '../visual/waves.js';
 import { OUTFITS, clamp, createSkeleton, smooth } from './body.js';
+import { createReach } from './reach.js';
 
 export const SIZE = 0.3;    // unidades del juego por metro: como los muelles
 const HIPS = 0.5;           // m: altura de la cadera sentado, y eje de la voltereta
@@ -59,10 +60,34 @@ const POSES = {
   }),
   hail: (t) => ({ ...POSES.tread(t), armR: [-0.1, 0, -2.75 + 0.1 * Math.sin(t * 5)], foreR: [0, 0, -0.25 + 0.4 * Math.sin(t * 5.6)] }),
   swim: (t) => ({ ...POSES.tread(t), spine: [0.25, 0, 0], neck: [-0.4, 0, 0], legL: [0.15 - 0.3 * Math.sin(t * 6), 0, 0], legR: [0.15 + 0.3 * Math.sin(t * 6), 0, 0], armL: [-1.5 + 0.5 * Math.sin(t * 3), 0, 0.4], armR: [-1.5 - 0.5 * Math.sin(t * 3), 0, -0.4] }),
+  /** Agachado para dejar o recoger algo del suelo. */
+  crouch: (t) => ({
+    dy: -0.43, spine: [0.5 + 0.01 * Math.sin(t * 1.7), 0, 0], chest: [0.36, 0, 0], neck: [-0.1, 0, 0], head: [0.1, 0, 0],
+    legL: [-1.55, 0.22, 0], legR: [-1.55, -0.22, 0], shinL: [1.95, 0, 0], shinR: [1.95, 0, 0], footL: [-0.4, 0, 0], footR: [-0.4, 0, 0],
+    armL: [-0.75, 0, 0.12], foreL: [-0.5, 0, 0], armR: [-0.7, 0, -0.1], foreR: [-0.4, 0, 0],
+  }),
+  /** Aún más abajo y girado, para llegar con la derecha al otro lado. */
+  delve: (t) => ({ ...POSES.crouch(t), spine: [0.68, 0.28, 0], chest: [0.48, 0.28, 0], neck: [-0.25, 0, 0] }),
+  /** Muy doblado, para pasar por debajo del borde del toldo. */
+  duck: () => ({
+    ...POSES.stoop(0, 0), dy: -0.33, spine: [0.62, 0, 0], chest: [0.52, 0, 0], neck: [-0.4, 0, 0],
+    legL: [-1.3, 0, 0], legR: [-1.2, 0, 0], shinL: [1.7, 0, 0], shinR: [1.6, 0, 0], footL: [-0.4, 0, 0], footR: [-0.4, 0, 0],
+  }),
+  /** En el aire, de un salto. */
+  leap: () => ({
+    dy: -0.06, spine: [0.3, 0, 0], chest: [0.2, 0, 0], neck: [-0.2, 0, 0], legL: [-1.05, 0, 0], shinL: [0.75, 0, 0], legR: [0.35, 0, 0], shinR: [0.6, 0, 0], footR: [0.4, 0, 0],
+    armL: [-0.75, 0, 0.75], foreL: [-0.45, 0, 0], armR: [-0.25, 0, -0.4], foreR: [-0.3, 0, 0],
+  }),
   climb: () => ({ dy: -0.2, spine: [0.5, 0, 0], chest: [0.25, 0, 0], neck: [-0.3, 0, 0], armL: [-1.7, 0, 0.3], armR: [-1.7, 0, -0.3], foreL: [-0.7, 0, 0], foreR: [-0.7, 0, 0], legL: [-1.4, 0, 0], shinL: [1.5, 0, 0], legR: [-0.3, 0, 0], shinR: [0.7, 0, 0], footL: [0.3, 0, 0], footR: [0.6, 0, 0] }),
 };
+/** El brazo que lleva peso cuelga a plomo aunque el cuerpo se incline; muy agachado, dobla el codo. */
+function loadArm(want) {
+  const bend = (want.spine?.[0] ?? 0) + (want.chest?.[0] ?? 0);
+  return { ...want, armR: [-bend - 0.02, 0, Math.min(-0.17, want.armR?.[2] ?? 0)], foreR: [-0.1 - 0.75 * Math.max(0, bend - 0.3), 0, 0] };
+}
 
-export function createActor(view) {
+/** outfits: { nombre: () => geometría }. Se crean al empezar; con lazy, la primera vez que se visten. */
+export function createActor(view, { outfits: wardrobe = OUTFITS, first = 'tourist', lazy = false } = {}) {
   const { bones, skeleton } = createSkeleton();
   const cover = { value: new THREE.Vector2(1, SIZE) };
   const material = createSolidMaterial(view.shared, { defines: { PERSON: '', RIGGED: '', DRY: '', LIVE: '0.6', SHADED: '' }, uniforms: { uAbsorption: view.absorption, uCover: cover } });
@@ -77,24 +102,30 @@ export function createActor(view) {
   holder.add(bones.hips);
   const outfits = {};
   const identity = new THREE.Matrix4();
-  for (const [name, make] of Object.entries(OUTFITS)) {
-    const mesh = new THREE.SkinnedMesh(make(), material);
+  function sew(name) {
+    const mesh = new THREE.SkinnedMesh(wardrobe[name](), material);
     mesh.bind(skeleton, identity);
     mesh.frustumCulled = false; // los huesos lo sacan de su caja
     mesh.layers.enable(1);
-    mesh.visible = name === 'tourist';
+    mesh.visible = name === first;
     castsShadow(mesh);
     addOutline(mesh, 0.003);
     holder.add(mesh);
     outfits[name] = mesh;
   }
+  if (!lazy) Object.keys(wardrobe).forEach(sew);
+  const reach = createReach(bones);
   view.scene.add(root);
 
   const hipsY = bones.hips.position.y;
   const from = new THREE.Vector3();
   const goal = new THREE.Vector3();
   const spot = new THREE.Vector3();
-  let aboard = false;
+  let aboard = false;     // true: en el barco · false: en el mundo · o el objeto que pisa
+  let loaded = false;     // lleva algo pesado en la mano derecha
+  let grab = 0;           // cuánto manda el objetivo de la mano sobre la postura
+  const handFrom = new THREE.Vector3();
+  const hand = new THREE.Vector3();
   let queue = [];
   let step = null;
   let clock = 0;
@@ -111,16 +142,20 @@ export function createActor(view) {
   let gaze = 0;
   let nod = 0;
 
-  /** Cambia de suelo sin moverse del sitio: el barco o el mundo. */
+  const ground = (on) => (on === true ? view.boat : on || view.scene);
+  /** Cambia de suelo sin moverse del sitio: el barco, el mundo u otro objeto. */
   function board(on) {
     if (on === aboard) return;
+    const before = ground(aboard);
+    const after = ground(on);
     aboard = on;
-    view.boat.updateMatrixWorld();
-    if (on) view.boat.worldToLocal(root.position); else view.boat.localToWorld(root.position);
-    const side = on ? -1 : 1;
-    yaw += side * view.boat.rotation.y;
-    turn += side * view.boat.rotation.y;
-    (on ? view.boat : view.scene).add(root);
+    before.updateMatrixWorld();
+    after.updateMatrixWorld();
+    after.worldToLocal(before.localToWorld(root.position));
+    const change = before.rotation.y - after.rotation.y;
+    yaw += change;
+    turn += change;
+    after.add(root);
   }
   function next() {
     step = queue.shift() ?? null;
@@ -137,6 +172,7 @@ export function createActor(view) {
     if (typeof step.yaw === 'number') turn = step.yaw;
     else if (far > 0.02 && step.yaw !== 'keep') turn = Math.atan2(goal.x - from.x, goal.z - from.z);
     fromTilt = tilt;
+    if (step.reach && grab > 0) handFrom.copy(hand); else if (step.reach) api.grip(handFrom);
     k = 0;
   }
 
@@ -146,7 +182,15 @@ export function createActor(view) {
     get busy() { return step !== null; },
     get visible() { return root.visible; },
     set visible(on) { root.visible = on; },
-    wear(name) { for (const [key, mesh] of Object.entries(outfits)) mesh.visible = key === name; },
+    wear(name) {
+      if (!outfits[name]) sew(name);
+      for (const [key, mesh] of Object.entries(outfits)) mesh.visible = key === name;
+    },
+    set height(k) { root.scale.setScalar(SIZE * k); },
+    set loaded(on) { loaded = on; },
+    /** Punto del mundo dentro del puño derecho, y hacia dónde apunta lo que agarra. */
+    grip: (out) => reach.grip(out),
+    axis: (out) => reach.axis(out),
     /** Lo coloca de golpe. */
     place({ at, aboard: on = false, yaw: angle = 0, pose: name = 'idle', floats = false }) {
       queue = [];
@@ -161,6 +205,7 @@ export function createActor(view) {
     },
     /**
      * Pasos seguidos: { to, speed | time, pose, yaw: ángulo | 'keep', arc, tilt, aboard, floating, start, then }.
+     * reach: función que da el punto del mundo adonde lleva la mano derecha durante el paso; lift: cuánto la sube a medio camino.
      * to: [x, y, z] en el suelo de ese paso, o una función que lo calcula al empezar.
      */
     play(steps) {
@@ -172,7 +217,7 @@ export function createActor(view) {
     lookAt(point) { look = point; },
     /** Punto del mundo sobre su cabeza. */
     top(out) { return bones.head.localToWorld(out.set(0, 0.34, 0)); },
-    get position() { return aboard ? view.boat.localToWorld(spot.copy(root.position)) : spot.copy(root.position); },
+    get position() { return ground(aboard).localToWorld(spot.copy(root.position)); },
     update(dt, talking) {
       clock += dt;
       if (!root.visible && !step) return;
@@ -184,13 +229,19 @@ export function createActor(view) {
         root.position.y += (step.arc ?? 0) * 4 * e * (1 - e);
         if (step.tilt !== undefined) tilt = fromTilt + (step.tilt - fromTilt) * e;
         phase += (Math.hypot(root.position.x - x, root.position.z - z) / SIZE / STRIDE) * Math.PI;
+        if (step.reach) {
+          const s = k * k * (3 - 2 * k);
+          hand.copy(step.reach()).lerp(handFrom, 1 - s);
+          hand.y += (step.lift ?? 0) * 4 * s * (1 - s);
+        }
+        grab = clamp(grab + (step.reach ? dt : -dt) / 0.3, 0, 1);
         if (k >= 1) {
           const done = step;
           step = null;
           done.then?.();
           if (!step) next();
         }
-      }
+      } else grab = Math.max(0, grab - dt / 0.3);
       if (floating) root.position.y = waveHeight(root.position.x, root.position.z, view.shared.uTime.value) - AFLOAT * SIZE;
       yaw += wrap(turn - yaw) * (1 - Math.exp(-dt * 7));
       settle(1 - Math.exp(-dt * 9));
@@ -199,7 +250,7 @@ export function createActor(view) {
       let want = 0.25 * Math.sin(clock * 0.31) * Math.sin(clock * 0.17);
       if (look) {
         const p = api.position;
-        const facing = yaw + (aboard ? view.boat.rotation.y : 0);
+        const facing = yaw + ground(aboard).rotation.y;
         const a = wrap(Math.atan2(look.x - p.x, look.z - p.z) - facing);
         want = Math.abs(a) < 2.2 ? clamp(a, -1.15, 1.15) : 0;
       }
@@ -210,14 +261,15 @@ export function createActor(view) {
       bones.head.rotation.x += nod;
 
       // Bajo el toldo casi no le da el sol.
-      const inside = aboard ? smooth(0.42, 0.3, Math.abs(root.position.x)) : 0;
+      if (grab > 0) reach.to(hand, grab * grab * (3 - 2 * grab));
+      const inside = aboard === true ? smooth(0.42, 0.3, Math.abs(root.position.x)) : 0;
       cover.value.x += (1 - 0.72 * inside - cover.value.x) * (1 - Math.exp(-dt * 6));
     },
   };
 
   /** Acerca los huesos a la postura. */
   function settle(rate) {
-    const want = POSES[pose](clock, phase);
+    const want = loaded ? loadArm(POSES[pose](clock, phase)) : POSES[pose](clock, phase);
     for (const [name, bone] of Object.entries(bones)) {
       const [x, y, z] = want[name] ?? [0, 0, 0];
       bone.rotation.x += (x - bone.rotation.x) * rate;

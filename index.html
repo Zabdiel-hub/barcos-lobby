@@ -20,7 +20,7 @@
     <div id="quality" role="group" aria-label="Calidad de imagen" hidden></div>
   </div>
   <div id="purse">
-    <p role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.6"/><path d="M12 9.2v5.6"/></svg><span class="coins">0</span></p>
+    <p role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.6"/><path d="M12 9.2v5.6"/></svg><span class="coins">₡0</span></p>
     <p class="fuel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h6A1.5 1.5 0 0 1 14 5.5V20M3.5 20h12M7.5 7.5h4v3.5h-4zM14 11h1.5a1.5 1.5 0 0 1 1.5 1.5v3.7a1.5 1.5 0 0 0 3 0V9l-3-3"/></svg><b><i></i></b><span>20 L</span></p>
     <p class="goal"></p>
   </div>
@@ -95,7 +95,7 @@
           ? /básico no/.test(reason)
             ? 'Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software.'
             : 'El navegador ha cortado los gráficos 3D. Cierra del todo Safari (desliza la app hacia arriba) y vuelve a abrir el juego.'
-          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v29 · ' + system);
+          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v30 · ' + system);
       };
       if (location.protocol === 'file:') {
         handled = true;

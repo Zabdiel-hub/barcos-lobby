@@ -1,5 +1,5 @@
 // Panel de logros: una ficha por especie, en color cuando ya se ha pescado.
-import { kilos as formatKilos } from '../format.js';
+import { colones, kilos as formatKilos } from '../format.js';
 import { typicalPrice } from '../economy/prices.js';
 import { SPECIES } from '../fishing/species.js';
 import { curve } from '../fishing/view/curve.js';
@@ -101,7 +101,7 @@ export function createLogbook({ panel, openers, profile }) {
       const mine = profile.get(species.id);
       item.classList.toggle('known', Boolean(mine));
       const kilos = mine && formatKilos(mine.weight);
-      detail.textContent = mine ? `${kilos} kg · ${Math.round(mine.length * 100)} cm · ${mine.count} ${mine.count === 1 ? 'pescado' : 'pescados'} · vale unas ${typicalPrice(species)} monedas` : 'Sin pescar';
+      detail.textContent = mine ? `${kilos} kg · ${Math.round(mine.length * 100)} cm · ${mine.count} ${mine.count === 1 ? 'pescado' : 'pescados'} · vale unos ${colones(typicalPrice(species))}` : 'Sin pescar';
       if (drawn === Boolean(mine)) return;
       drawn = Boolean(mine);
       drawFish(canvas, LOOKS[species.id], drawn);

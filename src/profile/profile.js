@@ -1,14 +1,15 @@
 // Perfil del jugador: qué especies ha pescado y sus récords. Se guarda en este navegador.
 import { captainId } from '../captain/looks.js';
-import { TANK } from '../economy/prices.js';
+import { COLONES, TANK } from '../economy/prices.js';
 import { SPECIES } from '../fishing/species.js';
 
 const KEY = 'pesca.perfil';
+const UNIT = 'colones'; // sin esta marca, el dinero guardado está en las monedas de antes
 const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 /** storage: como localStorage. Si no se puede usar, el perfil dura lo que la partida. */
 export function createProfile(storage) {
-  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0 }, mission: {}, guest: {}, wins: 0, captain: captainId() };
+  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0, unit: UNIT }, mission: {}, guest: {}, job: {}, wins: 0, captain: captainId() };
   try {
     const saved = JSON.parse(storage.getItem(KEY));
     // Se copia dato a dato: un guardado estropeado o antiguo no debe impedir jugar.
@@ -20,11 +21,13 @@ export function createProfile(storage) {
     const { wallet, mission, guest } = saved ?? {};
     if (wallet) {
       for (const key of ['coins', 'earned', 'bonus']) data.wallet[key] = Math.floor(count(wallet[key]));
+      if (wallet.unit !== UNIT) for (const key of ['coins', 'earned']) data.wallet[key] *= COLONES;
       if (Number.isFinite(wallet.fuel)) data.wallet.fuel = Math.min(TANK, Math.max(0, wallet.fuel));
     }
     if (mission) data.mission = { index: Math.floor(count(mission.index)), step: String(mission.step), progress: count(mission.progress), rest: count(mission.rest) };
     data.captain = captainId(saved?.captain);
     data.wins = Math.floor(count(saved?.wins));
+    if (saved?.job) data.job = { step: String(saved.job.step) };
     if (guest) data.guest = { step: String(guest.step), rest: count(guest.rest) };
   } catch { /* sin guardado previo */ }
 
@@ -68,7 +71,7 @@ export function createProfile(storage) {
       save();
       return { first, record, caught: this.caught, total: this.total };
     },
-    /** Monedas, litros y peces que aún pagan doble. */
+    /** Colones, litros y peces que aún pagan doble. */
     wallet: {
       get coins() { return data.wallet.coins; },
       get fuel() { return data.wallet.fuel; },
@@ -106,6 +109,8 @@ export function createProfile(storage) {
     mission: data.mission,
     /** Viaje del biólogo: src/biologist/trip.js. */
     guest: data.guest,
+    /** Misión de la boya: src/buoys/job.js. */
+    job: data.job,
     save,
     /** Memoria de los animales salvajes: noches que faltan para la próxima visita. */
     wild: {

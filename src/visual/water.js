@@ -159,6 +159,28 @@ vec2 beastShade(vec2 p) {
   return vec2(shade, stir) * uBeastLook.w;
 }
 
+uniform vec4 uSpot;
+uniform vec4 uTrail;
+uniform float uTrailGlow;
+
+// Luz de color sobre el agua: el círculo donde se coloca el barco y la estela para navegar.
+vec3 signals(vec3 col, vec2 p, float dist) {
+  float glint = 0.8 + 0.4 * texture(uNoise, p * 0.7 + uTime * 0.03).r;
+  if (uSpot.w > 0.0) {
+    float r = abs(length(p - uSpot.xy) - uSpot.z);
+    float line = ramp(0.05, 0.02, r) * uSpot.w;
+    float halo = exp(-r * r * 55.0) * uSpot.w;
+    col = mix(col, vec3(0.1, 0.85, 0.26) * glint, line * 0.85 + halo * 0.28);
+  }
+  if (uTrailGlow > 0.0) {
+    vec2 d = uTrail.zw - uTrail.xy;
+    float r = length(p - uTrail.xy - d * clamp(dot(p - uTrail.xy, d) / max(dot(d, d), 1e-4), 0.0, 1.0));
+    float w = 0.13 + dist * 0.005; // de lejos no se queda en un hilo
+    col = mix(col, vec3(1.0, 0.1, 0.52) * glint, (0.72 * exp(-r * r / (w * w)) + 0.24 * exp(-r * r / (w * w * 9.0))) * uTrailGlow);
+  }
+  return col;
+}
+
 // Dentro del casco de otro jugador. Sin bucle, como en rings().
 bool aboard(vec2 p, vec4 pose) {
   vec2 o = toBoat(p, pose);
@@ -291,6 +313,8 @@ void main() {
   col += ${color('waterScatter')} * uWaterLight * amount * 0.12; // burbujas bajo la superficie
 
   col += lampOnWater(n, v, uLampA) + lampOnWater(n, v, uLampB) + lampOnWater(n, v, uLampC);
+
+  col = signals(col, p + grad * 0.12, dist);
 
   // Oclusión de contacto con casco y pilotes.
   col *= mix(0.45, 1.0, ramp(-0.03, 0.14, hull));

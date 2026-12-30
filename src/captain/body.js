@@ -1,4 +1,4 @@
-// Emma y Santiago, con ropa de pescadores. Comparten esqueleto y piezas con el biólogo.
+// Emma, Santiago y el equipo de las boyas (src/buoys), con ropa de trabajo. Comparten esqueleto y piezas con el biólogo.
 import * as THREE from '../three.js';
 import {
   addCollar, addHand, addHead, addShoe, arm, ball, bump, dresser, leg, loft, mix, nape, only, ribbon, smooth, tone, trunk, trunkAt, withFigure,
@@ -20,10 +20,25 @@ const FACES = {
     f: 0, grin: 0.1, cell: 0.0041, SKIN: tone('#d3a086'), TAN: tone('#c07f63'), HAIR: tone('#4d3524'), STUBBLE: tone('#5a4030'), beard: 0.75, crow: 0.25,
     lip: '#b8776a', ear: '#cf957b', fold: '#a56b57', iris: [[0.1, 0.16, 0.11], [0.045, 0.06, 0.035]], brows: ['#49321f', '#573c28', '#3c2919'],
   },
+  keeper: {
+    f: 0, grin: 0.35, cell: 0.0041, skin: '#b9825f', SKIN: tone('#b9825f'), TAN: tone('#9d6545'), HAIR: tone('#8b867d'), STUBBLE: tone('#8d877c'), beard: 1, crow: 0.9,
+    lip: '#a4695a', ear: '#b27a59', fold: '#87543b', iris: [[0.075, 0.04, 0.02], [0.03, 0.015, 0.008]], brows: ['#7e786d', '#8f887b', '#6a655b'],
+  },
+  deckhand: {
+    f: 0, grin: 0.1, cell: 0.0041, skin: '#8f5f42', SKIN: tone('#8f5f42'), TAN: tone('#774a31'), HAIR: tone('#1d1512'), STUBBLE: tone('#2a1f1a'), beard: 0.35, crow: 0.1,
+    lip: '#85503f', ear: '#87573c', fold: '#643d29', iris: [[0.06, 0.03, 0.015], [0.025, 0.012, 0.006]], brows: ['#1c1410', '#261b15', '#15100c'],
+  },
+  engineer: {
+    f: 1.7, grin: 0.1, cell: 0.0041, skin: '#c99a78', SKIN: tone('#c99a78'), TAN: tone('#b27857'), HAIR: tone('#4a2c1c'), STUBBLE: tone('#4a2c1c'), beard: 0, crow: 0.15,
+    lip: '#ad6656', ear: '#c18f6e', fold: '#94614a', iris: [[0.09, 0.07, 0.03], [0.04, 0.028, 0.012]], brows: ['#3c2417', '#4a2e1e', '#2f1c12'], hat: '#d9d3c2', band: '#d06a28',
+  },
 };
 const LOOK = {
   emma: { shirt: '#c9b99a', stripe: '#8c4b3c', seam: '#a3917a', trousers: '#b98a2f', trouserSeam: '#8f6820', boot: '#d5d0c2', sole: '#8d877a' },
   santiago: { shirt: '#5d7f8c', stripe: '#5d7f8c', seam: '#45626d', trousers: '#6b6250', trouserSeam: '#4f4839', boot: '#23272a', sole: '#3a3a38' },
+  keeper: { shirt: '#d8d2c0', stripe: '#d8d2c0', seam: '#b3ac98', trousers: '#33414f', trouserSeam: '#25303b', boot: '#2a2723', sole: '#4a453d', vest: '#cf5f1f', pockets: ['#d97232', '#b04f18'], cap: ['#24415c', '#1c3349', '#172a3c'] },
+  deckhand: { shirt: '#4f5d63', stripe: '#4f5d63', seam: '#3c474c', trousers: '#7a6d55', trouserSeam: '#5d523f', boot: '#23272a', sole: '#3a3a38', vest: '#cf5f1f', pockets: ['#d97232', '#b04f18'], cap: ['#c9c2ae', '#7b3b2a', '#6a3022'] },
+  engineer: { shirt: '#e0dccd', stripe: '#6f8ba0', seam: '#b9b4a2', trousers: '#c65f22', trouserSeam: '#96430f', boot: '#d5d0c2', sole: '#8d877a' },
 };
 
 /** Trenza y mechones de Emma. */
@@ -53,9 +68,9 @@ function addLongHair(put, face) {
 }
 
 /** Gorra gastada de Santiago: copa de paneles y visera curva. */
-function addCap(put) {
+function addCap(put, colors = ['#d3cbb7', '#38505c', '#2f434d']) {
   const head = only('head');
-  const [front, side, brim] = ['#d3cbb7', '#38505c', '#2f434d'].map(tone);
+  const [front, side, brim] = colors.map(tone);
   put(surface(72, 20, (u, v) => {
     const a = u * TAU;
     const b = 0.001 + 1.42 * v;
@@ -82,10 +97,10 @@ function build(id) {
   const { put, build: finish } = dresser();
   const face = FACES[id];
   const L = LOOK[id];
-  const woman = id === 'emma';
-  const skin = { color: CAPTAINS[id].skin, kind: KIND.skin, decal: () => [0, 0] };
+  const woman = face.f > 0;
+  const skin = { color: face.skin ?? CAPTAINS[id].skin, kind: KIND.skin, decal: () => [0, 0] };
   addHead(put, { hat: woman, look: face });
-  if (woman) addLongHair(put, face); else addCap(put);
+  if (woman) addLongHair(put, face); else addCap(put, L.cap);
   const thin = woman ? 0.009 : 0;
   put(loft([[0, 1.43, -0.014], [0, 1.5, -0.01], [0, 1.585, 0.008]], (v) => [0.066 - thin - 0.013 * smooth(0, 0.6, v), 0.063 - thin - 0.008 * smooth(0, 0.6, v)], 22, 10), { ...skin, ao: (x, y) => 1 - 0.45 * smooth(1.5, 1.55, y) }, nape);
   put(surface(16, 8, (u, v) => trunkAt(1.33 + 0.12 * v, (u - 0.5) * 1.1, 0.002)), skin, trunk);
@@ -164,7 +179,7 @@ function build(id) {
   } else {
     // Chaleco de pesca abierto, con bolsillos y una mosca prendida.
     const open = (y) => 0.5 + 0.12 * smooth(1.2, 1.42, y);
-    const olive = tone('#5b6243');
+    const olive = tone(L.vest ?? '#5b6243');
     const vestAt = (u, v, out = 0) => {
       const y = 0.96 + 0.475 * v;
       const a = open(y) + (TAU - 2 * open(y)) * u;
@@ -182,8 +197,8 @@ function build(id) {
         const rim = smooth(0, 0.12, Math.min(u, 1 - u)) * (0.6 + 0.4 * smooth(0, 0.15, v));
         return trunkAt(y, s * (0.68 + w * u), 0.042 + lift * rim);
       });
-      put(patch(0.014, 0, 1), { color: '#666d4b', kind: cloth }, trunk);
-      put(patch(0.02, 0.68, 1.04), { color: '#4c5338', kind: cloth }, trunk);
+      put(patch(0.014, 0, 1), { color: L.pockets?.[0] ?? '#666d4b', kind: cloth }, trunk);
+      put(patch(0.02, 0.68, 1.04), { color: L.pockets?.[1] ?? '#4c5338', kind: cloth }, trunk);
     }
     const [x, y, z] = trunkAt(1.36, -0.62, 0.044);
     put(rod([x - 0.012, y - 0.008, z], [x + 0.014, y + 0.006, z + 0.004], 0.0016, 5), { color: '#b8b4aa', kind: KIND.metal }, trunk);
@@ -195,6 +210,6 @@ function build(id) {
 const made = new Map();
 /** La malla se crea la primera vez que alguien la lleva y se comparte entre barcos. */
 export function captainBody(id) {
-  if (!made.has(id)) made.set(id, withFigure(id === 'emma' ? 1 : 0, () => build(id)));
+  if (!made.has(id)) made.set(id, withFigure(FACES[id].f > 0 ? 1 : 0, () => build(id)));
   return made.get(id);
 }

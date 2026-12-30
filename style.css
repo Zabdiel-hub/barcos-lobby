@@ -218,6 +218,34 @@ body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
   font: bold 14px/18px Georgia, 'Times New Roman', serif; text-align: center; color: #0c1a24; background: #ffd45e;
 }
 @keyframes calling { from { box-shadow: 0 0 0 2px #ffd45e, 0 0 6px 1px rgb(255 205 80 / .5); } }
+
+/* Misión de la boya */
+#job {
+  position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: min(86vw, 420px); min-height: 48px; padding: 10px 24px;
+  border: 0; border-radius: 26px; font: 18px/1.25 Georgia, 'Times New Roman', serif; color: #0c1a24; background: #efd197; box-shadow: 0 3px 16px rgb(8 18 25 / .5); cursor: pointer;
+}
+#job[hidden], .menu #job { display: none; }
+#job:hover { background: #f8dfae; }
+#job:focus-visible { outline: 3px solid #f1e6cb; outline-offset: 2px; }
+.touch #job { bottom: calc(190px + env(safe-area-inset-bottom)); }
+.scene :is(#stats, #purse, #tools, #help, #touch, #social, #notice, #board) { visibility: hidden; }
+#talkbox.scene { background: linear-gradient(rgb(8 18 25 / 0) 45%, rgb(8 18 25 / .6)); }
+#talkbox.scene .actor, #talkbox.scene .cloud::before, #talkbox.scene .cloud::after { display: none; }
+#talkbox.scene .side { flex: 0 1 620px; padding: 0 16px max(4vh, 18px); }
+#talkbox .asking { grid-template-columns: repeat(3, 1fr); }
+#talkbox .asking form { grid-column: 1 / -1; padding: 12px 16px; border-radius: 20px; color: #f1e6cb; background: rgb(12 26 36 / .93); }
+#talkbox .asking ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 2px 18px; margin: 0 0 11px; padding: 0; list-style: none; font-size: 15px; line-height: 1.4; }
+#talkbox .asking .row { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+#talkbox .asking input {
+  flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 6px 14px; border: 2px solid #e0bd78; border-radius: 14px;
+  font: 20px system-ui, sans-serif; color: #1a1613; background: #fdf8ea;
+}
+#talkbox .asking input:focus-visible { outline: 3px solid #8fb7cf; }
+#talkbox .asking .row button { color: #0c1a24; background: #efd197; }
+#talkbox .asking .row button:hover { background: #f8dfae; }
+@media (orientation: portrait) { #talkbox.scene .side { flex: none; padding-bottom: calc(18px + env(safe-area-inset-bottom)); } }
+@media (max-width: 480px) { #talkbox .asking > button { padding: 8px 10px; font-size: 15px; text-align: center; } }
+
 #fade { position: fixed; inset: 0; background: #06101a; opacity: 0; pointer-events: none; transition: opacity .4s; }
 #fade.on { opacity: 1; }
 #bubble, #talkbox .cloud {

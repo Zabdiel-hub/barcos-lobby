@@ -1,5 +1,5 @@
 // Pasos del viaje del biólogo y lo que se guarda. No dibuja nada.
-export const PAY = 60;      // monedas por viaje
+export const PAY = 21000;   // colones por viaje
 export const DIVE = 60;     // s bajo el agua
 export const REST = 240;    // s de juego hasta que vuelve a buscar bote
 

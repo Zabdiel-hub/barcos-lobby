@@ -20,8 +20,8 @@ export const formatMetres = (m) => (m < 1000
   ? `${number(m, 0)} m`
   : `${number(m / 1000, 2, 2)} km`);
 
-/** world: de buildGolfitoWorld · map: golfito_map.json · boat: { x, z, heading } · canOpen: ¿se puede abrir ahora? */
-export function createChart({ panel, opener, world, map, boat, storage, target, canOpen, others = () => [] }) {
+/** world: de buildGolfitoWorld · map: golfito_map.json · boat: { x, z, heading } · canOpen: ¿se puede abrir ahora? · trail: ¿el segmento deja estela de color? */
+export function createChart({ panel, opener, world, map, boat, storage, target, canOpen, others = () => [], trail = () => false }) {
   const { relief } = world;
   const { bounds, toWorld } = relief;
   const S = relief.scale;
@@ -336,6 +336,18 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     const points = marks.map((m) => toScreen(...plane.toWorld(m)));
     if (points.length === 2) {
       const [[ax, ay], [bx, by]] = points;
+      if (trail()) {
+        c.lineCap = 'round';
+        for (const [w, alpha] of [[26, 0.1], [18, 0.16], [11, 0.3]]) { // difuminada por capas
+          c.beginPath();
+          c.moveTo(ax, ay);
+          c.lineTo(bx, by);
+          c.lineWidth = w;
+          c.strokeStyle = `rgb(255 60 170 / ${alpha})`;
+          c.stroke();
+        }
+        c.lineCap = 'butt';
+      }
       for (const [w, color] of [[5, 'rgb(12 30 40 / .8)'], [2.4, GOLD]]) {
         c.beginPath();
         c.moveTo(ax, ay);

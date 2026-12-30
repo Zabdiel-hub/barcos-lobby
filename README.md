@@ -56,13 +56,15 @@ Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fue
 - El botón del círculo con cuatro marcas pone el punto A en el barco sin mover la vista; un clic en el mapa pone el B y traza el segmento. Con la regla, los dos puntos se ponen con clics. Arrastrar no pone puntos.
 - La longitud del segmento no se muestra: la calcula el estudiante. Un toque sin medir dice qué hay en ese sitio.
 
-**Monedas:** cada pez se cobra al sacarlo. Paga más cuanto más raro, peleón y grande es: de unas 11 monedas un jurel a más de 170 un marlín azul.
+**Dinero:** todo va en colones (₡). Cada pez se cobra al sacarlo. Paga más cuanto más raro, peleón y grande es: de unos ₡3850 un jurel a casi ₡60 000 un marlín azul. El dinero de partidas anteriores se convierte solo (1 moneda = ₡350).
 
-**Gasolina:** el tanque lleva 20 litros y gasta 0.8 por kilómetro recorrido, a cualquier velocidad: 25 km por tanque. Quieto no gasta. Solo se compra a Don Pelícano, a 2 monedas el litro, con lo que pagan los peces y el biólogo. Sin gasolina se rema despacio y se puede pescar igual.
+**Gasolina:** el tanque lleva 20 litros y gasta 0.8 por kilómetro recorrido, a cualquier velocidad: 25 km por tanque. Quieto no gasta. Solo se compra a Don Pelícano, a ₡700 el litro, con lo que pagan los peces y las misiones. Sin gasolina se rema despacio y se puede pescar igual.
 
-**Don Pelícano:** va en su nido, sobre el toldo. Se le habla con T o con su botón, que se ilumina cuando tiene un reto o hay uno cumplido. Vende gasolina (con rebaja si aciertas la cuenta), dice dónde pica cada pez y propone retos. Los retos no dan monedas: hacen que los siguientes peces paguen el doble.
+**Don Pelícano:** va en su nido, sobre el toldo. Se le habla con T o con su botón, que se ilumina cuando tiene un reto o hay uno cumplido. Vende gasolina (con rebaja si aciertas la cuenta), dice dónde pica cada pez y propone retos. Los retos no dan dinero: hacen que los siguientes peces paguen el doble.
 
-**Misión del biólogo:** Don Pelícano avisa de que Martín, un biólogo marino, busca bote en el muelle del Pueblo Civil (sale marcado en el mapa). Arrímate, para y te habla. Se sube, viaja sentado contigo y en el Banco de la boca se pone el neopreno y la máscara, se tira al agua y vuelve en un minuto, mientras pasa una ballena. Al subir paga 60 monedas; después se baja en su muelle. A los 4 minutos de juego vuelve a haber misión. Si cierras el juego a mitad del buceo, el buceo empieza de nuevo.
+**Primera misión, la batería de la boya:** Don Pelícano dice que hay una misión en el punto (3, 6.5). El punto no sale marcado en el mapa: hay que encontrarlo con los ejes. En el agua, un círculo verde que solo se ve de cerca indica dónde parar. El encargado de las boyas da los datos y el estudiante escribe cuánto cobra por ir y volver a la boya, en (1.5, 4.5). Puede abrir el mapa mientras calcula y reintentar las veces que haga falta. Con el total correcto recibe la batería, la cambia en la boya y vuelve a cobrar. Durante la misión, el segmento que se marque en el mapa deja una estela en el mapa y en el agua, esté bien o mal. Con `?mision` la misión empieza de nuevo.
+
+**Misión del biólogo:** Don Pelícano avisa de que Martín, un biólogo marino, busca bote en el muelle del Pueblo Civil (sale marcado en el mapa). Arrímate, para y te habla. Se sube, viaja sentado contigo y en el Banco de la boca se pone el neopreno y la máscara, se tira al agua y vuelve en un minuto, mientras pasa una ballena. Al subir paga ₡21 000; después se baja en su muelle. A los 4 minutos de juego vuelve a haber misión. Si cierras el juego a mitad del buceo, el buceo empieza de nuevo.
 
 **Botones de arriba:** pelícano, mapa, logros, música (M), calidad y pantalla completa.
 
@@ -176,9 +178,15 @@ puppet.js             El dibujo de la conversación (assets/), animado
 dialog.js             Ventana de conversación
 index.js              Lo que dice, la venta y los retos
 
+Las boyas (src/buoys/)
+job.js                Primera misión: puntos, precios, cuenta y pasos
+battery.js            La batería, que pasa de una mano a otra
+index.js              El equipo del muelle, las escenas y el cobro
+
 El biólogo (src/biologist/)
 body.js               Su malla con huesos: ropa de turista y traje de buceo
 actor.js              Posturas y movimiento: andar, saltar, sentarse, bucear
+reach.js              Lleva la mano derecha a un punto
 trip.js               Pasos del viaje, pago (PAY), buceo (DIVE) y descanso (REST)
 index.js              La misión: qué dice y cuándo
 
@@ -270,9 +278,11 @@ En `src/fishing/settings.js`:
 
 `FishingSystem`, `FishingLinePhysics` y `FishAI` no dependen del render, y nada de la pesca modifica la física del barco: al pescar solo recibe la orden de freno.
 
-## Ajustar monedas y gasolina
+## Ajustar dinero, gasolina y misión
 
-En `src/economy/prices.js`: `TANK` (litros), `BURN` (litros por kilómetro recorrido), `PRICE` (monedas por litro), `LOW` (aviso), `ROWING` (fuerza al remar) y `SEEK` (cuánto más vale un pez que solo vive en un sitio). Los retos están en `MISSIONS`, en `src/economy/missions.js`.
+En `src/economy/prices.js`: `TANK` (litros), `BURN` (litros por kilómetro recorrido), `PRICE` (colones por litro), `COLONES` (escala de todos los precios de los peces), `LOW` (aviso), `ROWING` (fuerza al remar) y `SEEK` (cuánto más vale un pez que solo vive en un sitio). Los retos están en `MISSIONS`, en `src/economy/missions.js`.
+
+En `src/buoys/job.js`: `MEETING` y `BUOY` (puntos del mapa, en km), `HAUL` (colones por km) y `SWAP` (cambio de batería). El consumo y el precio de la gasolina son los de `prices.js`. El total se calcula con esos datos. El muelle del equipo es `dock_marina_01`, en `src/world/golfito_map.json`: si cambias `MEETING`, muévelo también.
 
 ## Ajustar el aspecto
 

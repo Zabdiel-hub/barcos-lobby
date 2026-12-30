@@ -40,6 +40,10 @@ export class CameraController {
     this.nearGoal = 0;
     this.rise = 0;          // rad que sube para mirar por encima
     this.view = { yaw: 0, pitch: 0 };
+    this.shot = null;       // plano fijo de una escena: { eye, at }
+    this.film = 0;          // cuánto manda ese plano, 0..1
+    this.shotEye = new THREE.Vector3();
+    this.shotAt = new THREE.Vector3();
     this.scenic = new THREE.PerspectiveCamera(); // solo posición y giro
     this.eye = new THREE.Vector3();
     this.above = new THREE.Vector3();
@@ -53,7 +57,23 @@ export class CameraController {
     this.nearGoal = near;
   }
 
+  /** Plano fijo en el mundo: desde eye mirando a at. Sin argumentos, vuelve al barco. */
+  frame(eye, at) {
+    if (eye) {
+      eye = new THREE.Vector3(...eye);
+      at = new THREE.Vector3(...at);
+      if (this.camera.aspect < 0.9) eye.lerp(at, -0.4); // en vertical, de más lejos
+      if (this.film < 0.02) {
+        this.shotEye.copy(eye);
+        this.shotAt.copy(at);
+      }
+    }
+    this.shot = eye ? { eye, at } : null;
+  }
+
   snap(pose) {
+    this.shot = null;
+    this.film = 0;
     this.near = this.nearGoal = 0;
     this.look.reset();
     this.follow.snap(pose);
@@ -143,6 +163,18 @@ export class CameraController {
       const need = Math.max(0, this.ground(camera.position.x, camera.position.z) + 0.7 - camera.position.y);
       this.lift += (need - this.lift) * (1 - Math.exp(-(need > this.lift ? 12 : 3) * Math.min(dt, 0.1)));
       camera.position.y += Math.max(this.lift, need * 0.8);
+    }
+    this.film = clamp(this.film + (this.shot ? dt : -dt) / 1.3, 0, 1);
+    if (this.film > 0) {
+      if (this.shot) {
+        this.shotEye.lerp(this.shot.eye, 1 - Math.exp(-2.6 * dt));
+        this.shotAt.lerp(this.shot.at, 1 - Math.exp(-2.6 * dt));
+      }
+      const { scenic } = this;
+      scenic.position.copy(this.shotEye);
+      scenic.lookAt(this.shotAt);
+      camera.position.lerp(scenic.position, ease(this.film));
+      camera.quaternion.slerp(scenic.quaternion, ease(this.film));
     }
     if (t > 0) {
       hull.localToWorld(this.eye.set(...CAMERA_FP.eye));

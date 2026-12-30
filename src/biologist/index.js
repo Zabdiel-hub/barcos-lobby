@@ -1,6 +1,7 @@
 // Martín, el biólogo marino: espera en el muelle del Pueblo Civil, viaja al Banco de la boca, bucea
 // un minuto, vuelve a bordo y paga. Don Pelícano da el aviso (src/pelican/index.js).
 import * as THREE from '../three.js';
+import { colones } from '../format.js';
 import { sheerY } from '../visual/panga.js';
 import { hullHalf } from '../visual/hull.js';
 import { createActor } from './actor.js';
@@ -222,7 +223,7 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
     trip.paid();
     profile.wallet.tip(PAY);
     sound.coins();
-    talk(`¡Qué buceo! La ballena pasó por debajo de mí. Toma, tus ${PAY} monedas: te las ganaste.`, [
+    talk(`¡Qué buceo! La ballena pasó por debajo de mí. Toma, tus ${colones(PAY)}: te los ganaste.`, [
       { label: '¡Gracias!', act: () => say('Cuando puedas, déjame en el muelle del Pueblo Civil. No hay prisa: puedes ir pescando.', [{ label: 'Vamos', act: dialog.close }]) },
     ]);
   }
@@ -231,7 +232,7 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
   function greet() {
     talk('¡Hola! Soy Martín, biólogo marino. Necesito que alguien me lleve al Banco de la boca. ¿Me das campo en tu bote?', [
       { label: 'Claro, súbete', act() { dialog.close(); comeAboard(); } },
-      { label: '¿Cuánto pagas?', act: () => say(`${PAY} monedas cuando salga del agua. Es el único lugar de la bahía donde salen las ballenas, y quiero ver una de cerca.`, [
+      { label: '¿Cuánto pagas?', act: () => say(`${colones(PAY)} cuando salga del agua. Es el único lugar de la bahía donde salen las ballenas, y quiero ver una de cerca.`, [
         { label: 'Trato hecho, súbete', act() { dialog.close(); comeAboard(); } }, later(),
       ]) },
       later(),
@@ -244,7 +245,7 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
   }
 
   /** Lo que cuenta Don Pelícano. */
-  pelican.setGuest({
+  pelican.addGuest({
     get calling() { return trip.step === 'offer'; },
     get goal() {
       if (act === 'under') return `Buceando: ${Math.ceil(left)} s`;

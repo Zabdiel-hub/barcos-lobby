@@ -13,5 +13,8 @@ export function number(value, most = 6, least = 0) {
 /** Kilos de un pez: un decimal hasta 10 kg y ninguno por encima. */
 export const kilos = (weight) => number(weight, weight < 10 ? 1 : 0);
 
+/** Dinero: ₡700 · ₡15 000. Espacio de miles (que no se parte de línea) desde cinco cifras. */
+export const colones = (n) => `₡${n < 10000 ? n : String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0')}`;
+
 /** Par ordenado: (3, 6.5) */
 export const pair = ([x, y], most = 6, least = 0) => `(${number(x, most, least)}, ${number(y, most, least)})`;

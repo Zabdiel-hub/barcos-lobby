@@ -1,6 +1,6 @@
 // Don Pelícano: va sentado en su nido, sobre el toldo de la panga (bird.js). Al hablar con él sale su dibujo (puppet.js).
 // vende gasolina, propone retos y da pistas.
-import { number } from '../format.js';
+import { colones, number } from '../format.js';
 import { amounts, haggle } from '../economy/deal.js';
 import { createMissions } from '../economy/missions.js';
 import { LOW, PRICE, ROWING, TANK, burned, typicalPrice } from '../economy/prices.js';
@@ -11,7 +11,6 @@ import { createPuppet } from './puppet.js';
 
 const SAVE_EVERY = 5; // s: la gasolina se guarda a ratos
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
-const coins = (n) => `${n} ${n === 1 ? 'moneda' : 'monedas'}`;
 const litres = (n) => `${number(n, 1)} ${n === 1 ? 'litro' : 'litros'}`;
 
 /**
@@ -34,28 +33,30 @@ export function createPelican({ elements, view, camera, profile, world, places, 
     elements.button.append(portrait);
   }).catch((error) => console.warn('Sin dibujos del pelícano; se puede hablar igual.', error));
 
-  // ---------- Bolsillo: monedas, gasolina y reto ----------
+  // ---------- Bolsillo: dinero, gasolina y reto ----------
   const money = purse.querySelector('.coins');
   const gauge = purse.querySelector('.fuel i');
   const fuelText = purse.querySelector('.fuel span');
   const goal = purse.querySelector('.goal');
-  let guest = null; // el biólogo: su misión va antes que los retos
+  const guests = []; // la boya, el biólogo: sus misiones van antes que los retos
+  const caller = () => guests.find((g) => g.calling);
+  const errand = () => guests.find((g) => g.goal)?.goal ?? '';
   let last = '';
   function showPurse() {
     const fuel = Math.ceil(wallet.fuel);
-    const task = guest?.goal || missions.goal;
+    const task = errand() || missions.goal;
     const key = [wallet.coins, fuel, wallet.bonus, task].join('|');
     if (key === last) return;
     last = key;
-    money.textContent = `${wallet.coins}${wallet.bonus ? ` · x2 en ${wallet.bonus}` : ''}`;
-    money.parentElement.setAttribute('aria-label', coins(wallet.coins));
+    money.textContent = `${colones(wallet.coins)}${wallet.bonus ? ` · x2 en ${wallet.bonus}` : ''}`;
+    money.parentElement.setAttribute('aria-label', `Tienes ${colones(wallet.coins)}`);
     gauge.style.transform = `scaleX(${(wallet.fuel / TANK).toFixed(3)})`;
     fuelText.textContent = `${fuel} L`;
     purse.classList.toggle('low', wallet.fuel <= LOW);
     goal.textContent = task;
   }
   function showCall() {
-    const on = missions.calling || Boolean(guest?.calling);
+    const on = missions.calling || Boolean(caller());
     if (button.classList.contains('calling') === on) return;
     button.classList.toggle('calling', on);
     const label = on ? 'Hablar con Don Pelícano: tiene algo para ti (T)' : 'Hablar con Don Pelícano (T)';
@@ -81,8 +82,7 @@ export function createPelican({ elements, view, camera, profile, world, places, 
 
   function hello(greeting) {
     const choices = [];
-    const about = guest?.label();
-    if (about) choices.push({ label: about, act: () => guest.tell(back, bye) });
+    for (const guest of guests) if (guest.label()) choices.push({ label: guest.label(), act: () => guest.tell(back, bye) });
     if (missions.step === 'done') choices.push({ label: 'Cumplí tu reto', act: reward });
     else if (missions.step === 'offer') choices.push({ label: '¿Tienes un reto?', act: offer });
     else if (missions.step === 'active') choices.push({ label: 'Sobre el reto…', act: follow });
@@ -91,9 +91,9 @@ export function createPelican({ elements, view, camera, profile, world, places, 
   }
   function welcome() {
     if (missions.step === 'done') return '¡No lo puedo creer! ¿De verdad lo lograste?';
-    if (wallet.fuel <= 0) return 'Nos quedamos sin gasolina, capi. Yo te vendo, pero primero enséñame las monedas.';
+    if (wallet.fuel <= 0) return 'Nos quedamos sin gasolina, capi. Yo te vendo, pero primero enséñame los colones.';
     if (wallet.fuel <= LOW) return `Te quedan ${litres(Math.ceil(wallet.fuel))}. Yo que tú llenaba el tanque.`;
-    if (guest?.calling) return guest.greeting;
+    if (caller()) return caller().greeting;
     if (missions.step === 'offer') return '¡Capi! Tengo un reto para ti.';
     return pick(['¡Pura vida, capi! ¿Qué se te ofrece?', 'Aquí arriba se ve toda la bahía. ¿Qué ocupas?', 'Huele a pescado fresco. ¿Hacemos negocio?']);
   }
@@ -106,16 +106,16 @@ export function createPelican({ elements, view, camera, profile, world, places, 
     }
     const list = amounts(room, wallet.coins);
     if (!list.length) {
-      dialog.say(`El litro vale ${coins(PRICE)} y tú tienes ${wallet.coins}. Aquí no se fía: pesca algo, que te lo pago al momento.`, [back, bye], 'wow');
+      dialog.say(`El litro vale ${colones(PRICE)} y tú tienes ${colones(wallet.coins)}. Aquí no se fía: pesca algo, que te lo pago al momento.`, [back, bye], 'wow');
       return;
     }
-    dialog.say(`El litro vale ${coins(PRICE)}. Tienes ${wallet.coins} y te caben ${litres(Math.floor(room))}. ¿Cuántos te echo?`, [
-      ...list.map((n) => ({ label: `${litres(n)} · ${coins(n * PRICE)}`, act: () => price(n) })), back,
+    dialog.say(`El litro vale ${colones(PRICE)}. Tienes ${colones(wallet.coins)} y te caben ${litres(Math.floor(room))}. ¿Cuántos te echo?`, [
+      ...list.map((n) => ({ label: `${litres(n)} · ${colones(n * PRICE)}`, act: () => price(n) })), back,
     ]);
   }
   function price(n) {
-    dialog.say(`${litres(n)} son ${coins(n * PRICE)}. ¿Trato hecho?`, [
-      { label: `Pago ${n * PRICE}`, act: () => pay(n, n * PRICE, '¡Trato hecho! Ya está en el tanque.') },
+    dialog.say(`${litres(n)} son ${colones(n * PRICE)}. ¿Trato hecho?`, [
+      { label: `Pago ${colones(n * PRICE)}`, act: () => pay(n, n * PRICE, '¡Trato hecho! Ya está en el tanque.') },
       { label: 'Regatear', act: () => bargain(n) },
       back,
     ]);
@@ -123,11 +123,11 @@ export function createPelican({ elements, view, camera, profile, world, places, 
   function bargain(n) {
     const deal = haggle(n);
     dialog.say(deal.text, deal.options.map((value) => ({
-      label: coins(value),
+      label: colones(value),
       act: () => (value === deal.answer
-        ? pay(n, value, `¡Exacto, ${value}! Contigo no se puede. Te ahorraste ${coins(deal.full - value)}.`, 'wow')
-        : dialog.say(`No me sale esa cuenta: ${deal.full} menos ${deal.full - deal.answer} son ${deal.answer}. Sin rebaja serían ${coins(deal.full)}.`, [
-          { label: `Pago ${deal.full}`, act: () => pay(n, deal.full, 'Hecho. La próxima vez saca bien la cuenta y pagas menos.') }, back,
+        ? pay(n, value, `¡Exacto, ${colones(value)}! Contigo no se puede. Te ahorraste ${colones(deal.full - value)}.`, 'wow')
+        : dialog.say(`No me sale esa cuenta: ${colones(deal.full)} menos ${colones(deal.full - deal.answer)} son ${colones(deal.answer)}. Sin rebaja serían ${colones(deal.full)}.`, [
+          { label: `Pago ${colones(deal.full)}`, act: () => pay(n, deal.full, 'Hecho. La próxima vez saca bien la cuenta y pagas menos.') }, back,
         ])),
     })));
   }
@@ -135,7 +135,7 @@ export function createPelican({ elements, view, camera, profile, world, places, 
     if (!wallet.buyFuel(n, cost)) return pump();
     sound.coins();
     warned = 0;
-    dialog.say(`${words} Tienes ${litres(Math.floor(wallet.fuel))} y ${coins(wallet.coins)}.`, [back, bye], mood);
+    dialog.say(`${words} Tienes ${litres(Math.floor(wallet.fuel))} y ${colones(wallet.coins)}.`, [back, bye], mood);
   }
 
   function offer() {
@@ -186,7 +186,7 @@ export function createPelican({ elements, view, camera, profile, world, places, 
     const fresh = reachable.filter((o) => !profile.get(o.s.id));
     const { s, banks, waters } = pick(fresh.length ? fresh : reachable);
     const where = banks.length && (!waters.length || Math.random() < 0.6) ? `en el ${pick(banks).name}`.replace(/^en el (Banco|Canal)/, (_, w) => `en el ${w.toLowerCase()}`) : `cerca de ${waters.find((w) => w !== 'mar abierto') ?? waters[0]}`;
-    dialog.say(`${s.name}: búscalo ${where}. Uno mediano te lo pago a ${coins(typicalPrice(s))}.`, [{ label: 'Dime otro', act: hint }, back, bye]);
+    dialog.say(`${s.name}: búscalo ${where}. Uno mediano te lo pago a ${colones(typicalPrice(s))}.`, [{ label: 'Dime otro', act: hint }, back, bye]);
   }
 
   function open() {
@@ -218,8 +218,8 @@ export function createPelican({ elements, view, camera, profile, world, places, 
   return {
     get isOpen() { return dialog.isOpen; },
     shout, dialog,
-    /** guest: { calling, goal, greeting, label(), tell(back, bye) }, de src/biologist. */
-    setGuest(value) { guest = value; },
+    /** guest: { calling, goal, greeting, label(), tell(back, bye) }, de src/buoys y src/biologist, por orden de importancia. */
+    addGuest(value) { guests.push(value); },
     /** Un pez cobrado: avanza el reto. */
     caught(fish) {
       if (missions.caught(fish)) shout('¡Reto cumplido! Ven a hablar conmigo.', 8);
@@ -242,8 +242,8 @@ export function createPelican({ elements, view, camera, profile, world, places, 
       dialog.update(dt);
       if (playing) {
         if (missions.update(dt)) shout('¡Capi! Se me ocurrió otro reto.', 7);
-        if (!greeted && guest?.calling) shout('¡Capi, tienes una misión! Toca mi botón.', 9);
-        else if (!greeted && !guest?.goal && missions.step === 'offer') shout('¡Pura vida! Toca mi botón, que tengo un reto.', 9);
+        if (!greeted && caller()) shout('¡Capi, tienes una misión! Toca mi botón.', 9);
+        else if (!greeted && !errand() && missions.step === 'offer') shout('¡Pura vida! Toca mi botón, que tengo un reto.', 9);
         greeted = true;
         const level = wallet.fuel <= 0 ? 2 : wallet.fuel <= LOW ? 1 : 0;
         if (level > warned) shout(level === 2 ? 'Se acabó la gasolina: toca remar. Pesca y te vendo más.' : `Ojo, quedan ${LOW} litros.`, 8);

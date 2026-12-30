@@ -34,6 +34,10 @@ export function createSharedUniforms(noise, lobby) {
     uBeastLook: { value: new THREE.Vector4() }, // largo, 0 cocodrilo o 1 tiburón, fase, opacidad
     uBeastBend: { value: new THREE.Vector3() }, // amplitud, ondas, arco
     uFoam: { value: new THREE.Vector4(0, 0, 1, 0) }, // mancha de espuma: x, z, radio, cantidad
+    // Misión de la boya: círculo de encuentro (x, z, radio, fuerza) y estela marcada en el mapa (x, z de cada extremo).
+    uSpot: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uTrail: { value: new THREE.Vector4() },
+    uTrailGlow: { value: 0 },
     uWeather: { value: new THREE.Vector3() },        // lluvia, mojado, nubes (0..1)
     uOthers: { value: Array.from({ length: 4 }, () => new THREE.Vector4(1e5, 1e5, 0, 1)) }, // barcos de otros jugadores, como uBoat
     // Faroles encendidos: x, y, z y fuerza. A es el propio; B y C, los de los barcos más cercanos.

@@ -1,4 +1,4 @@
-// Retos del pelícano. No dan monedas: el premio es que los siguientes peces pagan el doble,
+// Retos del pelícano. No dan dinero: el premio es que los siguientes peces pagan el doble,
 // así que la gasolina sigue saliendo solo de la pesca.
 import { number } from '../format.js';
 import { choices } from './deal.js';

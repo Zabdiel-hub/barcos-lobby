@@ -5,7 +5,7 @@ import { SIZE } from './puppet.js';
 const PACE = 42; // letras por segundo
 const TICK = 0.095; // s entre sílabas
 
-/** cast: quién puede hablar, { id: { name, puppet, voice, mirrored } }. Se pueden añadir más después. */
+/** cast: quién puede hablar, { id: { name, puppet, voice, mirrored } }. Sin puppet, el que habla se ve en la escena y no hay dibujo. Se pueden añadir más después. */
 export function createDialog({ panel, cast, sound }) {
   const make = (tag, className, parent) => {
     const node = document.createElement(tag);
@@ -29,6 +29,30 @@ export function createDialog({ panel, cast, sound }) {
   spoken.setAttribute('aria-live', 'polite');
   line.setAttribute('aria-hidden', 'true');
   const answers = make('div', 'answers', side);
+  let written = ''; // lo que se lleva escrito, aunque se cierre para mirar el mapa
+
+  /** Casilla para escribir la respuesta. ask: { label, unit, facts, act(texto) } */
+  function field({ label, unit, facts, act }) {
+    const form = document.createElement('form');
+    form.noValidate = true;
+    const list = document.createElement('ul');
+    list.append(...facts.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
+    const row = make('div', 'row', form);
+    const tag = make('label', '', row);
+    tag.textContent = `${label} ${unit}`;
+    const input = make('input', '', row);
+    Object.assign(input, { id: 'talk-answer', type: 'text', inputMode: 'numeric', autocomplete: 'off', maxLength: 16, value: written });
+    tag.htmlFor = input.id;
+    input.addEventListener('input', () => { written = input.value; });
+    const send = make('button', '', row);
+    send.textContent = 'Responder';
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (input.value.trim()) act(input.value);
+    });
+    form.prepend(list);
+    return form;
+  }
 
   let text = '';
   let at = 0;
@@ -41,15 +65,15 @@ export function createDialog({ panel, cast, sound }) {
     shown.textContent = text;
     rest.textContent = '';
   }
-  /** options: [{ label, act }]. mood: 'talk' o 'wow'. */
-  function say(message, choices, mood = 'talk') {
+  /** options: [{ label, act }]. mood: 'talk' o 'wow' · ask: respuesta escrita, ver field(). */
+  function say(message, choices, mood = 'talk', ask = null) {
     text = message;
     at = 0;
     shown.textContent = '';
     rest.textContent = message;
     spoken.textContent = message;
     options = choices;
-    cast[speaking].puppet.setPose(mood);
+    cast[speaking].puppet?.setPose(mood);
     answers.replaceChildren(...choices.map(({ label, act }) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -57,6 +81,11 @@ export function createDialog({ panel, cast, sound }) {
       button.addEventListener('click', act);
       return button;
     }));
+    answers.classList.toggle('asking', Boolean(ask));
+    if (ask) {
+      answers.prepend(field(ask));
+      if (matchMedia('(hover: hover)').matches) answers.querySelector('input').focus({ preventScroll: true }); // en móvil el teclado taparía la pregunta
+    }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
   }
   cloud.addEventListener('click', finish);
@@ -64,12 +93,16 @@ export function createDialog({ panel, cast, sound }) {
   function close() {
     if (panel.hidden) return;
     panel.hidden = true;
-    cast[speaking].puppet.setTalking(false);
-    cast[speaking].puppet.setPose('talk');
+    cast[speaking].puppet?.setTalking(false);
+    cast[speaking].puppet?.setPose('talk');
     document.activeElement?.blur(); // que Espacio siga siendo el freno
   }
   addEventListener('keydown', (e) => {
     if (panel.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.activeElement?.closest('#talkbox input') && e.code !== 'Escape') { // escribiendo: las cifras no eligen
+      e.stopImmediatePropagation();
+      return;
+    }
     const pick = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (e.code === 'Escape' || e.code === 'KeyT') close();
     else if (pick && !e.repeat) options[pick[1] - 1]?.act();
@@ -87,6 +120,7 @@ export function createDialog({ panel, cast, sound }) {
     open(who) {
       speaking = who;
       name.textContent = cast[who].name;
+      panel.classList.toggle('scene', !cast[who].puppet);
       canvas.classList.toggle('mirrored', Boolean(cast[who].mirrored));
       panel.hidden = false;
     },
@@ -94,7 +128,7 @@ export function createDialog({ panel, cast, sound }) {
       if (panel.hidden) return;
       const { puppet, voice } = cast[speaking];
       const talking = at < text.length;
-      puppet.setTalking(talking);
+      puppet?.setTalking(talking);
       if (talking) {
         at = Math.min(text.length, at + PACE * dt);
         shown.textContent = text.slice(0, at);
@@ -104,6 +138,7 @@ export function createDialog({ panel, cast, sound }) {
           if (/\p{L}/u.test(text[Math.floor(at)] ?? '')) sound.voice(voice);
         }
       }
+      if (!puppet) return;
       puppet.update(dt);
       puppet.draw();
       c.clearRect(0, 0, ...SIZE);
