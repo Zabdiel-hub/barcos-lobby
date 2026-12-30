@@ -1,4 +1,5 @@
 // Une el modo pesca: entrada, cámara, simulación, dibujo, sonido e interfaz.
+import { kilos as formatKilos } from '../format.js';
 import { waveHeight } from '../visual/waves.js';
 import { FishingSystem } from './FishingSystem.js';
 import { LANDING } from './settings.js';
@@ -54,7 +55,7 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
       if (stage === 'away') hud.clear();
       if (stage !== (system.alongside ? 'hold' : 'lift')) return;
       const extra = onCatch(system.catch);
-      const kilos = weight.toLocaleString('es-CR', { maximumFractionDigits: weight < 10 ? 1 : 0 });
+      const kilos = formatKilos(weight);
       const time = LANDING.hold + (stage === 'lift' ? system.landing.liftTime : 0);
       hud.say(`${species.name}\n${kilos} kg · ${Math.round(length * 100)} cm${extra ? `\n${extra}` : ''}`, time, true);
     },

@@ -45,20 +45,20 @@ La vista vuelve sola detrás del barco a los 2,5 s de soltarla si está navegand
 | Mantener clic izquierdo | Cargar el lance; con el señuelo en el agua, recoger |
 | Soltar clic izquierdo | Lanzar; con un pez, ceder sedal |
 
-Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fuerza y saltos. Los peces de más de 1,3 m no se izan: quedan tumbados junto al barco. Recoger sube la tensión, y mucho más si el pez está esprintando. Al 100 % el sedal se rompe: suelta en los sprints y recoge en las pausas.
+Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fuerza y saltos. Los peces de más de 1.3 m no se izan: quedan tumbados junto al barco. Recoger sube la tensión, y mucho más si el pez está esprintando. Al 100 % el sedal se rompe: suelta en los sprints y recoge en las pausas.
 
 **En móvil o tableta:** palanca para navegar, arrastrar con otro dedo para mirar alrededor, botones de freno y de pescar. Pescando, mantén el dedo para cargar o recoger, deslízalo para apuntar y suelta para lanzar o ceder. Empieza en calidad Bajo; se cambia arriba a la derecha.
 
 **Mapa:** tecla G o el icono del mapa. La partida se pausa mientras está abierto. Lo que no has visitado sale cubierto de neblina y se destapa al navegar.
 
 - Zoom con la rueda, con dos dedos o con + y -; se mueve arrastrando.
-- Es un plano cartesiano en kilómetros reales: (0, 0) en la esquina inferior izquierda, X al este, Y al norte. Los números siguen al zoom y a la zona visible, hasta centésimas de km.
+- Es un plano cartesiano en kilómetros reales: (0, 0) en la esquina inferior izquierda, X al este, Y al norte. Los números siguen al zoom y a la zona visible, hasta centésimas de km, y llevan punto decimal: la coma solo separa X de Y, como en (3, 6.5).
 - El botón del círculo con cuatro marcas pone el punto A en el barco sin mover la vista; un clic en el mapa pone el B y traza el segmento. Con la regla, los dos puntos se ponen con clics. Arrastrar no pone puntos.
 - La longitud del segmento no se muestra: la calcula el estudiante. Un toque sin medir dice qué hay en ese sitio.
 
 **Monedas:** cada pez se cobra al sacarlo. Paga más cuanto más raro, peleón y grande es: de unas 11 monedas un jurel a más de 170 un marlín azul.
 
-**Gasolina:** el tanque lleva 20 litros y gasta 0,8 por kilómetro recorrido, a cualquier velocidad: 25 km por tanque. Quieto no gasta. Solo se compra a Don Pelícano, a 2 monedas el litro, con lo que pagan los peces y el biólogo. Sin gasolina se rema despacio y se puede pescar igual.
+**Gasolina:** el tanque lleva 20 litros y gasta 0.8 por kilómetro recorrido, a cualquier velocidad: 25 km por tanque. Quieto no gasta. Solo se compra a Don Pelícano, a 2 monedas el litro, con lo que pagan los peces y el biólogo. Sin gasolina se rema despacio y se puede pescar igual.
 
 **Don Pelícano:** va en su nido, sobre el toldo. Se le habla con T o con su botón, que se ilumina cuando tiene un reto o hay uno cumplido. Vende gasolina (con rebaja si aciertas la cuenta), dice dónde pica cada pez y propone retos. Los retos no dan monedas: hacen que los siguientes peces paguen el doble.
 
@@ -115,6 +115,7 @@ src/look.js           Mirar alrededor al navegar (DRIVE_LOOK: velocidad, límite
 src/touch.js          Mandos táctiles (misma salida que el teclado)
 src/toolbar.js        Botones de calidad y pantalla completa
 src/icons.js          Iconos SVG de los botones
+src/format.js         Formato de todos los números que se muestran (punto decimal) y de los pares ordenados
 src/menu.js           Pantalla principal: carga y botón Jugar
 src/three.js          Única referencia a Three.js
 vendor/               Three.js 0.170.0 (licencia MIT), incluido para no depender de otra web
@@ -219,7 +220,7 @@ La costa, los cerros, los muelles, los manglares y la Ruta 14 salen de datos rea
 - **Selva de los cerros:** `src/world/forest.js` planta miles de árboles; `SPACING` es la separación y `LEVELS` cuántos se ven según la distancia. En `src/visual/settings.js`, `worldReach.forest` acorta o alarga ese alcance por calidad.
 - **Neblina de las cimas:** `MIST` en `src/world/mist.js`: `low` y `high` son las alturas entre las que se cierra; `amount: 0` la quita.
 - **Expansiones:** la segunda (Isla Pelícano, Kilómetro 5, Bajo Chontales y manglar sur) se abre al pescar 5 especies distintas (`unlock_species`). Desde código: `world.setExpansionUnlocked(id, true)`.
-- **Mapa 2D y medidas:** usa los mismos datos que el mapa 3D. Las distancias son las reales de Golfito; en una prueba de 5,88 km el error fue de 17 m (0,3 %). `createPlane` en `src/chart/plane.js` convierte entre el mundo y las coordenadas (1 km = 45 unidades del juego) y da la distancia entre dos puntos; `chart.segment` devuelve el segmento trazado, sin redondear. El mapa mide 8,77 × 8,50 km.
+- **Mapa 2D y medidas:** usa los mismos datos que el mapa 3D. Las distancias son las reales de Golfito; en una prueba de 5.88 km el error fue de 17 m (0.3 %). `createPlane` en `src/chart/plane.js` convierte entre el mundo y las coordenadas (1 km = 45 unidades del juego) y da la distancia entre dos puntos; `chart.segment` devuelve el segmento trazado, sin redondear. El mapa mide 8.77 × 8.50 km.
 - **Lo que no es exacto:** la profundidad se estima por la distancia a la orilla, las casas son inventadas y el barco y los objetos son más grandes que a escala. Por eso los m/s de la pantalla no sirven para calcular tiempos sobre el mapa.
 - **Acabado de animales, peces y personas:** `LIVING` en `src/visual/living.js`: `outline` es el grosor del contorno en píxeles (0 lo quita), `shadow` la fuerza de la sombra suave y `shadowSize` su resolución. La luz de borde se gradúa en cada material con el define `LIVE`. El mapeo tonal (ACES) es el de toda la escena.
 - **Dónde vive cada animal:** distancias en `HABITAT`, en `src/world/habitat.js`.

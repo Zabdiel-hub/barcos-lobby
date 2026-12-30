@@ -1,4 +1,5 @@
 // Pantallas del multijugador: entrar, sala, clasificación y marcador durante la partida.
+import { kilos as formatKilos, number } from '../format.js';
 import { setIcon } from '../icons.js';
 import { CAPTAINS } from '../captain/looks.js';
 import { drawFish, H, W } from '../profile/logbook.js';
@@ -48,11 +49,11 @@ export function createPanel({ panel, opener, mic, people, board, count, storage,
   function about(c) {
     const box = make('div', 'about');
     const facts = make('div', 'facts');
-    const kilos = c.weight.toLocaleString('es-CR', { maximumFractionDigits: c.weight < 10 ? 1 : 0 });
+    const kilos = formatKilos(c.weight);
     facts.append(
       make('p', '', `Pescador: ${CAPTAINS[c.captain].name}`),
       make('p', '', `Especies: ${c.species} de ${TOTAL}`),
-      make('p', '', `Peces: ${c.fish.toLocaleString('es-CR')}`),
+      make('p', '', `Peces: ${number(c.fish)}`),
       make('p', '', `Carreras ganadas: ${c.wins}`),
       make('p', '', c.best ? `Mayor captura: ${SPECIES.find((s) => s.id === c.best).name}, ${kilos} kg` : 'Aún sin capturas'),
     );

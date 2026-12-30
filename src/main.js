@@ -1,3 +1,4 @@
+import { number } from './format.js';
 import { FIXED_DT, LOBBY } from './config.js';
 import { createBoat, forwardSpeed, stepBoat } from './boat.js';
 import { CameraController } from './fishing/CameraController.js';
@@ -261,7 +262,7 @@ async function run() {
     if (statsTime < 0.25) return;
     const speed = forwardSpeed(boat);
     const fps = Math.round(statsFrames / statsTime);
-    stats.textContent = `${fps} FPS\n${(Math.abs(speed) < 0.05 ? 0 : speed).toFixed(1)} m/s`;
+    stats.textContent = `${fps} FPS\n${number(speed, 1, 1)} m/s`;
     statsTime = 0;
     statsFrames = 0;
   }

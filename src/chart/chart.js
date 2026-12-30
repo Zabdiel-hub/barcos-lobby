@@ -1,6 +1,7 @@
 // Mapa de la bahía en 2D: a escala, con zoom, zonas, neblina en lo no descubierto, ejes de coordenadas y segmentos.
 // Mientras está abierto la partida se detiene (src/main.js). Todo se dibuja en unidades del juego
 // y se rotula en kilómetros reales con el plano cartesiano de plane.js.
+import { number } from '../format.js';
 import { setIcon } from '../icons.js';
 import { createDiscovery } from './discovery.js';
 import { createPlane, division } from './plane.js';
@@ -14,10 +15,10 @@ const GOLD = '#e0bd78';
 const CREAM = '#f1e6cb';
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-/** 640 m · 1,24 km */
+/** 640 m · 1.24 km */
 export const formatMetres = (m) => (m < 1000
-  ? `${Math.round(m).toLocaleString('es-CR')} m`
-  : `${(m / 1000).toLocaleString('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km`);
+  ? `${number(m, 0)} m`
+  : `${number(m / 1000, 2, 2)} km`);
 
 /** world: de buildGolfitoWorld · map: golfito_map.json · boat: { x, z, heading } · canOpen: ¿se puede abrir ahora? */
 export function createChart({ panel, opener, world, map, boat, storage, target, canOpen, others = () => [] }) {
@@ -243,7 +244,7 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     const { step, minor, decimals } = divisions();
     const { x1, y1, x2, y2 } = visible();
     const base = height - bottom;
-    const label = (v) => v.toFixed(decimals).replace('.', ',');
+    const label = (v) => number(v, decimals, decimals);
     c.fillStyle = '#0f1f2a';
     c.fillRect(0, 0, left, height);
     c.fillRect(left, base, width - left, bottom);
@@ -356,7 +357,7 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     });
   }
 
-  const short = (m) => `${String(m / 1000).replace('.', ',')} km`;
+  const short = (m) => `${number(m / 1000)} km`;
   function drawScale() {
     const metres = nice(Math.min(170, width * 0.3) / view.k / S);
     const long = metres * S * view.k;

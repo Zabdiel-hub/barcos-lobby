@@ -1,5 +1,6 @@
 // Don Pelícano: va sentado en su nido, sobre el toldo de la panga (bird.js). Al hablar con él sale su dibujo (puppet.js).
 // vende gasolina, propone retos y da pistas.
+import { number } from '../format.js';
 import { amounts, haggle } from '../economy/deal.js';
 import { createMissions } from '../economy/missions.js';
 import { LOW, PRICE, ROWING, TANK, burned, typicalPrice } from '../economy/prices.js';
@@ -11,7 +12,7 @@ import { createPuppet } from './puppet.js';
 const SAVE_EVERY = 5; // s: la gasolina se guarda a ratos
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const coins = (n) => `${n} ${n === 1 ? 'moneda' : 'monedas'}`;
-const litres = (n) => `${n.toLocaleString('es-CR', { maximumFractionDigits: 1 })} ${n === 1 ? 'litro' : 'litros'}`;
+const litres = (n) => `${number(n, 1)} ${n === 1 ? 'litro' : 'litros'}`;
 
 /**
  * elements: { panel, button, bubble, purse } · view y camera: para el dibujo en el barco.
@@ -156,7 +157,7 @@ export function createPelican({ elements, view, camera, profile, world, places, 
   }
   function ask() {
     const q = missions.question();
-    const say = (v) => `${v.toLocaleString('es-CR')} ${q.unit}`;
+    const say = (v) => `${number(v, 3)} ${q.unit}`;
     dialog.say(q.text, q.options.map((value) => ({
       label: say(value),
       act() {

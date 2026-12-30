@@ -1,5 +1,6 @@
 // Retos del pelícano. No dan monedas: el premio es que los siguientes peces pagan el doble,
 // así que la gasolina sigue saliendo solo de la pesca.
+import { number } from '../format.js';
 import { choices } from './deal.js';
 import { BURN } from './prices.js';
 
@@ -23,7 +24,6 @@ export const MISSIONS = [
   { kind: 'quiz', prize: 2, km: 12.5 },
 ];
 
-const comma = (n) => String(n).replace('.', ',');
 const metres = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /**
@@ -51,7 +51,7 @@ export function createMissions({ state, save, places = {}, names = {}, random = 
     get text() {
       const m = mission();
       if (m.kind === 'measure') return `Averigua en el mapa cuántos kilómetros hay en línea recta de ${places[m.from].name} a ${places[m.to].name}. Luego vuelve y me lo dices.`;
-      if (m.kind === 'quiz') return `Tu motor gasta ${comma(BURN)} litros por kilómetro. ¿Cuántos litros gastas en ${comma(m.km)} km?`;
+      if (m.kind === 'quiz') return `Tu motor gasta ${number(BURN)} litros por kilómetro. ¿Cuántos litros gastas en ${number(m.km)} km?`;
       return m.text;
     },
     /** Resumen corto para la pantalla de juego. */
@@ -60,7 +60,7 @@ export function createMissions({ state, save, places = {}, names = {}, random = 
       const m = mission();
       const n = Math.floor(state.progress * 10) / 10;
       if (m.kind === 'catch') return `${m.species ? names[m.species] ?? m.species : 'Peces'}: ${n} de ${m.n}`;
-      if (m.kind === 'weight') return `${String(n).replace('.', ',')} de ${m.n} kg`;
+      if (m.kind === 'weight') return `${number(n)} de ${m.n} kg`;
       if (m.kind === 'big') return `Un pez de ${m.n} kg`;
       if (m.kind === 'visit') return `Llega a ${places[m.place].name}`;
       if (m.kind === 'measure') return `${places[m.from].name} a ${places[m.to].name}: distancia`;
