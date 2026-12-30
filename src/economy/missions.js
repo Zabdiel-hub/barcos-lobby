@@ -13,16 +13,17 @@ export const MISSIONS = [
   { kind: 'catch', species: 'snapper', n: 1, prize: 3, text: 'Se me antoja un pargo rojo. Solo vive entre las raíces del manglar.' },
   { kind: 'measure', from: 'golfito', to: 'playa_cacao', prize: 3 },
   { kind: 'weight', n: 12, prize: 3, text: 'Junta 12 kilos de pescado entre todos los que saques. Ve sumando.' },
-  { kind: 'quiz', prize: 2, minutes: 3 },
+  { kind: 'quiz', prize: 2, km: 5 },
   { kind: 'catch', species: 'lookdown', n: 1, prize: 3, text: 'Tráeme un jorobado. Se esconde a la sombra de los muelles.' },
   { kind: 'visit', place: 'ensenada_norte', prize: 2, text: 'Métete hasta el manglar de la ensenada, al norte de Playa Cacao.' },
   { kind: 'catch', species: 'rooster', n: 1, prize: 3, text: 'A ver si puedes con un pez gallo. Caza pegado a las playas.' },
   { kind: 'measure', from: 'pueblo_civil_km1', to: 'san_martin_km3', prize: 3 },
   { kind: 'catch', species: 'dorado', n: 1, prize: 4, text: 'Quiero ver un dorado. Pasan por el banco de la boca, donde entra el golfo.' },
   { kind: 'big', n: 15, prize: 4, text: 'Saca un pez de 15 kilos o más. Uno solo, sin sumar.' },
-  { kind: 'quiz', prize: 2, minutes: 2.5 },
+  { kind: 'quiz', prize: 2, km: 12.5 },
 ];
 
+const comma = (n) => String(n).replace('.', ',');
 const metres = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /**
@@ -49,8 +50,8 @@ export function createMissions({ state, save, places = {}, names = {}, random = 
     get calling() { return state.step === 'offer' || state.step === 'done'; },
     get text() {
       const m = mission();
-      if (m.kind === 'measure') return `Mide en el mapa, con la regla, cuánto hay en línea recta de ${places[m.from].name} a ${places[m.to].name}. Luego vuelve y me lo dices.`;
-      if (m.kind === 'quiz') return `Tu motor gasta ${BURN} litros por minuto a toda máquina. ¿Cuántos litros gastas en ${String(m.minutes).replace('.', ',')} minutos?`;
+      if (m.kind === 'measure') return `Averigua en el mapa cuántos kilómetros hay en línea recta de ${places[m.from].name} a ${places[m.to].name}. Luego vuelve y me lo dices.`;
+      if (m.kind === 'quiz') return `Tu motor gasta ${comma(BURN)} litros por kilómetro. ¿Cuántos litros gastas en ${comma(m.km)} km?`;
       return m.text;
     },
     /** Resumen corto para la pantalla de juego. */
@@ -62,7 +63,7 @@ export function createMissions({ state, save, places = {}, names = {}, random = 
       if (m.kind === 'weight') return `${String(n).replace('.', ',')} de ${m.n} kg`;
       if (m.kind === 'big') return `Un pez de ${m.n} kg`;
       if (m.kind === 'visit') return `Llega a ${places[m.place].name}`;
-      if (m.kind === 'measure') return `${places[m.from].name} a ${places[m.to].name}: mide`;
+      if (m.kind === 'measure') return `${places[m.from].name} a ${places[m.to].name}: distancia`;
       return 'Responde al pelícano';
     },
     /** Pregunta de los retos que se resuelven hablando, o null. */
@@ -70,8 +71,8 @@ export function createMissions({ state, save, places = {}, names = {}, random = 
       if (!active('measure', 'quiz')) return null;
       const m = mission();
       if (m.kind === 'quiz') {
-        const answer = m.minutes * BURN;
-        return { text: this.text, unit: 'litros', answer, options: choices(answer, [m.minutes + BURN, answer + BURN], random) };
+        const answer = Number((m.km * BURN).toFixed(2));
+        return { text: this.text, unit: 'litros', answer, options: choices(answer, [m.km, answer + 2], random) };
       }
       const real = metres(places[m.from].pos, places[m.to].pos);
       const round = (v) => Math.round(v / 100) / 10; // km con un decimal

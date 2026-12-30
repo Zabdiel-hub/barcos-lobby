@@ -1,12 +1,14 @@
-// Mapa de la bahía en 2D: a escala, con zoom, zonas, neblina en lo no descubierto y regla.
+// Mapa de la bahía en 2D: a escala, con zoom, zonas, neblina en lo no descubierto, ejes de coordenadas y segmentos.
 // Mientras está abierto la partida se detiene (src/main.js). Todo se dibuja en unidades del juego
-// y se rotula en metros reales con relief.toReal.
+// y se rotula en kilómetros reales con el plano cartesiano de plane.js.
 import { setIcon } from '../icons.js';
 import { createDiscovery } from './discovery.js';
+import { createPlane, division } from './plane.js';
 import { STEP, clearFog, survey } from './survey.js';
 
 const FONT = "Georgia, 'Times New Roman', serif";
-const MAX_ZOOM = 46;      // px por unidad: unos 2 px por metro real
+const MAX_ZOOM = 140;     // px por unidad: unos 6 px por metro real, para leer centésimas de km
+const AXIS = { left: 46, bottom: 26, gap: 58 }; // px: ancho de cada eje y separación mínima entre números
 const TAP = 7;            // px que puede moverse el dedo y seguir siendo un toque
 const GOLD = '#e0bd78';
 const CREAM = '#f1e6cb';
@@ -17,14 +19,12 @@ export const formatMetres = (m) => (m < 1000
   ? `${Math.round(m).toLocaleString('es-CR')} m`
   : `${(m / 1000).toLocaleString('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km`);
 
-/** Distancia real, en metros, entre dos puntos del juego. */
-export const metresBetween = (relief, a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]) / relief.scale;
-
 /** world: de buildGolfitoWorld · map: golfito_map.json · boat: { x, z, heading } · canOpen: ¿se puede abrir ahora? */
 export function createChart({ panel, opener, world, map, boat, storage, target, canOpen, others = () => [] }) {
   const { relief } = world;
   const { bounds, toWorld } = relief;
   const S = relief.scale;
+  const plane = createPlane(relief);
   const limits = map.limits.map((l) => [toWorld(l.from), toWorld(l.to)]);
   const discovery = createDiscovery(relief, limits, storage);
   const houses = world.props.flatMap((p) => (p.spots ?? []).map((h) => ({ x: h.x, z: h.z, face: h.face, seed: h.seed, expansion: p.expansion })));
@@ -38,6 +38,7 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
   };
   const canvas = make('canvas', 'sheet');
   const c = canvas.getContext('2d');
+  const corner = make('i', 'corner'); // esquina inferior izquierda libre de muescas
   const head = make('div', 'head');
   const title = make('h2', '', head);
   title.id = 'chart-title';
@@ -49,8 +50,8 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
   const tools = make('div', 'tools');
   const zoomIn = setIcon(make('button', 'icon', tools), 'plus', 'Acercar');
   const zoomOut = setIcon(make('button', 'icon', tools), 'minus', 'Alejar');
-  const locate = setIcon(make('button', 'icon', tools), 'locate', 'Ir a mi barco');
-  const ruler = setIcon(make('button', 'icon', tools), 'ruler', 'Medir una distancia');
+  const locate = setIcon(make('button', 'icon', tools), 'locate', 'Marcar un punto en mi barco');
+  const ruler = setIcon(make('button', 'icon', tools), 'ruler', 'Trazar un segmento');
   ruler.setAttribute('aria-pressed', 'false');
 
   let sheet = null;       // el plano ya levantado
@@ -61,9 +62,13 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
   let width = 1;
   let height = 1;
   let ratio = 1;
+  let left = AXIS.left;     // px que ocupan los ejes; el mapa se encuadra en el resto
+  let bottom = AXIS.bottom;
+  let midX = 0;
+  let midY = 0;
   const view = { x: 0, z: 0, k: 1 };
   let measuring = false;
-  let marks = [];         // puntos tocados, en unidades del juego
+  let marks = [];         // puntos marcados, en coordenadas del plano (km)
 
   /** Avanza el plano como mucho `ms`. Se llama en el menú y, si hace falta, al abrir. */
   function prepare(ms) {
@@ -78,25 +83,25 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     }
   }
 
-  const minZoom = () => Math.min(width / bounds.width, height / bounds.depth) * 0.96;
-  const toScreen = (x, z) => [width / 2 + (x - view.x) * view.k, height / 2 + (z - view.z) * view.k];
-  const toMap = (px, py) => [view.x + (px - width / 2) / view.k, view.z + (py - height / 2) / view.k];
+  const minZoom = () => Math.min((width - left) / bounds.width, (height - bottom) / bounds.depth) * 0.96;
+  const toScreen = (x, z) => [midX + (x - view.x) * view.k, midY + (z - view.z) * view.k];
+  const toMap = (px, py) => [view.x + (px - midX) / view.k, view.z + (py - midY) / view.k];
   function settle() {
     view.k = clamp(view.k, minZoom(), MAX_ZOOM);
     const hold = (v, start, size, screen) => {
       const half = screen / 2 / view.k;
       return size <= half * 2 ? start + size / 2 : clamp(v, start + half * 0.8, start + size - half * 0.8);
     };
-    view.x = hold(view.x, bounds.x, bounds.width, width);
-    view.z = hold(view.z, bounds.z, bounds.depth, height);
+    view.x = hold(view.x, bounds.x, bounds.width, width - left);
+    view.z = hold(view.z, bounds.z, bounds.depth, height - bottom);
     dirty = true;
   }
   /** Cambia el zoom sin mover el punto (px, py) de la pantalla. */
-  function zoomAt(factor, px = width / 2, py = height / 2) {
+  function zoomAt(factor, px = midX, py = midY) {
     const [x, z] = toMap(px, py);
     view.k = clamp(view.k * factor, minZoom(), MAX_ZOOM);
-    view.x = x - (px - width / 2) / view.k;
-    view.z = z - (py - height / 2) / view.k;
+    view.x = x - (px - midX) / view.k;
+    view.z = z - (py - midY) / view.k;
     settle();
   }
   function resize() {
@@ -104,6 +109,10 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     ratio = Math.min(2, devicePixelRatio || 1);
     width = panel.clientWidth;
     height = panel.clientHeight;
+    left = AXIS.left + corner.offsetLeft;
+    bottom = AXIS.bottom + height - corner.offsetTop;
+    midX = (left + width) / 2;
+    midY = (height - bottom) / 2;
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     settle();
@@ -196,29 +205,75 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     c.lineCap = 'butt';
   }
 
-  /** Cuadrícula en metros reales desde la esquina suroeste del mapa. */
+  /** Cuadrícula y números de los ejes. Los números van pegados al borde y siguen a la zona visible. */
+  function eachLine(step, from, to, size, visit) {
+    const last = Math.floor(Math.min(to, size) / step + 1e-9);
+    for (let i = Math.max(0, Math.ceil(from / step - 1e-9)); i <= last; i++) visit(i * step, i);
+  }
+  const visible = () => {
+    const [x1, y1] = plane.fromWorld(...toMap(left, height - bottom));
+    const [x2, y2] = plane.fromWorld(...toMap(width, 0));
+    return { x1, y1, x2, y2 };
+  };
+  const spotX = (x) => toScreen(plane.toWorld([x, 0])[0], 0)[0];
+  const spotY = (y) => toScreen(0, plane.toWorld([0, y])[1])[1];
+  const divisions = () => division(view.k * plane.unit, AXIS.gap);
+
   function drawGrid() {
-    const metres = nice(110 / view.k / S);
-    const step = metres * S;
-    const right = bounds.x + bounds.width;
-    const bottom = bounds.z + bounds.depth;
-    const [x1, z1] = toMap(0, 0);
-    const [x2, z2] = toMap(width, height);
+    const { step, minor } = divisions();
+    const { x1, y1, x2, y2 } = visible();
+    const [west, south] = [spotX(0), spotY(0)];
+    const [east, north] = [Math.min(width, spotX(plane.width)), Math.max(0, spotY(plane.height))];
     c.lineWidth = 1;
-    c.strokeStyle = 'rgb(232 238 236 / .13)';
-    c.beginPath();
-    for (let i = Math.max(0, Math.ceil((x1 - bounds.x) / step)); bounds.x + i * step <= Math.min(x2, right); i++) {
-      const [sx, top] = toScreen(bounds.x + i * step, bounds.z);
-      c.moveTo(sx, Math.max(0, top));
-      c.lineTo(sx, Math.min(height, toScreen(0, bottom)[1]));
+    for (const [every, color] of [[step / minor, 'rgb(232 238 236 / .09)'], [step, 'rgb(232 238 236 / .24)']]) {
+      c.strokeStyle = color;
+      c.beginPath();
+      eachLine(every, x1, x2, plane.width, (x) => {
+        c.moveTo(spotX(x), north);
+        c.lineTo(spotX(x), Math.min(height, south));
+      });
+      eachLine(every, y1, y2, plane.height, (y) => {
+        c.moveTo(Math.max(0, west), spotY(y));
+        c.lineTo(east, spotY(y));
+      });
+      c.stroke();
     }
-    for (let i = Math.max(0, Math.ceil((bottom - z2) / step)); bottom - i * step >= Math.max(z1, bounds.z); i++) {
-      const [left, sy] = toScreen(bounds.x, bottom - i * step);
-      c.moveTo(Math.max(0, left), sy);
-      c.lineTo(Math.min(width, toScreen(right, 0)[0]), sy);
+  }
+  function drawAxes() {
+    const { step, minor, decimals } = divisions();
+    const { x1, y1, x2, y2 } = visible();
+    const base = height - bottom;
+    const label = (v) => v.toFixed(decimals).replace('.', ',');
+    c.fillStyle = '#0f1f2a';
+    c.fillRect(0, 0, left, height);
+    c.fillRect(left, base, width - left, bottom);
+    c.strokeStyle = CREAM;
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.moveTo(left, 0);
+    c.lineTo(left, base);
+    c.lineTo(width, base);
+    for (const [every, long] of [[step / minor, 3], [step, 7]]) {
+      eachLine(every, x1, x2, plane.width, (x) => {
+        c.moveTo(spotX(x), base);
+        c.lineTo(spotX(x), base + long);
+      });
+      eachLine(every, y1, y2, plane.height, (y) => {
+        c.moveTo(left, spotY(y));
+        c.lineTo(left - long, spotY(y));
+      });
     }
     c.stroke();
-    return metres;
+    c.font = '13px system-ui, sans-serif'; // cifras todas a la misma altura: se leen mejor
+    c.fillStyle = CREAM;
+    c.textBaseline = 'middle';
+    c.textAlign = 'center';
+    eachLine(step, x1, x2, plane.width, (x) => { if (spotX(x) < width - 62) c.fillText(label(x), spotX(x), base + 16); });
+    c.textAlign = 'right';
+    eachLine(step, y1, y2, plane.height, (y) => { if (spotY(y) > 30) c.fillText(label(y), left - 10, spotY(y)); });
+    c.fillStyle = GOLD;
+    c.fillText('Y (km)', left - 4, 14);
+    c.fillText('X (km)', width - 8, base + 16);
   }
 
   let boxes = [];
@@ -277,7 +332,7 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
 
   function drawMarks() {
     if (!marks.length) return;
-    const points = marks.map((m) => toScreen(...m));
+    const points = marks.map((m) => toScreen(...plane.toWorld(m)));
     if (points.length === 2) {
       const [[ax, ay], [bx, by]] = points;
       for (const [w, color] of [[5, 'rgb(12 30 40 / .8)'], [2.4, GOLD]]) {
@@ -288,9 +343,6 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
         c.strokeStyle = color;
         c.stroke();
       }
-      const long = Math.hypot(bx - ax, by - ay) || 1;
-      const side = by - ay > 0 ? 1 : -1; // el número, al lado de la línea
-      text(formatMetres(metresBetween(relief, ...marks)), (ax + bx) / 2 + ((by - ay) / long) * 34 * side, (ay + by) / 2 - ((bx - ax) / long) * 20 * side, { size: 18, color: '#fff3d2', force: true });
     }
     points.forEach(([x, y], i) => {
       c.beginPath();
@@ -304,35 +356,33 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     });
   }
 
-  const short = (m) => (m < 1000 ? `${m} m` : `${m / 1000} km`);
-  function drawScale(grid) {
-    const metres = nice(Math.min(170, width * 0.36) / view.k / S);
+  const short = (m) => `${String(m / 1000).replace('.', ',')} km`;
+  function drawScale() {
+    const metres = nice(Math.min(170, width * 0.3) / view.k / S);
     const long = metres * S * view.k;
-    const x = 18;
-    const y = height - 22;
+    const x = left + 18;
+    const y = height - bottom - 16;
     c.fillStyle = 'rgb(12 26 36 / .72)';
     c.beginPath();
-    c.rect(x - 10, y - 46, Math.max(long + 52, 150), 59);
+    c.rect(x - 10, y - 27, long + 46, 37);
     c.fill();
     for (let i = 0; i < 4; i++) {
       c.fillStyle = i % 2 ? CREAM : GOLD;
       c.fillRect(x + (long * i) / 4, y - 2, long / 4, 6);
     }
-    c.font = `13px ${FONT}`;
+    c.font = '13px system-ui, sans-serif';
     c.textBaseline = 'alphabetic';
     c.fillStyle = CREAM;
     c.textAlign = 'left';
     c.fillText('0', x, y - 9);
     c.textAlign = 'center';
     c.fillText(short(metres), x + long, y - 9);
-    c.textAlign = 'left';
-    c.fillText(`Cuadro = ${short(grid)}`, x, y - 29);
   }
   /** Rosa de los vientos. El plano está orientado al norte real, así que no gira. */
   function drawCompass() {
     const r = width < 600 ? 40 : 52;
     const x = width - r - 16;
-    const y = height - r - 16;
+    const y = height - bottom - r - 12;
     c.save();
     c.translate(x, y);
     c.beginPath();
@@ -387,7 +437,7 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     }
     const k = view.k * ratio;
     c.save();
-    c.setTransform(k, 0, 0, k, (width / 2) * ratio - view.x * k, (height / 2) * ratio - view.z * k);
+    c.setTransform(k, 0, 0, k, midX * ratio - view.x * k, midY * ratio - view.z * k);
     c.save();
     c.beginPath();
     c.rect(bounds.x, bounds.z, bounds.width, bounds.depth);
@@ -397,7 +447,7 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     c.restore();
     c.drawImage(fog, bounds.x - 0.4, bounds.z - 0.4, bounds.width + 0.8, bounds.depth + 0.8);
     c.restore();
-    const grid = drawGrid();
+    drawGrid();
 
     boxes = [];
     const [bx, by] = toScreen(boat.x, boat.z);
@@ -452,25 +502,24 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     }
     drawBoat();
     drawMarks();
-    drawScale(grid);
+    drawScale();
     drawCompass();
+    drawAxes();
   }
 
   // ---------- Uso ----------
   function tell() {
     if (measuring) {
-      readout.textContent = marks.length === 2 ? `De A a B: ${formatMetres(metresBetween(relief, ...marks))}`
-        : marks.length ? 'Toca el punto B' : 'Toca el punto A';
+      readout.textContent = marks.length === 2 ? '' : marks.length ? 'Toca el punto B' : 'Toca el punto A';
       return;
     }
     if (!marks.length) {
       readout.textContent = '';
       return;
     }
-    const [x, z] = marks[0];
-    const away = formatMetres(metresBetween(relief, marks[0], [boat.x, boat.z]));
+    const [x, z] = plane.toWorld(marks[0]);
     if (!discovery.isSeen(x, z)) {
-      readout.textContent = `Sin descubrir · a ${away} de tu barco`;
+      readout.textContent = 'Sin descubrir';
       return;
     }
     const inside = (list) => list.find((o) => known(o) && Math.hypot(o.x - x, o.z - z) < o.r);
@@ -478,10 +527,11 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     const place = zone ? `${zone.name} · radio ${formatMetres(zone.r / S)}` : inside(world.landmarks)?.name;
     const land = relief.shore(x, z) > 0;
     const ground = land ? `Tierra, ${Math.round(relief.metres(x, z))} m de altura` : 'Agua';
-    readout.textContent = `${place ?? ground} · a ${away} de tu barco`;
+    readout.textContent = place ?? ground;
   }
   function tap(px, py) {
-    const point = toMap(px, py);
+    if (px < left || py > height - bottom) return; // sobre los números no hay mapa
+    const point = plane.fromWorld(...toMap(px, py));
     if (measuring) marks = marks.length === 1 ? [marks[0], point] : [point];
     else marks = [point];
     tell();
@@ -539,21 +589,23 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
   };
   zoomIn.addEventListener('click', () => zoomAt(1.6));
   zoomOut.addEventListener('click', () => zoomAt(1 / 1.6));
-  locate.addEventListener('click', center);
-  ruler.addEventListener('click', () => {
-    measuring = !measuring;
-    marks = [];
+  function measure(on, points) {
+    measuring = on;
+    marks = points;
     ruler.setAttribute('aria-pressed', String(measuring));
     tell();
     dirty = true;
-  });
+  }
+  // El primer punto, en el barco; el segundo lo pone el jugador con un clic. La vista no se mueve.
+  locate.addEventListener('click', () => measure(true, [plane.fromWorld(boat.x, boat.z)]));
+  ruler.addEventListener('click', () => measure(!measuring, []));
 
   function open() {
     if (!panel.hidden || !canOpen()) return;
     discovery.look(boat.x, boat.z);
     discovery.save();
     panel.hidden = false;
-    marks = [];
+    if (!measuring) marks = []; // una medición empezada sigue donde estaba, aunque el barco se haya movido
     fingers.clear();
     fogShare = -1;
     share.textContent = `${Math.round(discovery.share * 100)} % descubierto`;
@@ -597,7 +649,9 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
   }, true);
 
   return {
-    prepare, open, close, discovery,
+    prepare, open, close, discovery, plane,
+    /** Segmento trazado, sin redondear: { a, b, length } en km, o null. No se enseña al jugador. */
+    get segment() { return marks.length === 2 ? { a: marks[0], b: marks[1], length: plane.distance(...marks) } : null; },
     get isOpen() { return !panel.hidden; },
     /** Un fotograma con el mapa abierto. Solo repinta si algo ha cambiado. */
     frame() {

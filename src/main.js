@@ -5,6 +5,7 @@ import { createFishingMode } from './fishing/FishingMode.js';
 import { createInput } from './input.js';
 import { createSound } from './audio/sound.js';
 import { createChart } from './chart/chart.js';
+import { kilometres } from './chart/plane.js';
 import { setIcon } from './icons.js';
 import { bindLook } from './look.js';
 import { createMenu } from './menu.js';
@@ -332,17 +333,21 @@ async function run() {
     }
 
     touch.setFishing(rig.firstPerson);
-    const control = biologist?.anchored || party.held ? HELD : menu.open || logbook.open || pelican.isOpen || party.isOpen ? IDLE : pelican.drive(fishing.control(touch.merge(input, intent)), dt);
+    const control = biologist?.anchored || party.held ? HELD : menu.open || logbook.open || pelican.isOpen || party.isOpen ? IDLE : pelican.drive(fishing.control(touch.merge(input, intent)));
 
     // Física a paso fijo: se comporta igual a 30, 60 o 144 Hz.
     accumulator += dt;
+    let sailed = 0; // trayectoria real, ya con choques
     while (accumulator >= FIXED_DT) {
       Object.assign(previous, boat);
       stepBoat(boat, control, lobby, FIXED_DT);
       party.push(boat); // antes que la orilla: nadie acaba empujado a tierra
       area.collide(boat, FIXED_DT);
+      sailed += Math.hypot(boat.x - previous.x, boat.z - previous.z);
       accumulator -= FIXED_DT;
     }
+
+    pelican.travel(kilometres(sailed, golfito?.map.scale ?? 1)); // en el recinto ?lobby, 1 unidad = 1 m
 
     // Interpolar entre los dos últimos pasos elimina el micro-tirón visual.
     const t = accumulator / FIXED_DT;

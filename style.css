@@ -171,7 +171,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; ove
 #chart { position: fixed; inset: 0; z-index: 2; overflow: hidden; background: #7f98a4; font-family: Georgia, 'Times New Roman', serif; color: #f1e6cb; }
 #chart[hidden] { display: none; }
 #chart .sheet { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
-#chart .head { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); padding: 9px 14px 10px; border-radius: 4px; background: rgb(12 26 36 / .82); pointer-events: none; }
+#chart .corner { position: absolute; left: env(safe-area-inset-left); bottom: env(safe-area-inset-bottom); width: 0; height: 0; }
+#chart .head { position: absolute; left: calc(58px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); padding: 9px 14px 10px; border-radius: 4px; background: rgb(12 26 36 / .82); pointer-events: none; }
 #chart h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 400; color: #e0bd78; }
 #chart .share { margin: 2px 0 0; font-size: 14px; line-height: 1.3; }
 #chart .icon { width: 44px; height: 44px; background: rgb(12 26 36 / .82); }
@@ -180,14 +181,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; ove
 #chart .close { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); }
 #chart .tools { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(68px + env(safe-area-inset-top)); display: grid; gap: 8px; }
 #chart .readout {
-  position: absolute; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); max-width: min(520px, calc(100vw - 150px)); margin: 0; padding: 8px 14px; box-sizing: border-box; transform: translateX(-50%); width: max-content;
+  position: absolute; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); max-width: min(520px, calc(100vw - 150px)); margin: 0; padding: 8px 14px; box-sizing: border-box; transform: translateX(-50%); width: max-content;
   border-radius: 4px; font-size: 16px; line-height: 1.35; text-align: center; background: rgb(12 26 36 / .88); pointer-events: none;
 }
 #chart .readout:empty { display: none; }
-@media (orientation: portrait) { #chart .readout { bottom: calc(118px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); } }
+@media (orientation: portrait) { #chart .readout { bottom: calc(140px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); } }
 @media (max-height: 420px) { /* móvil en horizontal */
   #chart .tools { top: calc(12px + env(safe-area-inset-top)); right: calc(64px + env(safe-area-inset-right)); grid-auto-flow: column; }
-  #chart .readout { bottom: 16px; }
+  #chart .readout { bottom: calc(38px + env(safe-area-inset-bottom)); }
 }
 
 /* Monedas, gasolina y reto */

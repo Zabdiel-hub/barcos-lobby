@@ -45,8 +45,8 @@ test('monedas y gasolina se guardan, y nunca quedan en negativo', () => {
   wallet.addBonus(1);
   assert.equal(wallet.earn(10), 20);
   assert.equal(wallet.earn(10), 10);
-  wallet.burn(burned(-1, 60));
-  assert.ok(Math.abs(wallet.fuel - (TANK - BURN)) < 1e-9);
+  wallet.burn(burned(3));
+  assert.ok(Math.abs(wallet.fuel - (TANK - 3 * BURN)) < 1e-9);
   assert.ok(!wallet.buyFuel(5, 31) && wallet.buyFuel(5, 10));
   const later = createProfile(storage).wallet;
   assert.equal(later.coins, 20);

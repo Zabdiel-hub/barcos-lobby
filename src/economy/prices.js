@@ -1,6 +1,6 @@
 // Monedas y gasolina. Las monedas salen solo de los peces; la gasolina solo se compra al pelícano.
 export const TANK = 20;            // litros
-export const BURN = 5;             // litros por minuto a toda máquina
+export const BURN = 0.8;           // litros por kilómetro recorrido, a cualquier velocidad
 export const PRICE = 2;            // monedas por litro, antes de regatear
 export const LOW = 4;              // litros: el pelícano avisa
 export const ROWING = 0.16;        // fuerza del barco sin gasolina: a remo
@@ -24,5 +24,5 @@ export function coinsFor({ species, length }) {
   return Math.max(1, Math.round(SCALE * fight(species) * rarity(species) * (0.7 + 0.6 * size)));
 }
 
-/** Litros que gasta el motor con el acelerador en `throttle` (-1..1) durante dt segundos. */
-export const burned = (throttle, dt) => (Math.abs(throttle) * BURN * dt) / 60;
+/** Litros que cuesta recorrer `km` kilómetros. */
+export const burned = (km) => km * BURN;
