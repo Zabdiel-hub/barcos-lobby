@@ -1,5 +1,5 @@
 // Pantalla principal: aparece ya durante la carga (index.html) y aquí se activa «Jugar».
-// Mientras está abierta el juego se dibuja detrás, pero no recibe mandos.
+// Mientras está abierta se dibuja el fondo con la ballena (src/visual/backdrop.js) y el juego espera.
 const FADE = 700; // ms, igual que en style.css
 
 export function createMenu({ panel, play, onPlay }) {
@@ -16,6 +16,7 @@ export function createMenu({ panel, play, onPlay }) {
     onPlay();
   }
   play.addEventListener('click', start);
+  document.getElementById('menu-tutorial').addEventListener('click', () => location.assign('?tutorial'));
 
   return {
     start,

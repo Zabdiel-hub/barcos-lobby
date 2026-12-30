@@ -2,7 +2,7 @@
 
 **[Jugar en el navegador](https://zabdiel-hub.github.io/barcos-lobby/)** (ordenador, móvil y tableta)
 
-Beta jugable de un juego de barcos: una panga pesquera en la bahía de Golfito, reconstruida a partir de mapas reales, con agua y materiales realistas y un modo pesca en primera persona. Todo es procedural: no hay modelos ni texturas externas. Hecho con [Three.js](https://threejs.org) y módulos ES, sin compilación.
+Beta jugable de un juego de barcos: una panga pesquera en la bahía de Golfito, reconstruida a partir de mapas reales, con agua y materiales realistas y un modo pesca en primera persona. El mundo 3D es procedural: no hay modelos ni texturas externas; solo son imágenes los retratos de los diálogos y la ballena de la portada. Hecho con [Three.js](https://threejs.org) y módulos ES, sin compilación.
 
 ## Ejecutar
 
@@ -21,6 +21,8 @@ Abre <http://localhost:5173>. Abrir `index.html` directamente no funciona: los m
 ## Controles
 
 El juego empieza en la pantalla principal: pulsa **Jugar** (o Intro) cuando termine la carga.
+
+**Tutorial:** el botón de la pantalla principal (o `?tutorial`) abre un recinto cuadrado de 20 × 20 m. En ocho pasos se navega, se abre el mapa, se traza la ruta a un punto dado, se sigue la línea morada y se pesca. El mapa del recinto va en metros. Nada de lo que pase ahí se guarda ni gasta gasolina.
 
 | Tecla | Acción |
 | --- | --- |
@@ -178,6 +180,11 @@ puppet.js             El dibujo de la conversación (assets/), animado
 dialog.js             Ventana de conversación
 index.js              Lo que dice, la venta y los retos
 
+El tutorial (src/tutorial/)
+steps.js              Los ocho pasos, sus textos y los puntos de práctica (GOALS)
+sea.js                El recinto en la forma que espera el mapa
+index.js              La tarjeta, los controles resaltados, la línea y el círculo
+
 Las boyas (src/buoys/)
 job.js                Primera misión: puntos, precios, cuenta y pasos
 battery.js            La batería, que pasa de una mano a otra
@@ -286,7 +293,7 @@ En `src/buoys/job.js`: `MEETING` y `BUOY` (puntos del mapa, en km), `HAUL` (colo
 
 ## Ajustar el aspecto
 
-En `src/visual/settings.js`. Recarga la página para ver los cambios.
+En `src/visual/settings.js`. Recarga la página para ver los cambios. El fondo de la pantalla principal (azul, luz de la superficie y movimiento de la ballena) está en `src/visual/backdrop.js`; las burbujas y el sitio de la ballena, en `style.css` (`#whale`).
 
 Para ver una hora concreta sin esperar, abre el juego con `?hora=0.55` (0 a 1; el atardecer está entre 0.5 y 0.62). Con `?lluvia` llueve todas las tardes y la partida empieza justo antes. Con `?animal=ballena`, `?animal=cocodrilo` o `?animal=tiburon` ese animal aparece a los pocos segundos de pulsar Jugar.
 

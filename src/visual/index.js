@@ -1,5 +1,6 @@
 // Capa de presentación. Recibe el estado de la simulación en modo lectura y dibuja.
 import * as THREE from '../three.js';
+import { createBackdrop } from './backdrop.js';
 import { createSoftShadow } from './living.js';
 import { createLampLight } from './lamp.js';
 import { createMirror } from './mirror.js';
@@ -18,7 +19,9 @@ import { createSpray } from './spray.js';
 import { createWake } from './wake.js';
 import { createWater } from './water.js';
 
-export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, buildWorld }) {
+const MENU_PIXELS = 3.2e6; // el fondo del inicio va a toda resolución, sea cual sea la calidad
+
+export function createPresentation({ whale, canvas, gl, qualityPanel, lobby, camera, buildWorld }) {
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
   renderer.setClearColor(0x000000, 0);
   const { extensions } = renderer;
@@ -59,8 +62,11 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, bu
   let scale = 1;
   let time = 0;
   let fov = 0;
+  let backdrop = createBackdrop(renderer, whale);
+  let menuSize = ''; // tamaño con el que se preparó el fondo del inicio
 
   function resize() {
+    menuSize = '';
     if (!preset) return;
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -142,6 +148,7 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, bu
       await run('el agua', compileScene(water.mesh));
       await run('la pesca', compileScene(scene));
       await run('la luz', () => {
+        backdrop.compile();
         post.compile();
         renderer.setRenderTarget(post.mixed);
         rain.compile(renderer, camera);
@@ -180,6 +187,24 @@ export function createPresentation({ canvas, gl, qualityPanel, lobby, camera, bu
     /** Algo nada a ras de agua: estela y espuma según la fuerza (0..1). */
     churn(x, z, strength) {
       wake.drop(x, z, 0.014 * strength, strength > 0.35 ? strength * 0.95 : 0);
+    },
+
+    /** Un fotograma de la pantalla de inicio. Mientras tanto se van preparando las mallas del mundo. */
+    renderMenu(dt, pose) {
+      const size = `${innerWidth}x${innerHeight}`;
+      if (menuSize !== size) {
+        menuSize = size;
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2.5, Math.sqrt(MENU_PIXELS / (innerWidth * innerHeight))));
+        renderer.setSize(innerWidth, innerHeight, false);
+      }
+      world?.update(pose, true);
+      backdrop.render(dt);
+    },
+    /** Se acabó el inicio: devuelve la resolución del juego. */
+    leaveMenu() {
+      backdrop.dispose();
+      backdrop = null;
+      resize();
     },
 
     /**

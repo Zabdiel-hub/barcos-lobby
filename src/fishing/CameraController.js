@@ -1,9 +1,9 @@
-// Cámara única del juego: vista del menú, tercera persona al manejar y primera al pescar.
+// Cámara única del juego: tercera persona al manejar y primera al pescar.
 // La vista de seguimiento es la de siempre (src/camera.js); aquí solo se mezcla.
 import * as THREE from '../three.js';
 import { createFollowCamera } from '../camera.js';
 import { createLook } from '../look.js';
-import { CAMERA_FP, CAMERA_MENU, LOOK } from './settings.js';
+import { CAMERA_FP, LOOK } from './settings.js';
 
 const PIVOT = 0.6;  // altura del barco que tiene que quedar a la vista
 const STEEP = 0.8;  // rad: lo más que sube la cámara para esquivar algo
@@ -26,7 +26,6 @@ export class CameraController {
     this.blend = 0;         // 0 = tercera persona, 1 = primera
     this.firstPerson = false;
     this.inMenu = true;
-    this.menu = 1;          // 1 = vista del menú, 0 = juego
     this.pointer = { x: 0, y: 0 }; // -1..1
     this.yaw = 0;
     this.pitch = 0;
@@ -100,18 +99,6 @@ export class CameraController {
     return { x: -Math.sin(a), z: -Math.cos(a) };
   }
 
-  /** Vista del menú: deja el barco a la derecha del título, o debajo en vertical. */
-  orbit(pose) {
-    const { radius, height, speed, start } = CAMERA_MENU;
-    const a = start + this.time * speed;
-    const wide = this.camera.aspect >= 1;
-    const side = wide ? 1.35 : 0;
-    const r = wide ? radius : radius * 1.15;
-    const { scenic } = this;
-    scenic.position.set(pose.x + Math.sin(a) * r, height, pose.z + Math.cos(a) * r);
-    scenic.lookAt(pose.x - Math.cos(a) * side, wide ? 0.9 : 1.9, pose.z + Math.sin(a) * side);
-  }
-
   /** Sube la cámara para mirar por encima si un ferri o una casa se mete entre ella y el barco. */
   dodge(pose, dt) {
     const { follow, look, view } = this;
@@ -150,13 +137,6 @@ export class CameraController {
     const t = ease(this.blend);
     camera.position.copy(follow.camera.position);
     camera.quaternion.copy(follow.camera.quaternion);
-    if (!this.inMenu) this.menu = Math.max(0, this.menu - dt / CAMERA_MENU.transition);
-    if (this.menu > 0) {
-      const m = ease(this.menu);
-      this.orbit(pose);
-      camera.position.lerp(this.scenic.position, m);
-      camera.quaternion.slerp(this.scenic.quaternion, m);
-    }
     this.near += ((this.firstPerson ? 0 : this.nearGoal) - this.near) * (1 - Math.exp(-2.5 * dt));
     if (this.near > 0.001) camera.position.lerp(this.above.set(pose.x, PIVOT, pose.z), this.near);
     if (this.ground) { // junto a la orilla sube para no meterse en el terreno

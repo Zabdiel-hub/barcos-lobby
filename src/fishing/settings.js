@@ -61,14 +61,5 @@ export const ROD = {
   damping: 11,       // bajo a propósito: la punta vibra al lanzar y al romperse el sedal
 };
 
-/** Vista de la pantalla principal: vuelta lenta alrededor del barco. */
-export const CAMERA_MENU = {
-  radius: 4.6,      // m
-  height: 1.7,      // m
-  speed: 0.05,      // rad/s
-  start: 2.3,       // rad: de entrada se ve la proa
-  transition: 1.8,  // s hasta la vista de manejo
-};
-
 /** Talla real (m) desde la que el pez no se iza: se queda tumbado junto al barco. */
 export const TOO_BIG = 1.3;

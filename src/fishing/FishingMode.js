@@ -121,6 +121,7 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
 
   return {
     toggle,
+    get phase() { return system.phase; },
     /** Piel y manga de las manos en primera persona. */
     dress: scene.dress,
     useTouchHelp: hud.useTouch,

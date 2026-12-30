@@ -20,8 +20,8 @@ export const formatMetres = (m) => (m < 1000
   ? `${number(m, 0)} m`
   : `${number(m / 1000, 2, 2)} km`);
 
-/** world: de buildGolfitoWorld · map: golfito_map.json · boat: { x, z, heading } · canOpen: ¿se puede abrir ahora? · trail: ¿el segmento deja estela de color? */
-export function createChart({ panel, opener, world, map, boat, storage, target, canOpen, others = () => [], trail = () => false }) {
+/** world: de buildGolfitoWorld · map: golfito_map.json · boat: { x, z, heading } · canOpen: ¿se puede abrir ahora? · trail: ¿el segmento deja estela de color? · unit: la del plano, km salvo en el recinto del tutorial */
+export function createChart({ panel, opener, world, map, boat, storage, target, canOpen, others = () => [], trail = () => false, unit = 'km', name = 'Bahía de Golfito' }) {
   const { relief } = world;
   const { bounds, toWorld } = relief;
   const S = relief.scale;
@@ -43,7 +43,7 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
   const head = make('div', 'head');
   const title = make('h2', '', head);
   title.id = 'chart-title';
-  title.textContent = 'Bahía de Golfito';
+  title.textContent = name;
   const share = make('p', 'share', head);
   const readout = make('p', 'readout');
   readout.setAttribute('role', 'status');
@@ -273,8 +273,8 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     c.textAlign = 'right';
     eachLine(step, y1, y2, plane.height, (y) => { if (spotY(y) > 30) c.fillText(label(y), left - 10, spotY(y)); });
     c.fillStyle = GOLD;
-    c.fillText('Y (km)', left - 4, 14);
-    c.fillText('X (km)', width - 8, base + 16);
+    c.fillText(`Y (${unit})`, left - 4, 14);
+    c.fillText(`X (${unit})`, width - 8, base + 16);
   }
 
   let boxes = [];
@@ -369,7 +369,7 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
     });
   }
 
-  const short = (m) => `${number(m / 1000)} km`;
+  const short = (m) => `${number(m / 1000)} ${unit}`;
   function drawScale() {
     const metres = nice(Math.min(170, width * 0.3) / view.k / S);
     const long = metres * S * view.k;
@@ -663,6 +663,8 @@ export function createChart({ panel, opener, world, map, boat, storage, target, 
 
   return {
     prepare, open, close, discovery, plane,
+    /** Puntos marcados, en coordenadas del plano. */
+    get marks() { return measuring ? marks : []; },
     /** Segmento trazado, sin redondear: { a, b, length } en km, o null. No se enseña al jugador. */
     get segment() { return marks.length === 2 ? { a: marks[0], b: marks[1], length: plane.distance(...marks) } : null; },
     get isOpen() { return !panel.hidden; },

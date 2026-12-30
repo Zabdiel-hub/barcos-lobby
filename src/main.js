@@ -2,6 +2,7 @@ import { colones, number } from './format.js';
 import { FIXED_DT, LOBBY } from './config.js';
 import { createBoat, forwardSpeed, stepBoat } from './boat.js';
 import { CameraController } from './fishing/CameraController.js';
+import { SPECIES } from './fishing/species.js';
 import { createFishingMode } from './fishing/FishingMode.js';
 import { createInput } from './input.js';
 import { createSound } from './audio/sound.js';
@@ -19,6 +20,8 @@ import { createBuoyCrew } from './buoys/index.js';
 import { createBiologist } from './biologist/index.js';
 import { createLogbook } from './profile/logbook.js';
 import { createProfile } from './profile/profile.js';
+import { createTutorial } from './tutorial/index.js';
+import { createPracticeSea } from './tutorial/sea.js';
 import { createToolbar } from './toolbar.js';
 import { createTouchControls, isTouchDevice } from './touch.js';
 import { openContext } from './visual/context.js';
@@ -28,6 +31,7 @@ import { propRegistry } from './world/golfito_props.js';
 import { buildGolfitoWorld, loadGolfito } from './world/golfito_world.js';
 import { createWildlife } from './wildlife/index.js';
 
+const EASY = SPECIES.filter((s) => ['pompano', 'lookdown', 'corvina'].includes(s.id)); // las del tutorial, mansas
 const MAX_FRAME = 0.1; // s: tras una pausa larga no intenta recuperar todo el tiempo
 
 const rig = new CameraController();
@@ -39,6 +43,12 @@ const IDLE = Object.freeze({ throttle: 0, steer: 0, brake: false });
 const sound = createSound(document.getElementById('music'));
 let storage = null;
 try { storage = localStorage; } catch { /* navegación privada: el perfil no se guarda */ }
+const query = new URLSearchParams(location.search);
+const practice = query.has('tutorial'); // en el tutorial no se guarda ni se gasta nada
+if (practice) {
+  const kept = storage;
+  storage = { getItem: (key) => kept?.getItem(key) ?? null, setItem() {} };
+}
 const profile = createProfile(storage);
 const logbook = createLogbook({
   panel: document.getElementById('logbook'),
@@ -49,9 +59,14 @@ const logbook = createLogbook({
 let pelican = null;
 let party = null; // multijugador
 let crew = null;  // equipo de las boyas: la primera misión
+let tutorial = null;
 
 /** Apunta el pez en el perfil, lo cobra y devuelve las líneas que se añaden a su ficha. */
 function onCatch(fish) {
+  if (practice) {
+    tutorial.caught();
+    return 'Pez de práctica: no se guarda';
+  }
   const { first, record, caught, total } = profile.record(fish);
   const double = profile.wallet.bonus > 0;
   const score = party?.caught(fish);
@@ -73,8 +88,7 @@ createToolbar({
   isTouch: isTouchDevice,
 });
 
-// ?lobby: el recinto de pruebas de 20x20 m · ?todo: todas las expansiones abiertas · ?en=id: empezar en ese lugar o banco.
-const query = new URLSearchParams(location.search);
+// ?lobby: el recinto de pruebas de 20x20 m · ?tutorial: el mismo, con el tutorial · ?todo: todas las expansiones abiertas · ?en=id: empezar en ese lugar o banco.
 let world = null;
 /** Abre las expansiones que ya se han ganado. */
 function openExpansions(tell) {
@@ -91,11 +105,13 @@ const menu = createMenu({
   panel: document.getElementById('menu'),
   play: document.getElementById('play'),
   onPlay() {
+    view.leaveMenu();
     rig.leaveMenu();
     sound.start();
   },
 });
 
+let view = null;
 let fishing = null;
 const input = createInput({
   onReset() {
@@ -121,10 +137,11 @@ function stage(text) {
 async function run() {
   await stage('los gráficos');
   const { canvas, gl } = await openContext(document.getElementById('game'));
-  const golfito = query.has('lobby') ? null : await stage('el mapa de Golfito').then(loadGolfito);
+  const golfito = query.has('lobby') || practice ? null : await stage('el mapa de Golfito').then(loadGolfito);
   const lobby = golfito ? OPEN_WATER : LOBBY; // en la bahía no hay paredes: las orillas las pone el mapa
   await stage('la escena');
-  const view = createPresentation({
+  view = createPresentation({
+    whale: document.querySelector('#whale img'),
     canvas,
     gl,
     qualityPanel: document.getElementById('quality'),
@@ -155,8 +172,8 @@ async function run() {
   const waters = {
     // En la bahía el señuelo tiene que caer en agua; en el lobby puede pasar del borde.
     fishable: world ? (x, z) => area.clearance(x, z) > -0.1 : (x, z, margin) => area.clearance(x, z) > -margin,
-    speciesAt: (x, z) => (party?.racing ? party.favour(world?.speciesAt(x, z)) : world?.speciesAt(x, z)),
-    patience: world?.patience,
+    speciesAt: practice ? () => EASY : (x, z) => (party?.racing ? party.favour(world?.speciesAt(x, z)) : world?.speciesAt(x, z)),
+    patience: practice ? () => 0.6 : world?.patience,
     predator: () => wildlife?.threat ?? null,
   };
   let wildlife = null;
@@ -184,11 +201,27 @@ async function run() {
     elements: Object.fromEntries([['panel', 'talkbox'], ['button', 'talk'], ['bubble', 'bubble'], ['purse', 'purse']].map(([key, id]) => [key, document.getElementById(id)])),
     view, camera: rig.camera, profile, world, sound,
     places: Object.fromEntries((golfito?.map.expansions ?? []).flatMap((e) => e.landmarks).map((l) => [l.id, l])),
-    canOpen: () => !menu.open && !logbook.open && !chart?.isOpen && !party?.isOpen && !rig.firstPerson,
+    canOpen: () => !practice && !menu.open && !logbook.open && !chart?.isOpen && !party?.isOpen && !rig.firstPerson,
     announce: fishing.announce,
   });
-  let chart = null; // solo hay mapa y biólogo en la bahía
+  let chart = null; // en la bahía y en el tutorial
   let biologist = null;
+  const chartPlace = () => {
+    const opener = setIcon(document.getElementById('map'), 'map', 'Mapa (G)');
+    opener.hidden = false;
+    return { panel: document.getElementById('chart'), opener };
+  };
+  if (practice) {
+    pelican.free = true;
+    view.setTime(0.12); // mañana clara
+    chart = createChart({
+      ...chartPlace(), ...createPracticeSea(area), boat, storage: null, unit: 'm', name: 'Recinto de práctica',
+      trail: () => true,
+      canOpen: () => !menu.open && !rig.firstPerson,
+    });
+    chart.discovery.look(0, 0);
+    tutorial = createTutorial({ panel: document.getElementById('tutorial'), view, boat, chart, rig, fishing, sound, touch: () => touch.active });
+  }
   if (world) {
     if (query.has('mision')) Object.assign(profile.job, { step: 'offer' }); // ?mision: la primera misión desde el principio
     const calm = () => !party?.racing && !menu.open && !logbook.open && !chart?.isOpen && !party?.isOpen && !rig.firstPerson;
@@ -202,11 +235,8 @@ async function run() {
       canTalk: () => !crew.anchored && !party?.racing && !menu.open && !logbook.open && !chart?.isOpen && !rig.firstPerson,
       announce: fishing.announce, rig,
     });
-    const opener = setIcon(document.getElementById('map'), 'map', 'Mapa (G)');
-    opener.hidden = false;
     chart = createChart({
-      panel: document.getElementById('chart'),
-      opener, world, boat, storage,
+      ...chartPlace(), world, boat, storage,
       map: golfito.map,
       target: () => biologist.target,
       others: () => party?.others ?? [],
@@ -327,6 +357,7 @@ async function run() {
 
     if (chart?.isOpen) { // con el mapa abierto la partida espera
       chart.frame();
+      tutorial?.update(dt);
       pose.speed = 0;
       party.update(dt, pose, boat, { playing: false, fishing: false, still: true });
       accumulator = 0;
@@ -337,7 +368,14 @@ async function run() {
       return;
     }
     if (menu.open) {
-      if (window.gameReady) chart?.prepare(3); // se va dibujando mientras se mira el menú
+      if (window.gameReady) { // las primeras imágenes son del juego, para comprobar que se ve
+        chart?.prepare(3); // se va dibujando mientras se mira el menú
+        view.renderMenu(dt, boat);
+        party.update(dt, pose, boat, { playing: false, fishing: false, still: true });
+        window.gameFrames++;
+        requestAnimationFrame(frame);
+        return;
+      }
     } else if (chart) {
       chart.prepare(1.5);
       chart.discovery.look(boat.x, boat.z);
@@ -367,13 +405,14 @@ async function run() {
     pose.heading = previous.heading + (boat.heading - previous.heading) * t;
     pose.speed = forwardSpeed(boat);
 
-    wildlife.update(dt, { time: view.time, playing: !menu.open, raining: view.raining, boat: pose, camera: rig.camera });
+    wildlife.update(dt, { time: view.time, playing: !menu.open && !practice, raining: view.raining, boat: pose, camera: rig.camera });
     view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt), menu.open);
     captain.visible = rig.blend < 0.3 && !crew?.standing;
     captain.update(dt, { rudder: boat.rudder, speed: forwardSpeed(boat), omega: boat.omega });
     party.update(dt, pose, boat, { playing: !menu.open && !logbook.open && !party.isOpen, fishing: rig.firstPerson });
     lookAround(dt);
     crew?.update(dt, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson });
+    if (!menu.open) tutorial?.update(dt);
     biologist?.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson });
     pelican.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson || rig.blend > 0.25 });
     sound.ambience(forwardSpeed(boat), view.raining, wildlife.menace);
@@ -382,6 +421,7 @@ async function run() {
       if (view.visible()) {
         window.gameReady = true;
         menu.ready();
+        if (practice) menu.start();
       } else window.gameFailed?.('gráficos cortados sin aviso');
     }
     updateStats(elapsed);
