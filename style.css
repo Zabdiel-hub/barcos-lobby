@@ -399,8 +399,9 @@ body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
 #whale { --w: min(56vw, 118vh); --rise: 40vh; position: absolute; z-index: -1; right: 1vw; top: 60%; width: var(--w); aspect-ratio: 3228 / 1443; transform: translateY(-50%); font-size: calc(var(--w) / 100); pointer-events: none; }
 #whale img { display: block; width: 100%; height: 100%; transition: opacity .9s .5s; }
 .swims.menu #whale img { opacity: 0; }
-#whale i {
-  position: absolute; left: 30%; top: 5%; width: var(--d); height: var(--d); margin: calc(var(--d) / -2); box-sizing: border-box; border-radius: 50%; opacity: 0;
+#whale p { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin: 14px 0 0; white-space: nowrap; font-size: clamp(15px, 1.5vw, 24px); color: #f1e6cb; }
+#whale b {
+  position: absolute; left: 19%; top: 3%; width: var(--d); height: var(--d); margin: calc(var(--d) / -2); box-sizing: border-box; border-radius: 50%; opacity: 0;
   border: max(1px, calc(var(--d) / 15)) solid rgb(226 240 255 / .85);
   background:
     radial-gradient(circle at 31% 29%, rgb(255 255 255 / .95) 0 9%, transparent 13%),
@@ -417,19 +418,25 @@ body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
   82% { opacity: .85; }
   100% { opacity: 0; transform: translate(var(--x), calc(var(--rise) * -1)) scale(1.08); }
 }
-#whale i:nth-of-type(1) { --d: 4.0em; --t: 6.8s; --s: 0.0s; --x: 1.6em; }
-#whale i:nth-of-type(2) { --d: 1.4em; --t: 5.6s; --s: -1.1s; --x: 1.2em; }
-#whale i:nth-of-type(3) { --d: 2.6em; --t: 7.4s; --s: -2.3s; --x: 2.2em; }
-#whale i:nth-of-type(4) { --d: 1.0em; --t: 5.2s; --s: -3.0s; --x: 0.9em; }
-#whale i:nth-of-type(5) { --d: 3.3em; --t: 7.0s; --s: -3.9s; --x: 1.9em; }
-#whale i:nth-of-type(6) { --d: 1.7em; --t: 6.1s; --s: -4.4s; --x: 1.4em; }
-#whale i:nth-of-type(7) { --d: 2.1em; --t: 7.8s; --s: -5.2s; --x: 2.4em; }
-#whale i:nth-of-type(8) { --d: 1.2em; --t: 5.4s; --s: -1.9s; --x: 1.0em; }
-#whale i:nth-of-type(9) { --d: 3.6em; --t: 8.2s; --s: -6.4s; --x: 2.1em; }
-#whale i:nth-of-type(10) { --d: 1.5em; --t: 6.4s; --s: -0.6s; --x: 1.5em; }
-#whale i:nth-of-type(11) { --d: 0.9em; --t: 5.0s; --s: -2.6s; --x: 0.8em; }
-#whale i:nth-of-type(12) { --d: 2.3em; --t: 7.2s; --s: -4.9s; --x: 1.7em; }
-@media (orientation: portrait) { #whale { --w: min(112vw, 92vh); --rise: 30vh; right: -5vw; top: 42.5%; } }
+#whale b:nth-of-type(1) { --d: 4.0em; --t: 6.8s; --s: 0.0s; --x: 1.6em; }
+#whale b:nth-of-type(2) { --d: 1.4em; --t: 5.6s; --s: -1.1s; --x: 1.2em; }
+#whale b:nth-of-type(3) { --d: 2.6em; --t: 7.4s; --s: -2.3s; --x: 2.2em; }
+#whale b:nth-of-type(4) { --d: 1.0em; --t: 5.2s; --s: -3.0s; --x: 0.9em; }
+#whale b:nth-of-type(5) { --d: 3.3em; --t: 7.0s; --s: -3.9s; --x: 1.9em; }
+#whale b:nth-of-type(6) { --d: 1.7em; --t: 6.1s; --s: -4.4s; --x: 1.4em; }
+#whale b:nth-of-type(7) { --d: 2.1em; --t: 7.8s; --s: -5.2s; --x: 2.4em; }
+#whale b:nth-of-type(8) { --d: 1.2em; --t: 5.4s; --s: -1.9s; --x: 1.0em; }
+#whale b:nth-of-type(9) { --d: 3.6em; --t: 8.2s; --s: -6.4s; --x: 2.1em; }
+#whale b:nth-of-type(10) { --d: 1.5em; --t: 6.4s; --s: -0.6s; --x: 1.5em; }
+#whale b:nth-of-type(11) { --d: 0.9em; --t: 5.0s; --s: -2.6s; --x: 0.8em; }
+#whale b:nth-of-type(12) { --d: 2.3em; --t: 7.2s; --s: -4.9s; --x: 1.7em; }
+@media (orientation: portrait) { #whale { --w: min(96vw, 80vh); --rise: 30vh; right: 2vw; top: 41%; } #whale p { margin-top: 2px; } }
+@media (orientation: portrait) and (max-height: 760px) { /* móvil con la barra del navegador a la vista: título en una línea para dejar sitio a la ballena */
+  #menu { padding-top: calc(6vh + env(safe-area-inset-top)); }
+  #menu h1 { white-space: nowrap; font-size: min(11.2vw, 60px); }
+  #menu h1 span { display: inline; }
+  #whale { --w: min(88vw, 58vh); --rise: 24vh; right: calc(50vw - var(--w) / 2); top: calc(6vh + 11.2vw + 38px + var(--w) * .224 + env(safe-area-inset-top)); }
+}
 
 /* Tutorial */
 #tutorial {
@@ -451,7 +458,7 @@ body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
 .tutorial.menu #menu > :is(.captains, #menu-tutorial, #menu-party, #menu-awards), .tutorial #play { display: none; }
 .hint { animation: hint 1.1s ease-in-out infinite alternate; }
 @keyframes hint { from { box-shadow: 0 0 0 2px #ff7ad0; } to { box-shadow: 0 0 0 8px rgb(255 90 190 / .45); } }
-@media (prefers-reduced-motion: reduce) { .hint { animation: none; box-shadow: 0 0 0 4px #ff7ad0; } #whale i { animation-duration: calc(var(--t) * 2); } }
+@media (prefers-reduced-motion: reduce) { .hint { animation: none; box-shadow: 0 0 0 4px #ff7ad0; } #whale b { animation-duration: calc(var(--t) * 2); } }
 @media (max-width: 1000px) and (orientation: landscape) { #tutorial { left: calc(12px + env(safe-area-inset-left)); transform: none; width: min(430px, 48vw); } }
 @media (orientation: landscape) { .tutorial:has(#chart:not([hidden])) #tutorial { left: 58px; transform: none; width: clamp(190px, calc(50vw - 45vh - 45px), 430px); } } /* al lado del mapa, sin tapar el bote */
 @media (orientation: portrait) { #tutorial { top: calc(68px + env(safe-area-inset-top)); } .tutorial:has(#chart:not([hidden])) #tutorial { top: calc(12px + env(safe-area-inset-top)); left: 58px; transform: none; width: calc(100vw - 58px - 68px); } }

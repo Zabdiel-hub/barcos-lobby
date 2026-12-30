@@ -73,7 +73,7 @@ void main() {
       // Luz del agua sobre el lomo, y un poco de azul en la distancia.
       float above = smoothstep(0.15, 0.95, w.y + 0.35 * w.x);
       float ripple = pow(web(vec2(w.x * 6.0, w.y * 3.2) + 3.0, t * 1.1), 3.0);
-      skin += vec3(0.30, 0.48, 0.66) * ripple * above * breath * start;
+      skin += vec3(0.30, 0.48, 0.66) * ripple * above * breath * start * 0.3; // apenas: es una silueta
       skin = mix(skin, col, 0.07) + vec3(0.30, 0.52, 0.85) * beams * 0.22;
       col = mix(col, skin, whale.a);
     }
