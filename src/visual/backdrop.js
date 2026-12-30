@@ -1,5 +1,6 @@
-// Fondo de la pantalla de inicio: dos escenas que se turnan. El mar azul rey con la ballena nadando
-// bajo la luz de la superficie, y el cielo del amanecer con el pelícano volando entre nubes y viento.
+// Fondo de la pantalla de inicio: tres escenas que se turnan. El mar azul rey con la ballena nadando
+// bajo la luz de la superficie, el cielo del amanecer con el pelícano volando entre nubes y viento, y el
+// agua turquesa con el pez vela y un cardumen que pasa.
 // Usa los mismos gráficos del juego (en iPhone solo puede haber unos abiertos). Las burbujas y la
 // ballena quieta que se ve durante la carga son de index.html.
 import * as THREE from '../three.js';
@@ -16,7 +17,11 @@ uniform float uAspect;
 uniform float uWhaleOn;
 uniform vec4 uRect;      // ballena: izquierda, abajo, ancho y alto, 0..1 de la pantalla
 uniform sampler2D uWhale;
-uniform float uSky;       // 0 = mar, 1 = cielo
+uniform float uFrom;      // escena que se va: 0 mar, 1 cielo, 2 turquesa
+uniform float uTo;        // escena que llega
+uniform float uMix;
+uniform vec4 uFishRect;
+uniform sampler2D uFish;
 uniform vec4 uBirdRect;
 uniform sampler2D uBird;
 
@@ -161,10 +166,92 @@ vec3 sky(vec2 uv) {
   return col;
 }
 
+// Un cardumen de pececillos que nadan hacia la izquierda: 1 donde hay pez.
+float school(vec2 p, float size, vec2 center, float spread, float seed) {
+  vec2 q = p / size;
+  q.y += 0.35 * sin(q.x * 0.35 + uTime * 0.9 + seed);
+  vec2 cell = floor(q);
+  float r = hash(cell + seed);
+  vec2 mid = (cell + 0.5) * size - center;
+  float inside = length(mid / vec2(spread * 1.7, spread * 0.62)) + 0.45 * noise(cell * 0.5 + seed);
+  if (inside > 1.0 || r < 0.18) return 0.0;
+  vec2 f = fract(q) - 0.5 - (vec2(r, hash(cell + seed + 3.7)) - 0.5) * vec2(0.24, 0.42);
+  float wag = 0.05 * sin(uTime * 9.0 + r * 40.0) * smoothstep(-0.1, 0.3, f.x);
+  f.y += wag;
+  float body = length(vec2((f.x + 0.05) / 0.25, f.y / 0.075)) - 1.0;
+  float tail = max(abs(f.y) - (f.x - 0.13) * 0.62, max(0.13 - f.x, f.x - 0.31)) * 9.0;
+  return smoothstep(0.22, -0.12, min(body, tail)) * smoothstep(1.0, 0.8, inside);
+}
+
+vec3 shallows(vec2 uv) {
+  float x = (uv.x - 0.5) * uAspect;
+  float down = 1.0 - uv.y;
+  float t = uTime;
+
+  // Turquesa: casi menta junto a la superficie, más hondo abajo.
+  vec3 col = mix(vec3(0.735, 0.965, 0.900), vec3(0.420, 0.850, 0.815), smoothstep(0.0, 0.50, down));
+  col = mix(col, vec3(0.125, 0.600, 0.620), smoothstep(0.42, 1.12, down));
+
+  // Red de luz de agua poco profunda, más marcada arriba, y haces anchos.
+  float net = web(vec2(x * 2.1, uv.y * 3.4 / (0.45 + 0.75 * down)) + 5.0, t * 0.9);
+  col += vec3(0.30, 0.26, 0.20) * pow(net, 3.6) * smoothstep(0.75, 0.0, down);
+  float angle = (x - 0.25 * uAspect) / (down + 0.55);
+  float beams = smoothstep(0.38, 0.95, noise(vec2(angle * 4.6 - t * 0.05, t * 0.08 + 21.0)));
+  col += vec3(0.26, 0.23, 0.17) * beams * exp(-down * 1.5);
+
+  // Dos cardúmenes: uno lejano y pálido, otro más cercano. Cruzan, salen y vuelven a pasar.
+  float wide = uAspect + 1.7;
+  float go = t * 0.026 * wide;
+  float far = school(vec2(x + go, uv.y), 0.026, vec2(0.5 * wide - fract(t * 0.026 + 0.42) * wide + go, 0.60 + 0.02 * sin(t * 0.3)), 0.22, 2.0);
+  col = mix(col, vec3(0.270, 0.690, 0.690), far * 0.55);
+  go = t * 0.044 * wide;
+  float near = school(vec2(x + go, uv.y), 0.044, vec2(0.5 * wide - fract(t * 0.044 + 0.30) * wide + go, 0.41 + 0.02 * sin(t * 0.4)), 0.27, 9.0);
+  col = mix(col, vec3(0.060, 0.440, 0.460), near * 0.62);
+
+  // Motas de luz que suben despacio.
+  for (int i = 0; i < 2; i++) {
+    float k = float(i);
+    vec2 q = vec2(x + 0.02 * sin(t * 0.5 + uv.y * 9.0), uv.y - t * (0.016 + 0.012 * k)) * (9.0 - 3.0 * k) + k * 17.0;
+    vec2 cell = floor(q);
+    float r = hash(cell);
+    vec2 f = fract(q) - 0.2 - 0.6 * vec2(r, hash(cell + 5.1));
+    col += vec3(0.30, 0.24, 0.18) * smoothstep(0.045 + 0.035 * r, 0.0, length(f)) * step(0.45, r) * (0.55 + 0.45 * sin(t * 1.3 + r * 50.0));
+  }
+
+  // El pez vela: la cola abanica, la vela ondea y las aletas del vientre se mecen.
+  vec2 w = (uv - uFishRect.xy) / uFishRect.zw;
+  if (w.x > -0.1 && w.x < 1.1 && w.y > -0.3 && w.y < 1.3) {
+    float shape = uFishRect.z * uAspect / uFishRect.w;
+    vec2 c = w - vec2(0.42, 0.50);
+    float tilt = 0.020 * sin(t * 0.55 + 1.0);
+    w = vec2(0.42, 0.50) + vec2(c.x + c.y * tilt / shape, c.y - c.x * tilt * shape);
+    w += vec2(0.008 * sin(t * 0.7), -0.016 * sin(t * 0.9));
+    float tail = smoothstep(0.60, 1.0, w.x);
+    w.y -= 0.030 * tail * sin(t * 2.1 - w.x * 3.0) + 0.006 * sin(t * 2.1 - w.x * 5.0);
+    w.x = w.x + (w.x - 0.80) * 0.11 * smoothstep(0.80, 0.90, w.x) * (0.5 + 0.5 * sin(t * 2.1 + 0.6));
+    float sail = smoothstep(0.70, 1.0, w.y) * smoothstep(0.26, 0.40, w.x) * smoothstep(0.86, 0.70, w.x);
+    w.x += sail * 0.010 * sin(t * 1.7 + w.x * 14.0);
+    w.y += sail * 0.014 * sin(t * 1.7 + w.x * 11.0);
+    float fins = smoothstep(0.42, 0.02, w.y) * smoothstep(0.50, 0.44, w.x);
+    w.x += fins * 0.022 * sin(t * 1.4 + w.y * 3.0);
+    if (w.x > 0.0 && w.x < 1.0 && w.y > 0.0 && w.y < 1.0) {
+      vec4 fish = texture2D(uFish, w);
+      vec3 skin = fish.rgb + vec3(0.10, 0.20, 0.18) * pow(net, 3.6) * smoothstep(0.35, 1.0, w.y) * 0.5;
+      col = mix(col, mix(skin, col, 0.04), fish.a);
+    }
+  }
+  return col;
+}
+
+vec3 scene(float which) {
+  if (which < 0.5) return sea(vUv);
+  if (which < 1.5) return sky(vUv);
+  return shallows(vUv);
+}
+
 void main() {
-  vec3 col = vec3(0.0);
-  if (uSky < 1.0) col = sea(vUv);
-  if (uSky > 0.0) col = mix(col, sky(vUv), uSky);
+  vec3 col = scene(uTo);
+  if (uMix < 1.0) col = mix(scene(uFrom), col, uMix);
   col += (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) / 170.0; // sin bandas en el degradado
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -183,58 +270,69 @@ function place(rect, image) {
   rect.set(box.left / innerWidth, 1 - box.bottom / innerHeight, box.width / innerWidth, box.height / innerHeight);
 }
 
-/** image y bird: los <img> de la ballena y del pelícano; se dibujan encima, en el mismo sitio, y ellos se retiran. */
-export function createBackdrop(renderer, image, bird) {
+/** images: los <img> de la ballena, el pelícano y el pez vela; se dibujan encima, en el mismo sitio, y ellos se retiran. */
+export function createBackdrop(renderer, images) {
   const uniforms = {
     uTime: { value: 0 },
     uAspect: { value: 1 },
     uWhaleOn: { value: 0 },
-    uRect: { value: new THREE.Vector4(0, 0, 1, 1) },
-    uWhale: { value: null },
-    uSky: { value: 0 },
-    uBirdRect: { value: new THREE.Vector4(0, 0, 1, 1) },
-    uBird: { value: null },
+    uFrom: { value: 0 },
+    uTo: { value: 0 },
+    uMix: { value: 1 },
   };
+  // look: clase de <body> que cambia los colores del texto (style.css)
+  const scenes = [['Whale', ''], ['Bird', 'aloft'], ['Fish', 'shallows']].map(([name, look], i) => {
+    const map = uniforms[`u${name}`] = { value: null };
+    const rect = uniforms[name === 'Whale' ? 'uRect' : `u${name}Rect`] = { value: new THREE.Vector4(0, 0, 1, 1) };
+    return { image: images[i], look, map, rect };
+  });
   const pass = createPass(shader, uniforms);
-  let texture = null;
-  let birdTexture = null;
   let clock = 0;
-  let aloft = false; // toca el cielo
+  let now = 0; // escena que toca
+
+  /** Sube la imagen de una escena en cuanto llega, y entonces pide la siguiente: así no retrasan la carga. */
+  function prepare() {
+    const i = scenes.findIndex((s) => !s.map.value);
+    if (i < 0) return;
+    const { image, map } = scenes[i];
+    if (!image.complete || !image.naturalWidth) return;
+    map.value = load(image);
+    renderer.initTexture(map.value);
+    if (i === 0) document.body.classList.add('swims');
+    const next = scenes[i + 1]?.image;
+    if (next) next.src = next.dataset.src;
+  }
+
+  function turn() {
+    const next = (now + 1) % scenes.length;
+    if (!scenes[next].map.value) return;
+    clock = 0;
+    uniforms.uFrom.value = now;
+    uniforms.uTo.value = next;
+    now = next;
+    for (const { look } of scenes) if (look) document.body.classList.toggle(look, look === scenes[now].look);
+  }
+
   return {
     compile: () => compilePass(renderer, pass, null),
     render(dt) {
-      if (!texture && image.complete && image.naturalWidth) {
-        texture = load(image);
-        uniforms.uWhale.value = texture;
-        document.body.classList.add('swims');
-        bird.src = bird.dataset.src; // el pelícano se pide después, para no retrasar la carga
-      }
-      if (!birdTexture && bird.complete && bird.naturalWidth) {
-        birdTexture = load(bird);
-        uniforms.uBird.value = birdTexture;
-        renderer.initTexture(birdTexture);
-      }
+      prepare();
       clock += dt;
-      if (birdTexture && clock > STAY) {
-        clock = 0;
-        aloft = !aloft;
-        document.body.classList.toggle('aloft', aloft);
-      }
+      if (clock > STAY) turn();
+      const gone = Math.min(1, clock / FADE);
+      uniforms.uMix.value = uniforms.uFrom.value === uniforms.uTo.value ? 1 : gone * gone * (3 - 2 * gone);
       uniforms.uTime.value += dt;
       uniforms.uAspect.value = innerWidth / innerHeight;
-      if (texture) uniforms.uWhaleOn.value = Math.min(1, uniforms.uWhaleOn.value + Math.max(dt, 0.001) / 3);
-      const gone = Math.min(1, clock / FADE);
-      const eased = gone * gone * (3 - 2 * gone);
-      uniforms.uSky.value = aloft ? eased : birdTexture && uniforms.uSky.value > 0 ? 1 - eased : 0;
-      place(uniforms.uRect.value, image);
-      place(uniforms.uBirdRect.value, bird);
+      if (scenes[0].map.value) uniforms.uWhaleOn.value = Math.min(1, uniforms.uWhaleOn.value + Math.max(dt, 0.001) / 3);
+      for (const { rect, image } of scenes) place(rect.value, image);
       runPass(renderer, pass, null);
     },
-    /** Al empezar a jugar ya no hace falta: libera la imagen de la memoria gráfica. */
+    /** Al empezar a jugar ya no hace falta: libera las imágenes de la memoria gráfica. */
     dispose() {
-      texture?.dispose();
-      birdTexture?.dispose();
-      document.body.classList.remove('aloft');
+      for (const { map, look } of scenes) {
+        map.value?.dispose();
+        if (look) document.body.classList.remove(look);
+      }
       pass.dispose();
     },
   };

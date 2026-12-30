@@ -395,29 +395,33 @@ body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
 #menu .captains button:focus-visible { outline: 2px solid #f1e6cb; outline-offset: 2px; }
 @media (orientation: portrait) { #menu .captains, #menu-party, #menu-awards, #menu-tutorial { align-self: center; } }
 
-/* La ballena y el pelícano del inicio, que se turnan (.aloft = toca el cielo). Hasta que cargan los gráficos se ve esta imagen; luego la dibuja src/visual/backdrop.js en el mismo sitio */
+/* La ballena, el pelícano y el pez vela del inicio, que se turnan (.aloft = toca el cielo, .shallows = el agua turquesa). Hasta que cargan los gráficos se ve esta imagen; luego la dibuja src/visual/backdrop.js en el mismo sitio */
 #whale { --w: min(56vw, 118vh); --rise: 40vh; position: absolute; z-index: -1; right: 1vw; top: 60%; width: var(--w); aspect-ratio: 3228 / 1443; transform: translateY(-50%); font-size: calc(var(--w) / 100); pointer-events: none; }
 #whale .sea { transition: opacity .9s .5s; }
 #whale img.sea { display: block; width: 100%; height: 100%; }
 .swims.menu #whale img.sea { opacity: 0; }
 #whale img.air { position: absolute; right: 2%; bottom: 0; width: 92%; aspect-ratio: 2560 / 1408; opacity: 0; }
+#whale img.reef { position: absolute; right: 1%; bottom: 0; width: 95%; aspect-ratio: 2560 / 1308; opacity: 0; }
 #whale p { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin: 14px 0 0; white-space: nowrap; font-size: clamp(15px, 1.5vw, 24px); color: #f1e6cb; transition: opacity 1.4s; }
 #whale p.air { color: #4a1503; opacity: 0; }
-.aloft #whale p.air { opacity: 1; }
-.aloft #whale p.sea { opacity: 0; }
+#whale p.reef { color: #00292c; opacity: 0; }
+.aloft #whale p.air, .shallows #whale p.reef { opacity: 1; }
+:is(.aloft, .shallows) #whale p.sea { opacity: 0; }
 #whale b { visibility: visible; transition: visibility 0s 1.2s; }
-.aloft #whale b { visibility: hidden; }
+:is(.aloft, .shallows) #whale b { visibility: hidden; }
 /* Los textos cambian de color con el fondo */
+.aloft { --ink: #4a1503; --accent: #8f2a06; --light: #fff3dc; --main: #7a1f03; --main-over: #93290a; --chosen: #a8441a; --panel: 255 244 222; --edge: rgb(90 28 6 / .5); }
+.shallows { --ink: #00292c; --accent: #005a5e; --light: #effffb; --main: #004a4d; --main-over: #006367; --chosen: #0b7478; --panel: 232 255 249; --edge: rgb(0 60 62 / .5); }
 #menu h1, #menu h1 span, #menu .map, #menu .credit { transition: color 2.4s; }
-.aloft #menu :is(h1, .map, .credit) { color: #4a1503; }
-.aloft #menu h1 span { color: #8f2a06; }
-.aloft #play { color: #fff3dc; background: #7a1f03; }
-.aloft #play:hover { background: #93290a; }
-.aloft #menu .captains, .aloft :is(#menu-awards, #menu-party, #menu-tutorial) { background: rgb(255 244 222 / .55); }
-.aloft :is(#menu-awards, #menu-party, #menu-tutorial), .aloft #menu .captains button { color: #4a1503; border-color: rgb(90 28 6 / .5); }
-.aloft :is(#menu-awards, #menu-party, #menu-tutorial):hover, .aloft #menu .captains button:hover { background: rgb(255 248 234 / .85); }
-.aloft #menu .captains button[aria-pressed='true'] { color: #fff3dc; background: #a8441a; }
-.aloft #menu button:focus-visible { outline-color: #4a1503; }
+:is(.aloft, .shallows) #menu :is(h1, .map, .credit) { color: var(--ink); }
+:is(.aloft, .shallows) #menu h1 span { color: var(--accent); }
+:is(.aloft, .shallows) #play { color: var(--light); background: var(--main); }
+:is(.aloft, .shallows) #play:hover { background: var(--main-over); }
+:is(.aloft, .shallows) #menu .captains, :is(.aloft, .shallows) :is(#menu-awards, #menu-party, #menu-tutorial) { background: rgb(var(--panel) / .55); }
+:is(.aloft, .shallows) :is(#menu-awards, #menu-party, #menu-tutorial), :is(.aloft, .shallows) #menu .captains button { color: var(--ink); border-color: var(--edge); }
+:is(.aloft, .shallows) :is(#menu-awards, #menu-party, #menu-tutorial):hover, :is(.aloft, .shallows) #menu .captains button:hover { background: rgb(var(--panel) / .85); }
+:is(.aloft, .shallows) #menu .captains button[aria-pressed='true'] { color: var(--light); background: var(--chosen); }
+:is(.aloft, .shallows) #menu button:focus-visible { outline-color: var(--ink); }
 #whale b {
   position: absolute; left: 19%; top: 3%; width: var(--d); height: var(--d); margin: calc(var(--d) / -2); box-sizing: border-box; border-radius: 50%; opacity: 0;
   border: max(1px, calc(var(--d) / 15)) solid rgb(226 240 255 / .85);
@@ -448,7 +452,7 @@ body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
 #whale b:nth-of-type(10) { --d: 1.5em; --t: 6.4s; --s: -0.6s; --x: 1.5em; }
 #whale b:nth-of-type(11) { --d: 0.9em; --t: 5.0s; --s: -2.6s; --x: 0.8em; }
 #whale b:nth-of-type(12) { --d: 2.3em; --t: 7.2s; --s: -4.9s; --x: 1.7em; }
-@media (orientation: portrait) { #whale { --w: min(96vw, 80vh); --rise: 30vh; right: 2vw; top: 41%; } #whale p { margin-top: 2px; } #whale img.air { right: 9%; width: 82%; } }
+@media (orientation: portrait) { #whale { --w: min(96vw, 80vh); --rise: 30vh; right: 2vw; top: 41%; } #whale p { margin-top: 2px; } #whale img.air { right: 9%; width: 82%; } #whale img.reef { right: 6%; width: 88%; } }
 @media (orientation: portrait) and (max-height: 760px) { /* móvil con la barra del navegador a la vista: título en una línea para dejar sitio a la ballena */
   #menu { padding-top: calc(6vh + env(safe-area-inset-top)); }
   #menu h1 { white-space: nowrap; font-size: min(11.2vw, 60px); }
@@ -494,6 +498,7 @@ body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
   #menu .map { margin: 0 0 6px; }
   #whale { --w: 42vw; top: 58%; }
   #whale img.air { width: 88%; }
+  #whale img.reef { width: 92%; }
   #menu .credit { margin: 0; }
   #menu .start, #menu .captains, #menu #menu-party, #menu #menu-tutorial, #menu #menu-awards { box-sizing: border-box; width: 200px; height: 46px; margin: 0; }
 }

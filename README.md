@@ -2,7 +2,7 @@
 
 **[Jugar en el navegador](https://zabdiel-hub.github.io/barcos-lobby/)** (ordenador, móvil y tableta)
 
-Beta jugable de un juego de barcos: una panga pesquera en la bahía de Golfito, reconstruida a partir de mapas reales, con agua y materiales realistas y un modo pesca en primera persona. El mundo 3D es procedural: no hay modelos ni texturas externas; solo son imágenes los retratos de los diálogos y la ballena y el pelícano de la portada. Hecho con [Three.js](https://threejs.org) y módulos ES, sin compilación.
+Beta jugable de un juego de barcos: una panga pesquera en la bahía de Golfito, reconstruida a partir de mapas reales, con agua y materiales realistas y un modo pesca en primera persona. El mundo 3D es procedural: no hay modelos ni texturas externas; solo son imágenes los retratos de los diálogos y los tres animales de la portada. Hecho con [Three.js](https://threejs.org) y módulos ES, sin compilación.
 
 ## Ejecutar
 
@@ -293,7 +293,7 @@ En `src/buoys/job.js`: `MEETING` y `BUOY` (puntos del mapa, en km), `HAUL` (colo
 
 ## Ajustar el aspecto
 
-En `src/visual/settings.js`. Recarga la página para ver los cambios. El fondo de la pantalla principal está en `src/visual/backdrop.js`: el mar con la ballena y el cielo con el pelícano se turnan cada `STAY` segundos, con un fundido de `FADE`. Las burbujas, el sitio de los dos animales y los colores del texto (`.aloft`, cuando toca el cielo) están en `style.css` (`#whale`).
+En `src/visual/settings.js`. Recarga la página para ver los cambios. El fondo de la pantalla principal está en `src/visual/backdrop.js`: el mar con la ballena, el cielo con el pelícano y el agua turquesa con el pez vela se turnan cada `STAY` segundos, con un fundido de `FADE`. Las burbujas, el sitio de los tres animales y los colores del texto (`.aloft` y `.shallows`) están en `style.css` (`#whale`).
 
 Para ver una hora concreta sin esperar, abre el juego con `?hora=0.55` (0 a 1; el atardecer está entre 0.5 y 0.62). Con `?lluvia` llueve todas las tardes y la partida empieza justo antes. Con `?animal=ballena`, `?animal=cocodrilo` o `?animal=tiburon` ese animal aparece a los pocos segundos de pulsar Jugar.
 

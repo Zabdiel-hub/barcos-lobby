@@ -141,8 +141,7 @@ async function run() {
   const lobby = golfito ? OPEN_WATER : LOBBY; // en la bahía no hay paredes: las orillas las pone el mapa
   await stage('la escena');
   view = createPresentation({
-    whale: document.querySelector('#whale .sea'),
-    bird: document.querySelector('#whale .air'),
+    cover: document.querySelectorAll('#whale img'), // ballena, pelícano y pez vela
     canvas,
     gl,
     qualityPanel: document.getElementById('quality'),
