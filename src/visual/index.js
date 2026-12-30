@@ -21,7 +21,7 @@ import { createWater } from './water.js';
 
 const MENU_PIXELS = 3.2e6; // el fondo del inicio va a toda resolución, sea cual sea la calidad
 
-export function createPresentation({ whale, canvas, gl, qualityPanel, lobby, camera, buildWorld }) {
+export function createPresentation({ whale, bird, canvas, gl, qualityPanel, lobby, camera, buildWorld }) {
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
   renderer.setClearColor(0x000000, 0);
   const { extensions } = renderer;
@@ -62,7 +62,7 @@ export function createPresentation({ whale, canvas, gl, qualityPanel, lobby, cam
   let scale = 1;
   let time = 0;
   let fov = 0;
-  let backdrop = createBackdrop(renderer, whale);
+  let backdrop = createBackdrop(renderer, whale, bird);
   let menuSize = ''; // tamaño con el que se preparó el fondo del inicio
 
   function resize() {
