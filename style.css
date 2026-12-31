@@ -571,7 +571,22 @@ body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
 #inventory .figure { flex: 1; min-height: 0; }
 #inventory strong { font-weight: 400; }
 #inventory .money { margin-left: auto; margin-right: 18px; font-size: clamp(18px, 3vh, 24px); color: #e0bd78; white-space: nowrap; }
-#inventory .shelf { min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #6f8a92 transparent; }
+#inventory .shop { display: flex; flex-direction: column; min-height: 0; }
+#inventory .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+#inventory .tabs button { flex: 1; min-height: 46px; border: 0; border-bottom: 2px solid rgb(241 230 203 / .25); font: 19px/1 Georgia, 'Times New Roman', serif; color: #c3cbc8; background: transparent; cursor: pointer; }
+#inventory .tabs [aria-selected='true'] { border-color: #e0bd78; color: #f1e6cb; }
+#inventory .tabs button:focus-visible { outline: 2px solid #f1e6cb; outline-offset: -3px; }
+#inventory [data-rarity='comun'] { --rarity: #b9c6c9; }
+#inventory [data-rarity='rara'] { --rarity: #6cb8f0; }
+#inventory [data-rarity='epica'] { --rarity: #cf9bf5; }
+#inventory [data-rarity='legendaria'] { --rarity: #f5b942; }
+#inventory .rarity { padding: 2px 10px 3px; border: 1px solid var(--rarity); border-radius: 12px; font-size: 14px; color: var(--rarity); }
+#inventory .perk { color: #f1e6cb; }
+#inventory .stats { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; width: 100%; margin: 6px 0 10px; font-size: 14px; color: #c3cbc8; }
+#inventory .stats dd { display: flex; align-items: center; gap: 8px; margin: 0; }
+#inventory .stats dd::before { content: ''; flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(#e0bd78 0 0) 0 / calc(var(--value) * 100%) 100% no-repeat rgb(241 230 203 / .16); }
+#inventory .stats dd span { width: 1.3em; text-align: right; }
+#inventory .shelf { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #6f8a92 transparent; }
 #inventory h3 { margin: 0 0 8px; font-size: 19px; font-weight: 400; }
 #inventory ul + h3 { margin-top: 20px; }
 #inventory ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }

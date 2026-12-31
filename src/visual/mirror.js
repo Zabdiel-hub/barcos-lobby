@@ -2,6 +2,7 @@
 // pilotes y boyas (capa 1), así que cada pasada son tres llamadas de dibujo.
 import * as THREE from '../three.js';
 import { passMode } from './solidMaterial.js';
+import { DRY } from './living.js';
 import { createTarget } from './pass.js';
 
 export function createMirror(renderer) {
@@ -50,7 +51,7 @@ export function createMirror(renderer) {
 
       passMode.value = 1;
       virtual.layers.set(1);
-      virtual.layers.enable(4); // la gente de a bordo y de los muelles: se refleja, pero no está bajo el agua
+      virtual.layers.enable(DRY); // la gente, y lo que hay en tierra firme: se refleja, pero no está bajo el agua
       if (land) virtual.layers.enable(2);
       renderer.setRenderTarget(reflected);
       renderer.render(scene, virtual);

@@ -1,6 +1,7 @@
 // Agua realista: oleaje a varias escalas, reflejo de Fresnel, brillo solar por
 // microfacetas, dispersión con la profundidad y espuma de encaje en la estela.
 import * as THREE from '../three.js';
+import { reorderGeometry } from './reorder.js';
 import { CANOPY } from './canopy.js';
 import { HULL_GLSL } from './hull.js';
 import { createRippleTexture } from './ripples.js';
@@ -329,7 +330,7 @@ function waterGeometry(segments) {
   const p = geometry.attributes.position;
   const spread = (u) => 13 * u + 57 * u ** 7 + 520 * u ** 15;
   for (let i = 0; i < p.count; i++) p.setXYZ(i, spread(p.getX(i)), 0, spread(p.getZ(i)));
-  return geometry;
+  return reorderGeometry(geometry);
 }
 
 /** bay: { texture, rect } del mapa, o null en el lobby de prueba. */

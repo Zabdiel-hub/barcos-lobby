@@ -277,6 +277,7 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
       spray.update(pose, motion, dt);
       plume.update(dt);
       camera.updateMatrixWorld();
+      world?.foliage.aim(camera);
       scene.updateMatrixWorld();
       updateLiving(camera, 1 / shared.uShadeTune.value.w);
       shadow.render(scene, camera, panga.group);

@@ -1,6 +1,7 @@
 // Manos en primera persona: el modelo de manos-pescador.js ya generado (assets/manos.bin), con su
 // esqueleto de 17 huesos. Ejes de la caña: +Y hacia la punta, +Z arriba, +X derecha. Metros reales.
 import * as THREE from '../../three.js';
+import { reorder } from '../../visual/reorder.js';
 import { addOutline, castsShadow } from '../../visual/living.js';
 import { PALETTE as C } from '../../visual/settings.js';
 import { KIND } from '../../visual/solidMaterial.js';
@@ -30,30 +31,33 @@ export async function loadHands() {
     const n = h.vertices;
     const position = Float32Array.from(take(Int16Array, n * 3), (v) => (v / 32767) * h.reach);
     const index = take(Uint16Array, h.indices);
-    const normal = Float32Array.from(take(Int8Array, n * 3), (v) => v / 127);
+    const facing = take(Int8Array, n * 3);
     const color = Float32Array.from(take(Uint8Array, n * 3), (v) => (v / 255) ** 2);
     const [shade, kind, bones, blend] = [take(Uint8Array, n), take(Uint8Array, n), take(Uint8Array, n * 2), take(Uint8Array, n)];
     const cloth = new THREE.Color(C.sleeve).toArray();
-    const surface = new Float32Array(n * 4);
-    const kinds = new Float32Array(n * 2);
-    const decal = new Float32Array(n * 2);
-    const skinIndex = new Uint16Array(n * 4);
-    const skinWeight = new Float32Array(n * 4);
+    // Compactos, en grupos de 4 bytes: son miles de vértices y la gráfica los lee en cada fotograma.
+    const normal = new Int8Array(n * 4);
+    const surface = new Int8Array(n * 4);
+    const kinds = new Int8Array(n * 4);
+    const decal = new Int8Array(n * 4);
+    const skinIndex = new Uint8Array(n * 4);
+    const skinWeight = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) {
       const sleeve = kind[i] === 2;
       if (sleeve) for (let k = 0; k < 3; k++) color[i * 3 + k] *= cloth[k];
-      surface.set([shade[i] / 255, sleeve ? 0.15 : 0.12, sleeve ? -1 : 0.12, 0], i * 4);
-      kinds.set([KINDS[kind[i]], 2], i * 2);
-      decal.set([-1, kind[i] === 1 ? -2 : -1], i * 2);
+      normal.set(facing.subarray(i * 3, i * 3 + 3), i * 4);
+      surface.set([shade[i] / 255, sleeve ? 0.15 : 0.12, sleeve ? -1 : 0.12, 0].map((v) => Math.round(v * 127)), i * 4);
+      kinds.set([KINDS[kind[i]], 2], i * 4);
+      decal.set([-1, kind[i] === 1 ? -2 : -1], i * 4);
       skinIndex.set([bones[i * 2], bones[i * 2 + 1]], i * 4);
-      skinWeight.set([1 - blend[i] / 255, blend[i] / 255], i * 4);
+      skinWeight.set([255 - blend[i], blend[i]], i * 4);
     }
     const geometry = new THREE.BufferGeometry();
-    for (const [name, array, items] of [
-      ['position', position, 3], ['normal', normal, 3], ['color', color, 3], ['aSurface', surface, 4],
-      ['aKind', kinds, 2], ['aDecal', decal, 2], ['skinIndex', skinIndex, 4], ['skinWeight', skinWeight, 4],
-    ]) geometry.setAttribute(name, new THREE.BufferAttribute(array, items));
-    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    for (const [name, array, items, scaled = false] of [
+      ['position', position, 3], ['normal', normal, 4, true], ['color', color, 3], ['aSurface', surface, 4, true],
+      ['aKind', kinds, 4], ['aDecal', decal, 4], ['skinIndex', skinIndex, 4], ['skinWeight', skinWeight, 4, true],
+    ]) geometry.setAttribute(name, new THREE.BufferAttribute(array, items, scaled));
+    geometry.setIndex(new THREE.BufferAttribute(reorder(index, n), 1));
     return { ...h, geometry };
   });
 }
@@ -73,8 +77,8 @@ export function createHand({ geometry, joints, axes, seat, arm }, material) {
   mesh.bind(new THREE.Skeleton(bones));
   mesh.frustumCulled = false;
   mesh.matrixAutoUpdate = false;
-  castsShadow(mesh);
-  addOutline(mesh, 0.0005);
+  castsShadow(mesh, 0.012);
+  addOutline(mesh, 0.0005, 0.003);
 
   const hinges = axes.map((a) => new THREE.Vector3(...a));
   const rest = new THREE.Vector3(...arm);

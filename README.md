@@ -134,7 +134,7 @@ src/world/            Bahía de Golfito
   relief.js, area.js  Forma del terreno; zona navegable y choques
   terrain.js, foliage.js, forest.js, mist.js, canopy.js, birds.js   Dibujo
   models.js           Lector de .glb y .gltf
-src/rods/             Propuesta de cañas, aún fuera de la tienda: datos, colores, pintura y modelos. Sus fotos salen de `herramientas/canas.html`
+src/rods/             Cañas de la tienda: datos, atributos (effects.js), colores, pintura y modelos. Sus fotos salen de `herramientas/canas.html`
 src/input.js          Teclado
 src/look.js           Mirar alrededor al navegar (DRIVE_LOOK: velocidad, límites y vuelta)
 src/touch.js          Mandos táctiles (misma salida que el teclado)
@@ -162,6 +162,8 @@ water.js, waves.js, ripples.js   Agua
 wake.js               Estela: ecuación de onda en la GPU
 spray.js              Salpicaduras
 detail.js             Detalle justo de personas: sin triángulos menores que un píxel ni nada fuera de la vista
+lean.js               Mallas ligeras para sombra y contorno
+reorder.js            Orden de los triángulos: la gráfica repite menos cálculos
 living.js             Acabado de animales, peces y personas: contorno, sombra suave y luz de borde
 rig.js                Esqueleto: columna que ondula y extremidades con dos articulaciones
 bake.js               Oclusión ambiental calculada una vez al construir cada malla
@@ -238,7 +240,7 @@ index.js              Postura al timón: la mano sigue a la caña
 choose.js             Pantalla para elegir personaje, la misma en todos los modos
 
 Inventario (src/inventory/)
-gear.js               Skins a la venta y equipo en uso
+gear.js               Cañas y skins a la venta, y equipo en uso
 portraits.js          Dibujo de cada artículo
 index.js              La ventana: comprar y usar
 
@@ -327,7 +329,9 @@ En `src/fishing/settings.js`:
 - **Voz:** a qué distancia se oye, en `HEAR`, en `src/party/voice.js`.
 - **Personajes:** uno nuevo es una entrada en `src/captain/looks.js` y su cara y ropa en `body.js`. Las formas están en `head.js`, `limbs.js` y `clothes.js`.
 - **Rayos:** cada cuánto y a qué distancia caen, en `STORM`, en `src/weather/storm.js`. El oleaje con lluvia es `SWELL`, en `src/visual/settings.js`.
-- **Skins del barco:** el precio es `SKIN_PRICE`, en `src/economy/prices.js`. Una nueva es un dibujo en `src/skins/` y su entrada en `list.js` e `index.js`. En el bote compartido, qué skin se ve lo decide `src/together/coat.js`.
+- **Rareza y precios:** cada nivel y lo que cuesta, en `RARITY`, en `src/economy/rarity.js`. El nivel de cada artículo es su `rarity`, en `src/rods/list.js` y `src/skins/list.js`.
+- **Cañas:** lo que hace cada atributo y la cualidad de cada caña están en `src/rods/effects.js`.
+- **Skins del barco:** Una nueva es un dibujo en `src/skins/` y su entrada en `list.js` e `index.js`. En el bote compartido, qué skin se ve lo decide `src/together/coat.js`.
 - **Mar y lluvia:** los volúmenes están en `SEA`, en `sea.js`.
 - **Suspenso:** el volumen es `SUSPENSE.volume`, en `suspense.js`.
 - **Animales:** las horas, probabilidades y noches están en `VISITS`, en `src/wildlife/schedule.js`.

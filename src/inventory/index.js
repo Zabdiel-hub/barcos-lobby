@@ -1,10 +1,12 @@
-// Inventario: el personaje a la izquierda y sus cosas a la derecha. Aquí se compran y se cambian las skins
+// Inventario: el personaje a la izquierda y la tienda a la derecha. Aquí se compran y se cambian las cañas y las skins
 // del barco. Vale en todos los modos. Al personaje lo dibuja src/visual/stage.js en la ventana de aquí.
 import { CAPTAINS } from '../captain/looks.js';
 import { colones } from '../format.js';
 import { icon, setIcon } from '../icons.js';
-import { BOATS, GEAR } from './gear.js';
-import { drawPortrait } from './portraits.js';
+import { RARITY } from '../economy/rarity.js';
+import { STATS } from '../rods/list.js';
+import { BOATS, GEAR, RODS } from './gear.js';
+import { drawPortrait, drawRod } from './portraits.js';
 
 const SURE = 5000; // ms para confirmar una compra
 
@@ -26,12 +28,23 @@ function card(kind, { name, about }) {
   item.append(canvas, words);
   return { item, canvas, words };
 }
+/** Atributos de una caña: barras de 1 a 10. */
+function bars(stats) {
+  const list = make('dl', 'stats');
+  for (const [key, label] of Object.entries(STATS)) {
+    const bar = make('dd');
+    bar.style.setProperty('--value', stats[key] / 10);
+    bar.append(make('span', '', stats[key]));
+    list.append(make('dt', '', label), bar);
+  }
+  return list;
+}
 
 /**
- * canOpen(): si ahora se puede abrir · view(): la capa visual, cuando ya está cargada · onSkin(): cambió la skin en uso
+ * canOpen(): si ahora se puede abrir · view(): la capa visual, cuando ya está cargada · onSkin(), onRod(): cambió la skin o la caña en uso
  * coins(): sonido de pagar · note(): aviso sobre la skin, o '' · wardrobe: src/skins/wardrobe.js
  */
-export function createInventory({ panel, opener, profile, view, canOpen, wardrobe, onSkin, coins, note }) {
+export function createInventory({ panel, opener, profile, view, canOpen, wardrobe, onSkin, onRod, coins, note }) {
   setIcon(opener, 'bag', 'Inventario (I)');
   const title = make('h2', '', 'Inventario');
   title.id = 'inventory-title';
@@ -48,23 +61,64 @@ export function createInventory({ panel, opener, profile, view, canOpen, wardrob
   const shelf = make('div', 'shelf');
   const skins = make('ul', 'skins');
   const gear = make('ul', 'gear');
-  const heading = make('h3', '', 'Skins del barco');
+  const poles = make('ul', 'skins');
   const word = make('p', 'note');
   word.setAttribute('aria-live', 'polite');
-  shelf.append(heading, word, skins, make('h3', '', 'Equipo'), gear);
-  panel.append(head, who, shelf);
+  const rodPage = make('section');
+  rodPage.append(poles);
+  const boatPage = make('section');
+  boatPage.append(word, skins, make('h3', '', 'Farol'), gear);
+  const tabs = make('div', 'tabs');
+  tabs.setAttribute('role', 'tablist');
+  const pages = [['Cañas', rodPage], ['Barco', boatPage]].map(([label, page], i) => {
+    const tab = make('button', '', label);
+    tab.type = 'button';
+    tab.id = `inventory-tab-${i}`;
+    tab.setAttribute('role', 'tab');
+    page.setAttribute('role', 'tabpanel');
+    page.setAttribute('aria-labelledby', tab.id);
+    tab.addEventListener('click', () => turn(i));
+    tabs.append(tab);
+    return { tab, page };
+  });
+  let shown = 0;
+  function turn(i) {
+    shown = i;
+    pages.forEach(({ tab, page }, k) => {
+      tab.setAttribute('aria-selected', String(k === i));
+      page.hidden = k !== i;
+    });
+    shelf.scrollTop = 0;
+    draw();
+  }
+  shelf.append(rodPage, boatPage);
+  const shop = make('div', 'shop');
+  shop.append(tabs, shelf);
+  panel.append(head, who, shop);
 
-  let asking = null; // skin que espera la confirmación de compra
+  // Lo que se compra. owned, worn, wear y pay: cómo lo guarda el perfil.
+  const KINDS = {
+    boat: { list: skins, owned: (id) => profile.owns(id), worn: () => profile.skin, wear: (id) => { profile.skin = id; }, pay: profile.buySkin, changed: onSkin },
+    rod: { list: poles, owned: (id) => profile.ownsRod(id), worn: () => profile.rod, wear: (id) => { profile.rod = id; }, pay: profile.buyRod, changed: onRod },
+  };
+  let asking = null; // artículo que espera la confirmación de compra
   let timer = 0;
-  const boats = BOATS.map((boat) => {
+  const goods = [...RODS.map((boat) => ['rod', boat]), ...BOATS.map((boat) => ['boat', boat])].map(([type, boat]) => {
+    const kind = KINDS[type];
     const { item, canvas, words } = card('', boat);
+    if (boat.rarity) {
+      item.dataset.rarity = boat.rarity;
+      words.prepend(make('span', 'rarity', RARITY[boat.rarity].name));
+    }
+    if (boat.perk) words.append(make('p', 'perk', boat.perk));
+    if (boat.stats) words.append(bars(boat.stats));
     const button = make('button', 'act');
     button.type = 'button';
     const lack = make('span', 'lack');
     words.append(button, lack);
-    skins.append(item);
-    button.addEventListener('click', () => (profile.owns(boat.id) ? use(boat) : buy(boat)));
-    return { boat, item, canvas, button, lack };
+    kind.list.append(item);
+    button.addEventListener('click', () => (kind.owned(boat.id) ? use(kind, boat) : buy(kind, boat)));
+    return { type, kind, boat, item, canvas, button, lack, drawn: false };
   });
   const things = GEAR.map((thing) => {
     const { item, canvas, words } = card(thing.kind, thing);
@@ -73,22 +127,22 @@ export function createInventory({ panel, opener, profile, view, canOpen, wardrob
     return { slot: thing.slot, canvas };
   });
 
-  function use(boat) {
-    if (profile.skin === boat.id) return;
-    profile.skin = boat.id;
+  function use(kind, boat) {
+    if (kind.worn() === boat.id) return;
+    kind.wear(boat.id);
     show();
-    onSkin();
+    kind.changed();
   }
   /** Son muchos peces de ahorro: se confirma con una segunda pulsación. */
-  function buy(boat) {
+  function buy(kind, boat) {
     if (boat.price > profile.wallet.coins) return;
     clearTimeout(timer);
-    if (asking !== boat.id) {
-      asking = boat.id;
+    if (asking !== boat) {
+      asking = boat;
       timer = setTimeout(() => { asking = null; show(); }, SURE);
     } else {
       asking = null;
-      if (profile.buySkin(boat.id, boat.price)) coins();
+      if (kind.pay(boat.id, boat.price)) coins();
     }
     show();
   }
@@ -97,13 +151,13 @@ export function createInventory({ panel, opener, profile, view, canOpen, wardrob
     money.textContent = colones(wallet);
     money.setAttribute('aria-label', `Tienes ${colones(wallet)}`);
     word.textContent = note();
-    for (const { boat, item, button, lack } of boats) {
-      const owned = profile.owns(boat.id);
-      const worn = profile.skin === boat.id;
+    for (const { kind, boat, item, button, lack } of goods) {
+      const owned = kind.owned(boat.id);
+      const worn = kind.worn() === boat.id;
       const short = boat.price - wallet;
       item.classList.toggle('locked', !owned);
       item.classList.toggle('worn', worn);
-      const sure = asking === boat.id && !owned;
+      const sure = asking === boat && !owned;
       button.className = `act ${worn ? 'on' : owned ? 'use' : sure ? 'sure' : 'buy'}`;
       if (owned) button.textContent = worn ? 'En uso' : 'Usar';
       else {
@@ -116,20 +170,35 @@ export function createInventory({ panel, opener, profile, view, canOpen, wardrob
     }
   }
 
-  let drawn = false;
-  /** Los retratos se hacen de uno en uno: cada skin se pinta en pequeño, se fotografía y se suelta. */
+  let busy = false;
+  let lampDrawn = false;
+  /** Los retratos se hacen de uno en uno, solo los de la pestaña abierta: cada artículo se pinta, se fotografía y se suelta. */
   async function draw() {
-    if (drawn) return;
-    drawn = true;
-    for (const { slot, canvas } of things) drawPortrait(view(), slot, canvas);
-    for (const { boat, canvas, item } of boats) {
+    if (busy) return;
+    busy = true;
+    const spent = [];
+    const skipped = new Set();
+    const next = () => goods.find((g) => !g.drawn && !skipped.has(g) && g.type === (shown ? 'boat' : 'rod'));
+    if (!lampDrawn) for (const { slot, canvas } of things) drawPortrait(view(), slot, canvas);
+    lampDrawn = true;
+    for (let one = next(); one && !panel.hidden; one = next()) {
+      const { type, boat, canvas, item } = one;
       try {
-        const look = boat.id ? await wardrobe.sample(boat.id) : null;
-        drawPortrait(view(), 'boat', canvas, look);
-        look?.dispose();
+        await new Promise((done) => setTimeout(done, 30)); // entre uno y otro, el juego dibuja
+        if (type === 'rod') {
+          if (boat.id) spent.push(drawRod(view(), boat.id, canvas));
+          else drawPortrait(view(), 'rod', canvas);
+        } else {
+          const look = boat.id ? await wardrobe.sample(boat.id) : null;
+          drawPortrait(view(), 'boat', canvas, look);
+          look?.dispose();
+        }
+        one.drawn = true;
         item.classList.add('ready');
-      } catch { drawn = false; } // sin conexión: se intenta otra vez al volver a abrir
+      } catch { skipped.add(one); } // sin conexión: se intenta otra vez al volver a abrir
     }
+    for (const free of spent) free();
+    busy = false;
   }
   function open() {
     if (!panel.hidden || !view() || !canOpen()) return;
@@ -139,9 +208,8 @@ export function createInventory({ panel, opener, profile, view, canOpen, wardrob
     show();
     panel.hidden = false;
     document.body.classList.add('packing');
-    shelf.scrollTop = 0;
+    turn(shown);
     shut.focus({ preventScroll: true });
-    draw();
   }
   function close() {
     if (panel.hidden) return;

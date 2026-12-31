@@ -1,5 +1,6 @@
 // Monta la bahía de Golfito: relieve, árboles, objetos, bancos de pesca, aves y expansiones.
 import * as THREE from '../three.js';
+import { DRY } from '../visual/living.js';
 import { createBuilder, rope } from '../visual/geometry.js';
 import { KIND, createSolidMaterial } from '../visual/solidMaterial.js';
 import { PALETTE } from '../visual/settings.js';
@@ -20,6 +21,7 @@ import { createRelief } from './relief.js';
 import { createBayTexture, createTerrain } from './terrain.js';
 
 const NEAR = 24;
+const WET = 0.05; // altura a partir de la cual solidMaterial.js no dibuja nada bajo el agua
 // Fuera de los bancos, lo que pica depende del agua (listas en waters, golfito_map.json).
 const PIER = 3.2;     // hasta aquí de un muelle, sus peces: unos 70 m
 const MANGROVE = 4.5; // de las raíces: unos 100 m
@@ -267,6 +269,13 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
           }
           p.mesh.geometry = p.shapes[near];
           if (p.mesh.isInstancedMesh) p.mesh.boundingSphere = null;
+          else { // lo que no llega al agua se refleja, pero no hay que dibujarlo también bajo ella
+            const { geometry, layers } = p.mesh;
+            if (!geometry.boundingBox) geometry.computeBoundingBox();
+            const dry = geometry.boundingBox.min.y > WET;
+            layers.set(0);
+            layers.enable(dry ? DRY : 1);
+          }
           p.shown = near;
         }
       }

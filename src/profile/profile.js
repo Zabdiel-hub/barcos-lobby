@@ -2,6 +2,7 @@
 import { captainId } from '../captain/looks.js';
 import { COLONES, TANK } from '../economy/prices.js';
 import { SPECIES } from '../fishing/species.js';
+import { rodId } from '../rods/list.js';
 import { skinId } from '../skins/list.js';
 
 const KEY = 'pesca.perfil';
@@ -10,7 +11,7 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 /** storage: como localStorage. Si no se puede usar, el perfil dura lo que la partida. */
 export function createProfile(storage) {
-  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0, unit: UNIT }, mission: {}, guest: {}, job: {}, wins: 0, captain: captainId(), skins: [], skin: null };
+  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0, unit: UNIT }, mission: {}, guest: {}, job: {}, wins: 0, captain: captainId(), skins: [], skin: null, rods: [], rod: null };
   try {
     const saved = JSON.parse(storage.getItem(KEY));
     // Se copia dato a dato: un guardado estropeado o antiguo no debe impedir jugar.
@@ -29,6 +30,8 @@ export function createProfile(storage) {
     data.captain = captainId(saved?.captain);
     if (Array.isArray(saved?.skins)) data.skins = [...new Set(saved.skins.map(skinId).filter(Boolean))];
     if (data.skins.includes(saved?.skin)) data.skin = saved.skin;
+    if (Array.isArray(saved?.rods)) data.rods = [...new Set(saved.rods.map(rodId).filter(Boolean))];
+    if (data.rods.includes(saved?.rod)) data.rod = saved.rod;
     data.wins = Math.floor(count(saved?.wins));
     if (saved?.job) data.job = { step: String(saved.job.step) };
     if (guest) data.guest = { step: String(guest.step) };
@@ -45,7 +48,7 @@ export function createProfile(storage) {
     /** Ficha que ven los demás en una sala. */
     card() {
       const [best, top] = Object.entries(data.species).sort((a, b) => b[1].weight - a[1].weight)[0] ?? [];
-      return { species: this.caught, fish: this.fish, best: best ?? null, weight: top?.weight ?? 0, wins: data.wins, captain: data.captain, skin: data.skin };
+      return { species: this.caught, fish: this.fish, best: best ?? null, weight: top?.weight ?? 0, wins: data.wins, captain: data.captain, skin: data.skin, rod: data.rod };
     },
     /** Personaje elegido: src/captain/looks.js. */
     get captain() { return data.captain; },
@@ -66,6 +69,22 @@ export function createProfile(storage) {
       if (!skinId(id) || data.skins.includes(id) || price > data.wallet.coins) return false;
       data.wallet.coins -= price;
       data.skins.push(id);
+      save();
+      return true;
+    },
+    /** Caña en uso, o null: la clásica. */
+    get rod() { return data.rod; },
+    set rod(id) {
+      if (id !== null && !data.rods.includes(id)) return;
+      data.rod = id;
+      save();
+    },
+    ownsRod: (id) => id === null || data.rods.includes(id),
+    /** Compra una caña, como buySkin. */
+    buyRod(id, price) {
+      if (!rodId(id) || data.rods.includes(id) || price > data.wallet.coins) return false;
+      data.wallet.coins -= price;
+      data.rods.push(id);
       save();
       return true;
     },

@@ -152,7 +152,7 @@ export function createTogether({ view, rig, fishing, boat, previous, labels, act
     label.append(dot, text);
     label.hidden = true;
     labels.append(label);
-    crew.set(id, { person: createPerson(view, view.boat, view.rudder, room.captain(id)), stream: createStream(), label, text, s: null, y: 0 });
+    crew.set(id, { person: createPerson(view, view.boat, view.rudder, room.captain(id), room.rod(id)), stream: createStream(), label, text, s: null, y: 0 });
   }
   function drop(id) {
     const c = crew.get(id);
@@ -206,7 +206,7 @@ export function createTogether({ view, rig, fishing, boat, previous, labels, act
       setDeck(true);
       coat.begin(skin);
       paint();
-      mine = createPerson(view, view.boat, view.rudder, room.captain(room.me()));
+      mine = createPerson(view, view.boat, view.rudder, room.captain(room.me()), room.rod(room.me()));
       ids.forEach(add);
       if (index >= 0) {
         self.place(index);
@@ -250,11 +250,15 @@ export function createTogether({ view, rig, fishing, boat, previous, labels, act
         tellHelm();
         paint();
       }
-      if (id === room.me()) mine.wear(room.captain(id));
+      if (id === room.me()) {
+        mine.wear(room.captain(id));
+        mine.equip(room.rod(id));
+      }
       const c = crew.get(id);
       if (!c) return;
       c.text.textContent = room.name(id);
       c.person.wear(room.captain(id));
+      c.person.equip(room.rod(id));
     },
     message(id, m) {
       if (m.t === 'pido' && isHost()) {

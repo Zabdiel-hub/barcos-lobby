@@ -1,6 +1,7 @@
 // Modo multijugador: sala con código, barcos de los demás, carrera de especies y voz por cercanía.
 // No hay servidor de juego: cada navegador lleva su barco y sus peces y se lo cuenta al resto.
 import { captainId } from '../captain/looks.js';
+import { rodId } from '../rods/list.js';
 import { skinId } from '../skins/list.js';
 import { SPECIES } from '../fishing/species.js';
 import { COLORS, createFleet } from './fleet.js';
@@ -25,7 +26,7 @@ const tidy = (c) => {
   const number = (v, top) => (Number.isFinite(v) ? Math.min(top, Math.max(0, v)) : 0);
   return {
     species: Math.floor(number(c?.species, TOTAL)), fish: Math.floor(number(c?.fish, 1e6)), wins: Math.floor(number(c?.wins, 1e5)),
-    best: Object.hasOwn(names, c?.best) ? c.best : null, weight: number(c?.weight, 1000), captain: captainId(c?.captain), skin: skinId(c?.skin),
+    best: Object.hasOwn(names, c?.best) ? c.best : null, weight: number(c?.weight, 1000), captain: captainId(c?.captain), skin: skinId(c?.skin), rod: rodId(c?.rod),
   };
 };
 const names = Object.fromEntries(SPECIES.map((s) => [s.id, s.name]));
@@ -94,7 +95,7 @@ export function createParty({ chooser, elements, view, camera, birdMesh, sound, 
     me: () => me, host: () => host,
     send: (m, id) => links?.send(m, id), state: (v) => links?.sendState(v),
     name: (id) => players.get(id)?.name ?? 'otro jugador', color: (id) => color(id),
-    captain: (id) => (id === me ? profile.captain : players.get(id)?.card.captain), skin: (id) => (id === me ? profile.skin : players.get(id)?.card.skin ?? null), talking: (id) => speaking.has(id),
+    captain: (id) => (id === me ? profile.captain : players.get(id)?.card.captain), skin: (id) => (id === me ? profile.skin : players.get(id)?.card.skin ?? null), rod: (id) => (id === me ? profile.rod : players.get(id)?.card.rod ?? null), talking: (id) => speaking.has(id),
   });
   const shared = () => kind.id === 'bote';
   const color = (id) => COLORS[(players.get(id)?.seq ?? 0) % COLORS.length];

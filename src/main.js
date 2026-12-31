@@ -69,6 +69,7 @@ const chooser = createChooser({
   onPick: (id) => dress(id),
 });
 let dress = () => {}; // viste al personaje elegido
+let rearm = () => {};   // le da al pescador la caña que toque
 let repaint = () => {}; // pone al barco la skin que toque
 const wardrobe = createWardrobe(isTouchDevice() ? { own: 0.75, others: 0.35 } : {});
 const inventory = createInventory({
@@ -79,6 +80,7 @@ const inventory = createInventory({
   canOpen: () => window.gameReady && canPack(),
   wardrobe,
   onSkin: () => repaint(),
+  onRod: () => rearm(),
   coins: () => sound.coins(),
   /** En el bote de todos manda la skin de quien conduce. */
   note: () => (party?.together.running && party.together.driver !== party.me ? 'En el bote compartido se ve la skin de quien conduce: la tuya saldrá cuando cojas el timón.' : ''),
@@ -207,6 +209,8 @@ async function run() {
     speciesAt: practice ? () => EASY : (x, z) => (party?.racing ? party.favour(world?.speciesAt(x, z)) : world?.speciesAt(x, z)),
     patience: practice ? () => 0.6 : world?.patience,
     predator: () => wildlife?.threat ?? null,
+    night: () => view.shared.uSunPos.value.y < 0,
+    mangrove: (x, z) => world?.waterAt(x, z) === 'mangrove',
   };
   let wildlife = null;
   await stage('la caña');
@@ -350,6 +354,11 @@ async function run() {
     party.refresh();
   };
   dress(profile.captain);
+  fishing.equip(profile.rod);
+  rearm = () => {
+    fishing.equip(profile.rod);
+    party.refresh();
+  };
   repaint = () => {
     paintBoat();
     party.refresh();

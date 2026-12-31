@@ -156,7 +156,7 @@ export function createBird(view) {
   mesh.scale.setScalar(SIZE);
   mesh.position.set(NEST[0], NEST[1] - 0.03, NEST[2]);
   mesh.rotation.y = FACING;
-  castsShadow(mesh);
+  castsShadow(mesh, 0.03);
   addOutline(mesh, 0.004);
   view.boat.add(mesh);
 

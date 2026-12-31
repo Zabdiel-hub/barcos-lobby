@@ -2,6 +2,7 @@
 import { kilos as formatKilos, number } from '../format.js';
 import { setIcon } from '../icons.js';
 import { CAPTAINS } from '../captain/looks.js';
+import { ROD_LIST } from '../rods/list.js';
 import { drawFish, H, W } from '../profile/logbook.js';
 import { SPECIES } from '../fishing/species.js';
 import { LOOKS } from '../fishing/view/fishLooks.js';
@@ -54,6 +55,7 @@ export function createPanel({ panel, opener, mic, people, board, count, storage,
     const kilos = formatKilos(c.weight);
     facts.append(
       make('p', '', `Pescador: ${CAPTAINS[c.captain].name}`),
+      make('p', '', `Caña: ${ROD_LIST.find((r) => r.id === c.rod)?.name ?? 'clásica'}`),
       make('p', '', `Especies: ${c.species} de ${TOTAL}`),
       make('p', '', `Peces: ${number(c.fish)}`),
       make('p', '', `Carreras ganadas: ${c.wins}`),

@@ -6,6 +6,7 @@ import { STAGE } from '../../together/wire.js';
 import { createSolidMaterial } from '../../visual/solidMaterial.js';
 import { LANDING, ROD } from '../settings.js';
 import { SPECIES, pickCatch } from '../species.js';
+import { createGear } from '../../rods/gear.js';
 import { createCatch } from './fish.js';
 import { createLineMesh } from './line.js';
 import { createRod } from './rod.js';
@@ -51,6 +52,7 @@ export function createFishingView({ scene, shared, absorption, rain }, lineNodes
   // cambian una vez de pez: así ni entrar a pescar ni la primera picada dan un tirón.
   let warming = 5;
   let taking = null;
+  let held = null; // piezas de la caña en uso, si no es la clásica
   const eye = { at: new THREE.Vector3(), turn: new THREE.Quaternion() };
   const [spot, turn, spin] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Quaternion()];
   const [grips, along, palms] = Array.from({ length: 3 }, () => [new THREE.Vector3(), new THREE.Vector3()]);
@@ -185,6 +187,12 @@ export function createFishingView({ scene, shared, absorption, rain }, lineNodes
     },
     get tip() { return rod.tip; },
     dress: rod.dress,
+    /** id: src/rods/list.js, o null para la clásica. */
+    equip(id) {
+      held?.dispose();
+      held = id ? createGear(id, { shared, absorption }) : null;
+      rod.equip(held);
+    },
 
     /** Mueve brazos y caña; deja la punta lista para la simulación. raise: 0 = manos fuera de plano. */
     animate(system, camera, raise, relativeFish, dt) {

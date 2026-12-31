@@ -4,10 +4,10 @@ import * as THREE from '../three.js';
 import { createSkeleton } from '../biologist/body.js';
 import { captainBody } from '../captain/body.js';
 import { CAPTAINS, captainId } from '../captain/looks.js';
-import { CRANK, REEL_Z } from '../fishing/view/grip.js';
 import { createCatch } from '../fishing/view/fish.js';
 import { createLineMesh } from '../fishing/view/line.js';
 import { createRod } from '../fishing/view/rod.js';
+import { createGear } from '../rods/gear.js';
 import { SPECIES } from '../fishing/species.js';
 import { addLiving } from '../visual/detail.js';
 import { TILLER } from '../visual/panga.js';
@@ -27,7 +27,8 @@ const v3 = () => new THREE.Vector3();
 const quat = () => new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
 
-export function createPerson(view, boat, rudder, look) {
+/** look: personaje · rodLook: su caña (src/rods/list.js), o null. */
+export function createPerson(view, boat, rudder, look, rodLook = null) {
   const { bones, skeleton } = createSkeleton();
   const cover = { value: new THREE.Vector2(0.3, SIZE) };
   const material = createSolidMaterial(view.shared, { defines: { PERSON: '', RIGGED: '', DRY: '', LIVE: '0.6', SHADED: '' }, uniforms: { uAbsorption: view.absorption, uCover: cover } });
@@ -42,6 +43,15 @@ export function createPerson(view, boat, rudder, look) {
 
   const solid = createSolidMaterial(view.shared, { defines: { DRY: '', SHADED: '' }, uniforms: { uAbsorption: view.absorption } });
   const rod = createRod(solid, null, null);
+  let held = null;
+  let heldId = null;
+  function equip(id) {
+    if (heldId === id) return;
+    heldId = id;
+    held?.dispose();
+    held = id ? createGear(id, { shared: view.shared, absorption: view.absorption, sharp: 0.5, detail: 0.3 }) : null;
+    rod.equip(held);
+  }
   const tackle = new THREE.Group();
   tackle.scale.setScalar(SIZE);
   tackle.add(rod.pivot);
@@ -243,7 +253,8 @@ export function createPerson(view, boat, rudder, look) {
     arm.R = s.role === ROLE.hold ? 0 : smooth(0, 0.3, rodK);
     limbs.armR(contact, pole, handTurn, arm.R);
     // Mano izquierda: pinza el pomo de la manivela y da vueltas con él.
-    contact.set(CRANK.x + CRANK.knob - 0.004, CRANK.y + Math.cos(s.crank) * CRANK.arm, REEL_Z + Math.sin(s.crank) * CRANK.arm).applyMatrix4(pivot.matrixWorld);
+    const at = rod.crankAt;
+    contact.set(at.x + at.knob - 0.004, at.y + Math.cos(s.crank) * at.arm, at.z + Math.sin(s.crank) * at.arm).applyMatrix4(pivot.matrixWorld);
     fingers.set(-0.25, -0.35, 1).applyQuaternion(rootTurn).normalize();
     palm.set(-1, -0.15, -0.2).applyQuaternion(rootTurn).normalize();
     faceHand(1, fingers, palm, handTurn);
@@ -438,7 +449,7 @@ export function createPerson(view, boat, rudder, look) {
     get visible() { return root.visible; },
     /** Cuánto está arrodillado, 0..1. */
     get crouch() { return kneel; },
-    wear,
+    wear, equip,
     /** Punto del mundo sobre la cabeza. */
     top: (out) => bones.head.localToWorld(out.set(0, 0.36, 0)),
     /** Centro del pecho, para la cámara. */
@@ -502,10 +513,12 @@ export function createPerson(view, boat, rudder, look) {
       cord.mesh.geometry.dispose();
       cord.mesh.material.dispose();
       prey.dispose();
+      equip(null);
       rod.pivot.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
     },
   };
   wear(look);
+  equip(rodLook);
   return person;
 }
 const NONE = Object.freeze({ kneel: 0, low: 0, near: 1, grip: 0, free: -1, done: false });

@@ -2,6 +2,7 @@
 // botón, y emite eventos que cámara, sonido y efectos interpretan.
 //
 // ready -> charge -> swing -> flight -> wait -> bite -> hooked -> landed | broken -> ready
+import { effectsOf } from '../rods/effects.js';
 import { FishAI } from './FishAI.js';
 import { FishLanding } from './FishLanding.js';
 import { FishingLinePhysics } from './FishingLinePhysics.js';
@@ -15,7 +16,10 @@ export class FishingSystem {
    * water(x, z): altura del agua · inside(x, z, margen): dentro de la zona de pesca.
    * speciesAt(x, z): especies que pican ahí; sin ella, todas. Es donde se enchufarán los bancos del mapa.
    */
-  constructor({ water, inside, emit, random = Math.random, speciesAt, patience, predator }) {
+  constructor({ water, inside, emit, random = Math.random, speciesAt, patience, predator, night, mangrove }) {
+    this.rod = effectsOf(null); // lo que cambia la caña en uso
+    this.night = night;       // () => ¿es de noche?
+    this.mangrove = mangrove; // (x, z) => ¿hay manglar cerca?
     this.predator = predator; // () => depredador que ronda, o null: con él no se pesca
     this.stealIn = null;      // s hasta que se lleva la carnada o el pez
     this.stolen = false;
@@ -51,7 +55,7 @@ export class FishingSystem {
   get vigor() { return this.catch ? this.catch.species.speed * this.catch.species.strength : 1; }
 
   /** s para apretar tras la picada. */
-  get reaction() { return clamp(BITE.react / this.vigor, ...BITE.reactRange); }
+  get reaction() { return clamp(BITE.react / this.vigor, ...BITE.reactRange) * this.rod.react(this.night?.() ?? false); }
 
   /** s que aguanta el sedal sin que se recoja. */
   get runOut() { return LINE.runOut / this.vigor; }
@@ -124,7 +128,7 @@ export class FishingSystem {
   }
 
   launch(tip) {
-    let distance = CAST.minDistance + (CAST.maxDistance - CAST.minDistance) * this.power;
+    let distance = CAST.minDistance + (CAST.maxDistance * this.rod.cast - CAST.minDistance) * this.power;
     // Acorta el lance si se sale de la zona, en vez de rechazarlo.
     while (distance > 1.4 && !this.inside(tip.x + this.aim.x * distance, tip.z + this.aim.z * distance, CAST.overshoot)) distance -= 0.25;
     const x = tip.x + this.aim.x * distance;
@@ -173,7 +177,7 @@ export class FishingSystem {
         step(lure, { slack: 0.02 });
         if (lure.y <= this.water(lure.x, lure.z) && this.velocity.y < 0) {
           this.biteIn = BITE.minWait + this.random() * (BITE.maxWait - BITE.minWait);
-          this.biteIn *= this.patience?.(lure.x, lure.z) ?? 1;
+          this.biteIn *= (this.patience?.(lure.x, lure.z) ?? 1) * this.rod.wait(this.mangrove?.(lure.x, lure.z) ?? false);
           this.catch = pickCatch(this.random, this.speciesAt?.(lure.x, lure.z));
           this.emit('splash', { x: lure.x, z: lure.z, strength: 0.7 });
           this.enter('wait');
@@ -187,8 +191,9 @@ export class FishingSystem {
         const distance = Math.hypot(dx, dz);
         this.reeling = this.held;
         if (this.held) {
-          lure.x += (dx / distance) * LINE.lureReelSpeed * dt;
-          lure.z += (dz / distance) * LINE.lureReelSpeed * dt;
+          const pace = LINE.lureReelSpeed * this.rod.reel * dt;
+          lure.x += (dx / distance) * pace;
+          lure.z += (dz / distance) * pace;
         }
         lure.y = this.water(lure.x, lure.z) + 0.004;
         step(lure, { slack: this.held ? 0.004 : 0.05, taut: this.held ? 0.15 : 0 });
@@ -206,8 +211,9 @@ export class FishingSystem {
           line.reset(tip, LINE.dangle);
           this.enter('ready');
         } else if (this.biteIn <= 0 && distance > 1.6) {
-          fish.hook(lure.x, lure.z, tip, this.bearing, this.catch.species);
+          fish.hook(lure.x, lure.z, tip, this.bearing, { ...this.catch.species, tire: this.catch.species.tire * this.rod.tire(this.catch) });
           line.tension = 0.45;
+          line.limit = 0;
           this.idle = 0;
           this.emit('bite', { x: lure.x, z: lure.z });
           this.emit('splash', { x: lure.x, z: lure.z, strength: 1 });
@@ -220,20 +226,22 @@ export class FishingSystem {
         fish.update(dt, tip, 0, (x, z) => this.inside(x, z, CAST.overshoot));
         this.follow(dt);
         step(lure, { slack: 0, taut: 0.9 });
-        if (this.held && this.clock >= BITE.hookTime) this.enter('hooked');
+        if (this.held && this.clock >= BITE.hookTime * this.rod.hook) this.enter('hooked');
         else if (this.clock >= this.reaction) this.snap(tip, 'late');
         break;
 
       case 'hooked': {
         this.reeling = this.held;
-        fish.update(dt, tip, this.held ? line.reelSpeed(fish.pull) : 0, (x, z) => this.inside(x, z, CAST.overshoot));
+        fish.update(dt, tip, this.held ? line.reelSpeed(fish.pull) * this.rod.reel : 0, (x, z) => this.inside(x, z, CAST.overshoot));
         this.follow(dt);
         if (this.hunted(dt, 2, 5)) {
           this.steal(tip, true);
           break;
         }
         this.idle = Math.max(0, this.idle + (this.held ? -3 : 1) * dt);
-        const snapped = line.strain(dt, fish.pull, this.held);
+        const snapped = line.strain(dt, fish.pull, this.held, this.rod.tension(this.catch, fish.pull), this.rod.grace);
+        if (!snapped && line.limit > 0 && !this.warned) this.emit('limit', {});
+        this.warned = line.limit > 0;
         const loose = 1 - clamp(line.tension / 0.45, 0, 1);
         step(lure, { slack: 0.07 * loose * loose, taut: clamp((line.tension - 0.25) / 0.4, 0, 1) });
         if (snapped) this.snap(tip, 'tension');

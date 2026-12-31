@@ -4,7 +4,6 @@ export const BURN = 0.8;           // litros por kilómetro recorrido, a cualqui
 export const PRICE = 700;          // colones por litro, antes de regatear
 export const LOW = 4;              // litros: el pelícano avisa
 export const ROWING = 0.16;        // fuerza del barco sin gasolina: a remo
-export const SKIN_PRICE = 200000;  // colones de cada skin del barco
 const SCALE = 10;                  // valor de un pez corriente, en pasos de COLONES
 export const COLONES = 350;        // colones de cada paso: los pagos son múltiplos. También convierte las monedas de partidas antiguas
 

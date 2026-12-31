@@ -1,6 +1,7 @@
 // Árboles de la orilla: almendros, palmeras de coco, mangle y matorral. Una malla cercana y otra lejana de cada uno,
 // repartidas en la gráfica por instancias; de lejos, la textura de copas del terreno hace el resto.
 import * as THREE from '../three.js';
+import { reorderGeometry } from '../visual/reorder.js';
 import { passMode } from '../visual/solidMaterial.js';
 import { surface } from '../visual/geometry.js';
 import { COMMON_GLSL } from '../visual/shared.js';
@@ -294,10 +295,12 @@ export function createFoliage(trees, shared, canopy) {
       dummy.updateMatrix();
       t.matrix = dummy.matrix.clone();
     }
+    const lists = { near: [], far: [] }; // los que tocan por distancia; se dibujan solo los que entran en la vista
     const mesh = (near, count) => {
-      const m = new THREE.InstancedMesh(build(near), material, Math.max(1, count));
+      const m = new THREE.InstancedMesh(reorderGeometry(build(near)), material, Math.max(1, count));
       m.frustumCulled = false;
       m.count = 0;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       group.add(m);
       return m;
     };
@@ -305,27 +308,66 @@ export function createFoliage(trees, shared, canopy) {
     const far = mesh(false, Math.min(MAX, mine.length));
     far.layers.enable(REFLECTED);
     near.layers.enable(REFLECTED);
-    return { mine, near, far };
+    return { mine, near, far, lists };
   });
   let last = null;
+  let stale = true;
+  const eye = { x: 1e9, z: 0, turn: new THREE.Quaternion(), lens: 0 };
+  const sides = [new THREE.Vector3(), new THREE.Vector3()]; // bordes izquierdo y derecho de la vista, hacia dentro
+
+  /** Escribe en la malla los árboles de la lista que asoman en la vista o en su reflejo en el agua. */
+  function fill(mesh, list, { x: ex, y: ey, z: ez }) {
+    let n = 0;
+    for (const t of list) {
+      const [dx, dy, dz] = [t.x - ex, t.y - ey, t.z - ez];
+      const [mx, my] = [dx, t.y + ey]; // visto desde la cámara reflejada, con la vertical al revés
+      const room = 2.6 * t.size + 0.6 + 0.09 * Math.hypot(dx, dz); // copa, más lo que la vista puede girar antes del próximo reparto
+      let direct = true;
+      let mirrored = true;
+      for (const s of sides) {
+        if (dx * s.x + dy * s.y + dz * s.z < -room) direct = false;
+        if (mx * s.x - my * s.y + dz * s.z < -room) mirrored = false;
+      }
+      if (direct || mirrored) t.matrix.toArray(mesh.instanceMatrix.array, 16 * n++);
+    }
+    mesh.count = n;
+    mesh.visible = n > 0;
+    mesh.instanceMatrix.clearUpdateRanges();
+    mesh.instanceMatrix.addUpdateRange(0, n * 16);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
   return {
     group,
     /** Reparte entre cerca y lejos según dónde está el barco. visible(árbol): expansión desbloqueada. */
     update(x, z, [near, far], visible, force = false) {
       if (!force && last && Math.hypot(x - last.x, z - last.z) < 1.5) return;
       last = { x, z };
+      stale = true;
       for (const kind of kinds) {
-        let a = 0;
-        let b = 0;
+        const { near: close, far: away } = kind.lists;
+        close.length = away.length = 0;
         for (const t of kind.mine) { // un islote se dibuja aunque esté lejos: pelado no se reconoce
           const d = Math.hypot(t.x - x, t.z - z);
           if (d > (t.landmark ? 190 : t.kind === 'bush' ? far * 0.65 : far) || !visible(t)) continue;
-          if (d < near && a < kind.near.instanceMatrix.count) kind.near.setMatrixAt(a++, t.matrix);
-          else if (b < kind.far.instanceMatrix.count) kind.far.setMatrixAt(b++, t.matrix);
+          if (d < near && close.length < kind.near.instanceMatrix.count) close.push(t);
+          else if (away.length < kind.far.instanceMatrix.count) away.push(t);
         }
-        kind.near.count = a;
-        kind.far.count = b;
-        kind.near.instanceMatrix.needsUpdate = kind.far.instanceMatrix.needsUpdate = true;
+      }
+    },
+    /** Una vez por fotograma, con la cámara colocada. Solo vuelve a repartir si se ha movido lo bastante. */
+    aim(camera) {
+      const { position, quaternion } = camera;
+      const lens = camera.fov * camera.aspect;
+      if (!stale && Math.hypot(position.x - eye.x, position.z - eye.z) < 0.5 && eye.turn.angleTo(quaternion) < 0.06 && Math.abs(lens - eye.lens) < 1) return;
+      stale = false;
+      Object.assign(eye, { x: position.x, z: position.z, lens });
+      eye.turn.copy(quaternion);
+      const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+      sides[0].set(Math.cos(half), 0, -Math.sin(half)).applyQuaternion(quaternion);
+      sides[1].set(-Math.cos(half), 0, -Math.sin(half)).applyQuaternion(quaternion);
+      for (const { near, far, lists } of kinds) {
+        fill(near, lists.near, position);
+        fill(far, lists.far, position);
       }
     },
   };

@@ -1,6 +1,7 @@
 // Une el modo pesca: entrada, cámara, simulación, dibujo, sonido e interfaz.
 import { kilos as formatKilos } from '../format.js';
 import { waveHeight } from '../visual/waves.js';
+import { effectsOf } from '../rods/effects.js';
 import { FishingSystem } from './FishingSystem.js';
 import { LANDING } from './settings.js';
 import { createHud } from './hud.js';
@@ -15,7 +16,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** canvas y elementos del HUD · rig: CameraController · view: capa visual del barco · sound: src/audio.
- * waters: zona navegable, { fishable(x, z, margen), speciesAt?, patience?, predator? }.
+ * waters: zona navegable, { fishable(x, z, margen), speciesAt?, patience?, predator?, night?, mangrove? }.
  * hands: las manos ya descargadas (loadHands).
  * onCatch(captura): se llama una vez por pez sacado y devuelve una línea para su ficha. */
 export function createFishingMode({ canvas, hud: elements, rig, view, sound, waters, hands, onCatch = () => '' }) {
@@ -39,6 +40,10 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
     bite() {
       rig.shake(0.55);
       hud.say(`¡Ha picado! ${touching ? 'Mantén el dedo' : 'Mantén clic'} ya`, system.reaction);
+    },
+    limit() { // solo con una caña que avisa
+      rig.shake(0.3);
+      hud.say(`¡${touching ? 'Levanta el dedo' : 'Suelta el clic'}! La caña está al límite`, 0.9);
     },
     snap({ x, z, why }) {
       rig.shake(0.6);
@@ -74,7 +79,7 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
       sound.drip();
     },
   };
-  const system = new FishingSystem({ water, inside: waters.fishable, speciesAt: waters.speciesAt, patience: waters.patience, predator: waters.predator, emit: (name, data) => events[name](data) });
+  const system = new FishingSystem({ water, inside: waters.fishable, speciesAt: waters.speciesAt, patience: waters.patience, predator: waters.predator, night: waters.night, mangrove: waters.mangrove, emit: (name, data) => events[name](data) });
   const scene = createFishingView(view, system.line.count, hands);
 
   function toggle() {
@@ -168,6 +173,11 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
       return scene.report(out);
     },
     get phase() { return system.phase; },
+    /** Cambia de caña: su aspecto y lo que hace. id: src/rods/list.js, o null. */
+    equip(id) {
+      system.rod = effectsOf(id);
+      scene.equip(id);
+    },
     /** Piel y manga de las manos en primera persona. */
     dress: scene.dress,
     useTouchHelp() {

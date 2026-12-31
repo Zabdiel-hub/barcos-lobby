@@ -1,6 +1,7 @@
 // Acabado de los seres vivos (animales, peces y personas): sombra suave propia y contorno fino.
 // La luz de borde está en solidMaterial.js, con el define LIVE.
 import * as THREE from '../three.js';
+import { follow } from './lean.js';
 import { createTarget } from './pass.js';
 import { passMode } from './solidMaterial.js';
 
@@ -10,9 +11,11 @@ export const LIVING = {
   shadowSize: 384, // px de lado del mapa de sombra: más pequeño, más difusa
 };
 export const CASTERS = 3; // capa de los que dan sombra
+export const DRY = 4;     // capa de lo que se refleja pero no toca el agua
 
-/** Contorno: la misma malla, algo inflada y vista por dentro. cap: grosor máximo en unidades del mundo. */
-export function addOutline(mesh, cap) {
+/** Contorno: la misma malla, algo inflada y vista por dentro. cap: grosor máximo en unidades del mundo.
+ * cell: con él, la silueta sale de una malla más ligera (lean.js). */
+export function addOutline(mesh, cap, cell = 0) {
   if (!LIVING.outline) return null;
   const { material, geometry } = mesh;
   const ink = new THREE.ShaderMaterial({
@@ -30,11 +33,25 @@ export function addOutline(mesh, cap) {
     line.bind(mesh.skeleton, mesh.bindMatrix);
   } else line = new THREE.Mesh(geometry, ink);
   line.frustumCulled = false;
+  if (cell) follow(line, mesh, cell);
   mesh.add(line);
   return line;
 }
 
-export const castsShadow = (mesh) => mesh.layers.enable(CASTERS);
+/** cell: m entre vértices de la malla que da la sombra (lean.js); 0, la misma que se ve. */
+export function castsShadow(mesh, cell = 0) {
+  if (!cell) return void mesh.layers.enable(CASTERS);
+  const caster = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, mesh.material) : new THREE.Mesh(mesh.geometry, mesh.material);
+  if (mesh.isSkinnedMesh) {
+    caster.bindMode = mesh.bindMode;
+    caster.bind(mesh.skeleton, mesh.bindMatrix);
+  }
+  follow(caster, mesh, cell);
+  Object.defineProperty(caster, 'material', { get: () => mesh.material, set() {} });
+  caster.layers.set(CASTERS);
+  caster.frustumCulled = false;
+  mesh.add(caster);
+}
 
 /** Mapa de sombra pequeño que sigue a lo que se está mirando: el barco, las manos o la ballena. */
 export function createSoftShadow(renderer, shared) {

@@ -6,16 +6,21 @@ import { PALETTE as C } from '../../visual/settings.js';
 import { KIND } from '../../visual/solidMaterial.js';
 import { ROD } from '../settings.js';
 import { castsShadow } from '../../visual/living.js';
+import { ROWS } from '../../rods/finish.js';
 import { CRANK, ELBOW as ELBOWS, REEL_Z } from './grip.js';
 import { createHand, dressHand } from './hands.js';
 
 const RINGS = 48;
 const SIDES = 14;
+const POINTS = 7;                                    // puntos del sedal a lo largo de la caña, tenga las anillas que tenga
+const MOST = 9;                                      // anillas de la que más lleva
 const BASE = 0.13;                                   // donde el blank sale de la empuñadura
 const GUIDES = [0.2, 0.38, 0.54, 0.68, 0.8, 0.91, 1]; // fracción del blank
 
-const radiusAt = (t) => 0.0052 * (1 - t) + 0.0011;
+const NOTHING = new THREE.BufferGeometry();
 const guideDrop = (t) => 0.022 * (1 - t) ** 1.4 + 0.004;
+
+export { buildBlank };
 
 function buildHandle() {
   const { add, build } = createBuilder();
@@ -76,30 +81,31 @@ function buildCrank() { // gira alrededor de X; pomo a distancia `arm`
   return build();
 }
 
-/** Tubo cuyos anillos se recolocan en cada fotograma. */
-function createBlank(material) {
-  const count = (RINGS + 1) * SIDES;
+/** Tubo cuyos anillos se recolocan en cada fotograma. painted: con costura, para llevar un dibujo (src/rods). */
+function buildBlank(painted = false, glow = false) {
+  const across = painted ? SIDES + 5 : SIDES;
+  const count = (RINGS + 1) * across;
   const { add, build } = createBuilder();
-  const shell = new THREE.CylinderGeometry(1, 1, 1, SIDES, RINGS, true);
   const flat = new THREE.BufferGeometry();
   const index = [];
-  for (let i = 0; i < RINGS; i++) for (let j = 0; j < SIDES; j++) {
-    const a = i * SIDES + j;
-    const b = i * SIDES + ((j + 1) % SIDES);
-    index.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
+  for (let i = 0; i < RINGS; i++) for (let j = 0; j < (painted ? across - 1 : across); j++) {
+    const a = i * across + j;
+    const b = i * across + ((j + 1) % across);
+    index.push(a, b, a + across, b, b + across, a + across);
   }
-  shell.dispose();
   flat.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3));
   flat.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3));
-  flat.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(count * 2), 2));
+  const uv = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) uv.set([(i % across) / (across - 1), Math.floor(i / across) / RINGS], i * 2);
+  flat.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   flat.setIndex(index);
-  add(flat, { color: C.blank, kind: KIND.gloss });
+  add(flat, painted
+    ? { kind: KIND.gloss, decal: (u, v) => [v, (0.02 + 0.96 * u) / ROWS], glow: glow ? (x, y, z, u, v) => 5.5 * Math.max(0, v - 0.8) : 0 }
+    : { color: C.blank, kind: KIND.gloss });
   const geometry = build();
   geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
   geometry.attributes.normal.setUsage(THREE.DynamicDrawUsage);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  return mesh;
+  return geometry;
 }
 
 function buildGuide() { // anilla unitaria con pie, colgando hacia -Z
@@ -121,25 +127,30 @@ const ELBOW = { right: new THREE.Vector3(...ELBOWS.right), left: new THREE.Vecto
 const AXES = new THREE.Matrix4().makeRotationX(Math.PI / 2); // del modelo de las manos (caña a -Z) a la caña (+Y)
 const AXES_BACK = AXES.clone().invert();
 
+/** La caña clásica, con las mismas piezas que describe heldParts (src/rods/model.js). */
+const classic = () => ({
+  still: [buildHandle()], rotor: buildRotor(), rotorAt: [0, 0, REEL_Z], axis: 'y', crank: buildCrank(), crankAt: { ...CRANK, z: REEL_Z },
+  guide: buildGuide(), wrap: buildWrap(), blank: buildBlank(), base: BASE, length: ROD.length, bend: 1, side: -1, guides: GUIDES, thick: 0.0063, thin: 0.0011,
+});
+
 /** hands: las de primera persona, o null: la caña de otro jugador, cuyas manos lleva su personaje. */
 export function createRod(material, handMaterial, hands) {
   const pivot = new THREE.Group();
   pivot.rotation.order = 'YXZ';
-  const blank = createBlank(material);
-  const guides = new THREE.InstancedMesh(buildGuide(), material, GUIDES.length);
-  guides.frustumCulled = false;
-  const crank = new THREE.Mesh(buildCrank(), material);
-  crank.position.set(CRANK.x, CRANK.y, REEL_Z);
-  const rotor = new THREE.Mesh(buildRotor(), material);
-  rotor.position.z = REEL_Z;
-  const wraps = new THREE.InstancedMesh(buildWrap(), material, GUIDES.length);
-  wraps.frustumCulled = false;
+  const plain = classic();
+  let gear = plain;
+  const blank = new THREE.Mesh(plain.blank, material);
+  const guides = new THREE.InstancedMesh(plain.guide, material, MOST);
+  const crank = new THREE.Mesh(plain.crank, material);
+  const rotor = new THREE.Mesh(plain.rotor, material);
+  const wraps = new THREE.InstancedMesh(plain.wrap, material, MOST);
+  for (const part of [blank, guides, wraps]) part.frustumCulled = false;
   const [right, left] = (hands ?? []).map((hand) => createHand(hand, handMaterial));
   right?.mesh.matrix.copy(right.seat);
-  const handle = new THREE.Mesh(buildHandle(), material);
-  pivot.add(handle, rotor, crank, blank, guides, wraps);
+  const [handle, ...extras] = Array.from({ length: 3 }, (_, i) => new THREE.Mesh(plain.still[i] ?? NOTHING, material));
+  pivot.add(handle, ...extras, rotor, crank, blank, guides, wraps);
   if (hands) pivot.add(right.mesh, left.mesh);
-  for (const mesh of [handle, rotor, crank]) mesh.traverse(castsShadow);
+  for (const mesh of [handle, ...extras, rotor, crank]) castsShadow(mesh, 0.004);
   const elbow = new THREE.Vector3();
   const unturn = new THREE.Quaternion();
   const wobble = new THREE.Matrix4();
@@ -165,9 +176,30 @@ export function createRod(material, handMaterial, hands) {
     return out.set(bend.x * s, Math.cos(angle), bend.z * s);
   }
 
-  const tackle = [handle, rotor, crank, blank, guides, wraps];
+  const tackle = [handle, ...extras, rotor, crank, blank, guides, wraps];
+  const radiusAt = (t) => gear.thin + (gear.thick - gear.thin) * (1 - t);
+
+  /** next: piezas de src/rods/gear.js con su material, o null: la clásica. No libera las anteriores. */
+  function equip(next) {
+    gear = next ?? plain;
+    const skin = next?.material ?? material;
+    [handle, ...extras].forEach((mesh, i) => { mesh.geometry = gear.still[i] ?? NOTHING; });
+    rotor.geometry = gear.rotor;
+    rotor.position.set(...gear.rotorAt);
+    rotor.rotation.set(0, 0, 0);
+    crank.geometry = gear.crank;
+    crank.position.set(gear.crankAt.x, gear.crankAt.y, gear.crankAt.z);
+    blank.geometry = gear.blank;
+    guides.geometry = gear.guide;
+    wraps.geometry = gear.wrap;
+    guides.count = wraps.count = gear.guides.length;
+    for (const part of tackle) part.material = skin;
+  }
+  equip(null);
   return {
-    pivot,
+    pivot, equip,
+    /** Dónde está el pomo de la manivela: { x, y, z, arm, knob }. */
+    get crankAt() { return gear.crankAt; },
     /** Suelta la caña: solo quedan las manos, en ejes de cámara. on = false: vuelve a tenerla. */
     letGo(on) {
       for (const part of tackle) part.visible = !on;
@@ -192,7 +224,7 @@ export function createRod(material, handMaterial, hands) {
     },
     exposed: hands ? [handle, right.mesh, left.mesh] : [handle], // donde salpica la lluvia
     /** Puntos del sedal pegados a la caña: bobina, anillas y punta. */
-    path: Array.from({ length: GUIDES.length + 1 }, () => new THREE.Vector3()),
+    path: Array.from({ length: POINTS + 1 }, () => new THREE.Vector3()),
     tip: new THREE.Vector3(),
 
     /**
@@ -203,7 +235,7 @@ export function createRod(material, handMaterial, hands) {
     update(dt, pull, force, swing, crankAngle, effort) {
       // El sedal tira de la punta solo en perpendicular a la caña.
       point.copy(pull).applyQuaternion(pivot.getWorldQuaternion(quaternion).invert());
-      const target = force * ROD.maxBend;
+      const target = force * ROD.maxBend * gear.bend;
       bend.x -= swing.yaw * 0.5;
       bend.z -= swing.pitch * 0.5;
       const steps = Math.max(1, Math.ceil(dt / 0.004));
@@ -221,21 +253,24 @@ export function createRod(material, handMaterial, hands) {
       }
 
       const { position, normal } = blank.geometry.attributes;
-      const segment = ROD.length / RINGS;
-      centers[0].set(0, BASE, 0);
+      const segment = gear.length / RINGS;
+      const across = position.count / (RINGS + 1);
+      const around = gear === plain ? across : across - 1;
+      centers[0].set(0, gear.base, 0);
       for (let i = 0; i <= RINGS; i++) {
         const t = i / RINGS;
         if (i > 0) centers[i].copy(centers[i - 1]).addScaledVector(directionAt(t - 0.5 / RINGS, direction), segment);
         directionAt(t, direction);
         side.set(1, 0, 0).addScaledVector(direction, -direction.x).normalize();
         up.crossVectors(side, direction);
-        for (let j = 0; j < SIDES; j++) {
-          const a = (j / SIDES) * Math.PI * 2;
-          const o = i * SIDES + j;
+        const round = radiusAt(t);
+        for (let j = 0; j < across; j++) {
+          const a = (j / around) * Math.PI * 2;
+          const o = i * across + j;
           const nx = side.x * Math.cos(a) + up.x * Math.sin(a);
           const ny = side.y * Math.cos(a) + up.y * Math.sin(a);
           const nz = side.z * Math.cos(a) + up.z * Math.sin(a);
-          const r = radiusAt(t);
+          const r = gear.hex && j % 3 === 0 ? round * 1.1 : round; // bambú: seis cantos
           normal.setXYZ(o, nx, ny, nz);
           position.setXYZ(o, centers[i].x + nx * r, centers[i].y + ny * r, centers[i].z + nz * r);
         }
@@ -244,20 +279,33 @@ export function createRod(material, handMaterial, hands) {
 
       pivot.updateMatrixWorld();
       const spin = crankAngle * 2.3;
-      rotor.rotation.y = spin;
-      this.path[0].set(Math.cos(spin) * 0.0268, 0.05, REEL_Z - Math.sin(spin) * 0.0268).applyMatrix4(pivot.matrixWorld); // sale del guiahílos
-      GUIDES.forEach((t, i) => {
+      rotor.rotation[gear.axis] = spin;
+      if (gear.axis === 'y') { // sale del guiahílos, que da vueltas
+        const wide = gear.crankAt.arm / CRANK.arm;
+        this.path[0].set(Math.cos(spin) * 0.0268 * wide, 0.05 * wide, gear.rotorAt[2] - Math.sin(spin) * 0.0268 * wide);
+      } else this.path[0].set(0, gear.rotorAt[1] + 0.03, gear.rotorAt[2]);
+      this.path[0].applyMatrix4(pivot.matrixWorld);
+      const last = gear.guides.length - 1;
+      gear.guides.forEach((t, i) => {
         const c = centers[Math.round(t * RINGS)];
         directionAt(t, direction);
         quaternion.setFromUnitVectors(Y, direction);
         const drop = guideDrop(t);
-        guides.setMatrixAt(i, matrix.compose(c, quaternion, size.setScalar(drop * 1.3)));
+        guides.setMatrixAt(i, matrix.compose(c, quaternion, size.setScalar(gear.rollers ? (0.021 - 0.006 * t) : drop * 1.3)));
         const wide = radiusAt(t) * 1.05;
         wraps.setMatrixAt(i, matrix.compose(point.copy(c).addScaledVector(direction, -drop * 0.8), quaternion, size.set(wide, 0.014 + drop * 0.5, wide)));
-        this.path[i + 1].set(0, 0, -drop * 0.8).applyQuaternion(quaternion).add(c).applyMatrix4(pivot.matrixWorld);
       });
+      // El sedal toca las anillas; si no hay justo siete, se reparte entre ellas.
+      for (let i = 0; i < POINTS; i++) {
+        const at = (i * last) / (POINTS - 1);
+        const k = Math.floor(at);
+        const t = gear.guides[k] + ((gear.guides[k + 1] ?? 1) - gear.guides[k]) * (at - k);
+        directionAt(t, direction);
+        quaternion.setFromUnitVectors(Y, direction);
+        this.path[i + 1].set(0, 0, gear.side * guideDrop(t) * 0.8).applyQuaternion(quaternion).add(centers[Math.round(t * RINGS)]).applyMatrix4(pivot.matrixWorld);
+      }
       guides.instanceMatrix.needsUpdate = wraps.instanceMatrix.needsUpdate = true;
-      this.tip.copy(this.path[GUIDES.length]);
+      this.tip.copy(this.path[POINTS]);
 
       crank.rotation.x = crankAngle;
       if (!hands) return;
@@ -266,7 +314,8 @@ export function createRod(material, handMaterial, hands) {
       const s = Math.sin(turn);
       const c = Math.cos(turn);
       wobble.makeRotationFromEuler(euler.set(0.13 * c - 0.03, 0.1 * s, 0.09 * c)).premultiply(AXES).multiply(AXES_BACK);
-      left.mesh.matrix.makeTranslation(CRANK.x + CRANK.knob, CRANK.y + Math.cos(crankAngle) * CRANK.arm, REEL_Z + Math.sin(crankAngle) * CRANK.arm)
+      const at = gear.crankAt;
+      left.mesh.matrix.makeTranslation(at.x + at.knob, at.y + Math.cos(crankAngle) * at.arm, at.z + Math.sin(crankAngle) * at.arm)
         .multiply(wobble).multiply(left.seat);
       left.mesh.matrixWorldNeedsUpdate = true;
       const degree = Math.PI / 180;

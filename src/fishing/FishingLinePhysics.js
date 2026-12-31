@@ -11,6 +11,7 @@ export class FishingLinePhysics {
     this.positions = new Float32Array(count * 3);
     this.previous = new Float32Array(count * 3);
     this.tension = 0;
+    this.limit = 0; // s al límite
     this.length = LINE.dangle;
     this.time = 0;
   }
@@ -23,7 +24,7 @@ export class FishingLinePhysics {
       this.positions[o + 2] = this.previous[o + 2] = from.z;
     }
     this.length = length;
-    this.tension = 0;
+    this.tension = this.limit = 0;
   }
 
   end(out) {
@@ -34,10 +35,10 @@ export class FishingLinePhysics {
     return out;
   }
 
-  /** Tensión con pez. Devuelve true si el sedal se rompe en este paso. */
-  strain(dt, pull, reeling) {
+  /** Tensión con pez. Devuelve true si el sedal se rompe en este paso. load: cuánto carga con esta caña (1, la clásica) · grace: s que aguanta al límite. */
+  strain(dt, pull, reeling, load = 1, grace = 0) {
     if (reeling) {
-      this.tension += (LINE.tensionReel + LINE.tensionPull * pull * pull) * dt;
+      this.tension += (LINE.tensionReel + LINE.tensionPull * pull * pull) * load * dt;
       // Recogiendo con el pez quieto la carga tiende a un nivel seguro.
       const calm = 0.35 + 0.65 * pull;
       if (this.tension > calm) this.tension += (calm - this.tension) * (1 - pull) * 1.2 * dt;
@@ -46,7 +47,13 @@ export class FishingLinePhysics {
       this.tension += (slack - this.tension) * (1 - Math.exp(-LINE.relax * dt));
     }
     this.tension = Math.max(0, this.tension);
-    return this.tension >= 1;
+    if (this.tension < 1) {
+      this.limit = Math.max(0, this.limit - dt);
+      return false;
+    }
+    this.tension = Math.min(this.tension, 1.05);
+    this.limit += dt;
+    return this.limit > grace;
   }
 
   /** Velocidad a la que recoger arrastra al pez: casi nula mientras esprinta. */

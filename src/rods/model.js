@@ -1,12 +1,22 @@
 // Modelos de caña y carrete. Eje +Y hacia la punta, +Z arriba; el pie del carrete, en y = 0. Metros reales.
 // Cuatro tipos: spinning (carrete colgando), surf (de playa), casting (carrete bajo encima) y trolling (curricán).
 import * as THREE from '../three.js';
-import { createBuilder, rod as cylinder, rope, surface } from '../visual/geometry.js';
+import { createBuilder, rod, rope as cord, surface as sheet } from '../visual/geometry.js';
 import { castsShadow } from '../visual/living.js';
 import { KIND } from '../visual/solidMaterial.js';
 import { strip } from './finish.js';
 
 const TAU = Math.PI * 2;
+
+// Finura de las piezas: 1 en los retratos; en la mano, menos lados, que a ese tamaño no se distinguen.
+let fine = 1;
+const few = (count, least = 5) => Math.max(Math.min(least, count), Math.round(count * fine));
+const revolve = (points, sides) => new THREE.LatheGeometry(points, few(sides, 10));
+const torus = (r, thick, around, along) => new THREE.TorusGeometry(r, thick, few(around, 4), few(along, 14));
+const sphere = (r, a, b) => new THREE.SphereGeometry(r, few(a, 8), few(b, 6));
+const cylinder = (from, to, r, sides) => rod(from, to, r, few(sides, 4));
+const rope = (points, r, steps, sides) => cord(points, r, few(steps, 6), few(sides, 5));
+const surface = (nu, nv, point) => sheet(few(nu, 10), nv > 60 ? Math.round(nv * Math.max(fine, 0.5)) : few(nv, Math.min(nv, 8)), point);
 
 const SHAPES = {
   spinning: { base: 0.13, length: 1.75, thick: 0.0052, thin: 0.0011, guides: [0.2, 0.38, 0.54, 0.68, 0.8, 0.91, 1], ring: 1, side: -1 },
@@ -20,16 +30,16 @@ const KINDS = { eva: KIND.shirt, wood: KIND.gloss, metal: KIND.metal, gloss: KIN
 function kit() {
   const { add, build } = createBuilder();
   /** Pieza torneada. points: [radio, y] · smooth: curva suave o aristas vivas. */
-  const lathe = (points, options, { smooth = true, sides = 56, x = 0, z = 0 } = {}) => {
+  const turned = (points, options, { smooth = true, sides = 56, x = 0, z = 0 } = {}) => {
     const flat = points.map(([r, y]) => new THREE.Vector2(r, y));
-    add(new THREE.LatheGeometry(smooth ? new THREE.SplineCurve(flat).getPoints(points.length * 7) : flat, sides).translate(x, 0, z), options);
+    add(revolve(smooth ? new THREE.SplineCurve(flat).getPoints(few(points.length * 7)) : flat, sides).translate(x, 0, z), options);
   };
   /** Disco o tambor alrededor del eje X. points: [radio, x]. */
   const drum = (points, options, { smooth = false, sides = 64, y = 0, z = 0 } = {}) => {
     const flat = points.map(([r, x]) => new THREE.Vector2(r, x));
-    add(new THREE.LatheGeometry(smooth ? new THREE.SplineCurve(flat).getPoints(points.length * 7) : flat, sides).rotateZ(-Math.PI / 2).translate(0, y, z), options);
+    add(revolve(smooth ? new THREE.SplineCurve(flat).getPoints(few(points.length * 7)) : flat, sides).rotateZ(-Math.PI / 2).translate(0, y, z), options);
   };
-  return { add, build, lathe, drum };
+  return { add, build, lathe: turned, drum };
 }
 const metalOf = (color) => ({ color, kind: KIND.metal });
 
@@ -59,7 +69,7 @@ function spinningHandle(look, shape, long) {
   band(lathe, long ? 0.0172 : 0.0153, back + 0.002, 0.0045, trim);
   // Portacarretes.
   lathe([[0.0127, -0.062], [0.0132, -0.05], [0.0128, 0.0], [0.0132, 0.044], [0.0134, 0.054]], seat);
-  for (let i = 0; i < 9; i++) add(new THREE.TorusGeometry(0.01305, 0.00055, 8, 56).rotateX(Math.PI / 2).translate(0, 0.020 + i * 0.0021, 0), { color: look.bodyMetal ? look.metal : '#1b1e20', kind: KIND.metal });
+  for (let i = 0; i < 9; i++) add(torus(0.01305, 0.00055, 8, 56).rotateX(Math.PI / 2).translate(0, 0.020 + i * 0.0021, 0), { color: look.bodyMetal ? look.metal : '#1b1e20', kind: KIND.metal });
   band(lathe, 0.0150, -0.067, 0.0085, trim);
   band(lathe, 0.0137, -0.056, 0.0018, metalOf(look.trim));
   band(lathe, 0.0152, 0.041, 0.0125, trim);
@@ -87,10 +97,10 @@ function castingHandle(look, shape) {
   band(lathe, 0.0148, 0.046, 0.011, trim);
   lathe([[0.0136, 0.056], [0.0140, 0.068], [0.0120, 0.092], [0.0082, shape.base], [shape.thick + 0.001, shape.base + 0.003]], cork);
   band(lathe, shape.thick + 0.0024, shape.base, 0.0035, trim);
-  for (let i = 0; i < 8; i++) add(new THREE.TorusGeometry(0.0128, 0.0005, 8, 56).rotateX(Math.PI / 2).translate(0, 0.024 + i * 0.0026, 0), { color: '#2b332e', kind: KIND.metal });
+  for (let i = 0; i < 8; i++) add(torus(0.0128, 0.0005, 8, 56).rotateX(Math.PI / 2).translate(0, 0.024 + i * 0.0026, 0), { color: '#2b332e', kind: KIND.metal });
   // Gatillo para el dedo índice.
   add(rope([[0, 0.004, -0.010], [0, -0.002, -0.0165], [0, -0.013, -0.0245], [0, -0.027, -0.0285]], 0.0036, 26, 14), seat);
-  add(new THREE.SphereGeometry(0.0039, 18, 14).translate(0, -0.0275, -0.0286), seat);
+  add(sphere(0.0039, 18, 14).translate(0, -0.0275, -0.0286), seat);
   return build();
 }
 
@@ -106,7 +116,7 @@ function trollingHandle(look, shape) {
   for (const turn of [0, Math.PI / 2]) add(new THREE.BoxGeometry(0.0345, 0.013, 0.0042).rotateY(turn).translate(0, -0.432, 0), { color: '#0a0b0c', kind: KIND.shirt });
   // Portacarretes macizo con dos tuercas.
   lathe([[0.0165, -0.112], [0.0174, -0.104], [0.0174, 0.082], [0.0165, 0.09]], gold, { smooth: false });
-  for (let i = 0; i < 14; i++) add(new THREE.TorusGeometry(0.0174, 0.0007, 8, 56).rotateX(Math.PI / 2).translate(0, 0.036 + i * 0.0026, 0), gold);
+  for (let i = 0; i < 14; i++) add(torus(0.0174, 0.0007, 8, 56).rotateX(Math.PI / 2).translate(0, 0.036 + i * 0.0026, 0), gold);
   for (const [y, h] of [[-0.062, 0.016], [0.046, 0.013], [0.062, 0.013]]) {
     band(lathe, 0.0212, y, h, gold);
     for (let i = 0; i < 22; i++) {
@@ -122,7 +132,8 @@ function trollingHandle(look, shape) {
 
 /** Carrete de bobina fija. wide: tamaño · cone: bobina larga y cónica, de lance largo. */
 function spinningReel(look, wide, cone) {
-  const { add, build, lathe } = kit();
+  const [still, spin, turn] = [kit(), kit(), kit()];
+  let { add, lathe } = still;
   const body = { color: look.body, kind: look.bodyMetal ? KIND.metal : KIND.gloss };
   const trim = metalOf(look.metal);
   const dark = { color: '#0b0c0e', kind: KIND.gloss };
@@ -145,15 +156,18 @@ function spinningReel(look, wide, cone) {
   }), body);
   for (const side of [-1, 1]) {
     const plate = [[0.0148, 0.008], [0.0152, 0.0145], [0.0136, 0.0172], [0.0085, 0.0179], [0.0001, 0.0181]].map(([r, x]) => new THREE.Vector2(r, x));
-    add(new THREE.LatheGeometry(plate, 56).rotateZ(-side * Math.PI / 2).translate(0, -0.003, Z), body);
-    add(new THREE.TorusGeometry(0.0128, 0.0008, 10, 56).rotateY(Math.PI / 2).translate(side * 0.0174, -0.003, Z), trim);
+    add(revolve(plate, 56).rotateZ(-side * Math.PI / 2).translate(0, -0.003, Z), body);
+    add(torus(0.0128, 0.0008, 10, 56).rotateY(Math.PI / 2).translate(side * 0.0174, -0.003, Z), trim);
     for (let i = 0; i < 3; i++) { // tornillos
       const a = i * TAU / 3 + 0.5;
       add(cylinder([side * 0.0172, -0.003 + Math.cos(a) * 0.0098, Z + Math.sin(a) * 0.0098], [side * 0.0185, -0.003 + Math.cos(a) * 0.0098, Z + Math.sin(a) * 0.0098], 0.0012, 12), trim);
     }
   }
   lathe([[0.0092, -0.0262], [0.0110, -0.0225], [0.0118, -0.018]], trim, at); // tapa trasera
-  // Rotor.
+  add(cylinder([-0.016, 0.004, Z], [-0.032, 0.004, Z], 0.0042, 24), trim); // eje de la manivela
+  add(cylinder([-0.0165, 0.004, Z], [-0.0205, 0.004, Z], 0.0066, 32), body);
+  // Rotor: gira con la bobina.
+  ({ add, lathe } = spin);
   lathe([[0.0125, 0.0165], [0.0190, 0.0185], [0.0216, 0.0235], [0.0220, 0.034], [0.0204, 0.0365]], body, at);
   band((p, o, s) => lathe(p, o, { ...s, ...at }), 0.0223, 0.0262, 0.0022, trim);
   for (const side of [-1, 1]) {
@@ -195,29 +209,31 @@ function spinningReel(look, wide, cone) {
   // Asa y rodillo guiahílos.
   add(rope([[-0.0285, 0.0500, Z], [-0.0262, 0.0590, Z + 0.0160], [0, 0.0655, Z + 0.0290], [0.0262, 0.0590, Z + 0.0160], [0.0285, 0.0500, Z]], 0.0010, 60, 12), trim);
   add(cylinder([0.0262, 0.0522, Z + 0.002], [0.0238, 0.0572, Z + 0.0062], 0.0026, 20), trim);
-  // Manivela a la izquierda: brazo plano, bisagra y pomo.
-  const [Y0, arm, knob] = [0.004, 0.036, -0.027];
-  const pivot = -0.034;
-  const lean = 0.9;
-  const [cy, cz] = [Math.cos(lean), Math.sin(lean)];
-  const onArm = (x, d) => [pivot + x, Y0 + cy * d, Z + cz * d];
-  add(cylinder([-0.016, Y0, Z], [pivot + 0.002, Y0, Z], 0.0042, 24), trim);
-  add(cylinder([-0.0165, Y0, Z], [-0.0205, Y0, Z], 0.0066, 32), body);
+  // Manivela a la izquierda, con el brazo hacia +Y: brazo plano, bisagra y pomo.
+  ({ add, lathe } = turn);
+  const [arm, knob] = [0.036, -0.027];
+  const onArm = (x, d) => [x, d, 0];
   add(rope([onArm(0.0008, -0.007), onArm(-0.0004, 0.006), onArm(-0.003, 0.02), onArm(-0.0025, arm)], 0.0030, 34, 16), trim);
-  add(new THREE.SphereGeometry(0.0053, 26, 18).translate(...onArm(0, 0)), trim);
+  add(sphere(0.0053, 26, 18).translate(...onArm(0, 0)), trim);
   add(cylinder(onArm(0.0008, arm), onArm(-0.011, arm), 0.0026, 18), trim);
-  const profile = [[0.0001, 0.0165], [0.0066, 0.0155], [0.0098, 0.0095], [0.0102, 0], [0.0084, -0.0095], [0.0056, -0.0165], [0.0040, -0.0185]].map(([r, x]) => new THREE.Vector2(r, x));
-  const knobGeometry = new THREE.LatheGeometry(new THREE.SplineCurve(profile).getPoints(40), 40).rotateZ(Math.PI / 2).translate(...onArm(knob, arm));
+  const profile = [[0.0001, 0.0165], [0.0066, 0.0155], [0.0098, 0.0095], [0.0102, 0], [0.0084, -0.0095], [0.0056, -0.0165], [0.0040, -0.0185]].map(([r, x]) => new THREE.Vector2(r / wide, x / wide)); // el pomo, siempre a la medida de la mano
+  const knobGeometry = revolve(new THREE.SplineCurve(profile).getPoints(few(40)), 40).rotateZ(Math.PI / 2).translate(...onArm(knob, arm));
   add(knobGeometry, { color: look.knob, kind: KINDS[look.knobKind] });
-  add(cylinder(onArm(knob - 0.0162, arm), onArm(knob - 0.0172, arm), 0.0045, 24), trim);
-  const geometry = build();
-  if (wide !== 1) geometry.translate(0, 0, 0.0135).scale(wide, wide, wide).translate(0, 0, -0.0135);
-  return geometry;
+  add(cylinder(onArm(knob - 0.0162 / wide, arm), onArm(knob - 0.0172 / wide, arm), 0.0045 / wide, 24), trim);
+  const grow = (geometry, z) => geometry.translate(0, 0, z).scale(wide, wide, wide).translate(0, 0, -z);
+  const deep = (Z + 0.0135) * wide - 0.0135;
+  return {
+    body: grow(still.build(), 0.0135),
+    rotor: spin.build().translate(0, 0, -Z).scale(wide, wide, wide), rotorAt: [0, 0, deep], axis: 'y',
+    crank: turn.build().scale(wide, wide, wide), lean: 0.9,
+    crankAt: { x: -0.034 * wide, y: 0.004 * wide, z: deep, arm: arm * wide, knob: knob * wide },
+  };
 }
 
 /** Carrete de casting de perfil bajo, encima de la caña. */
 function castingReel(look) {
-  const { add, build, drum } = kit();
+  const [still, spin, turn] = [kit(), kit(), kit()];
+  let { add, drum } = still;
   const body = { color: look.dark, kind: KIND.gloss };
   const trim = metalOf(look.metal);
   const steel = metalOf('#aeb6b8');
@@ -246,6 +262,7 @@ function castingReel(look) {
   }), body);
   add(cylinder([-0.0165, 0.0195, Z + 0.0138], [0.0165, 0.0195, Z + 0.0138], 0.0016, 14), trim);
   // Bobina con sedal trenzado.
+  ({ add, drum } = spin);
   drum([[0.0001, -0.0158], [0.0152, -0.0158], [0.0156, -0.0148], [0.0122, -0.0135], [0.0122, 0.0135], [0.0156, 0.0148], [0.0152, 0.0158], [0.0001, 0.0158]], trim, { y: 0.004, z: Z });
   add(surface(56, 110, (u, v) => {
     const a = u * TAU;
@@ -254,39 +271,45 @@ function castingReel(look) {
     return [x, 0.004 + Math.cos(a) * r, Z + Math.sin(a) * r];
   }), { color: look.line, kind: KIND.gloss });
   // Guía del hilo, delante.
-  add(new THREE.TorusGeometry(0.0033, 0.0009, 10, 28).rotateX(Math.PI / 2).translate(0, 0.0368, Z - 0.0035), steel);
+  ({ add, drum } = still);
+  add(torus(0.0033, 0.0009, 10, 28).rotateX(Math.PI / 2).translate(0, 0.0368, Z - 0.0035), steel);
   // Lado derecho: tensor, estrella del freno y manivela doble.
   const turnAt = [0.004, Z - 0.001];
   drum([[0.0001, 0.0268], [0.0125, 0.0268], [0.0118, 0.0290], [0.0001, 0.0292]], trim, { y: turnAt[0], z: turnAt[1] });
+  ({ add, drum } = turn);
   for (let i = 0; i < 5; i++) { // estrella
     const a = (i / 5) * TAU + 0.3;
-    add(rope([[0.0305, turnAt[0], turnAt[1]], [0.0318, turnAt[0] + Math.cos(a) * 0.011, turnAt[1] + Math.sin(a) * 0.011], [0.0350, turnAt[0] + Math.cos(a) * 0.0195, turnAt[1] + Math.sin(a) * 0.0195]], 0.0024, 16, 12), trim);
-    add(new THREE.SphereGeometry(0.0030, 16, 12).translate(0.0352, turnAt[0] + Math.cos(a) * 0.0198, turnAt[1] + Math.sin(a) * 0.0198), trim);
+    add(rope([[0.0305, 0, 0], [0.0318, Math.cos(a) * 0.011, Math.sin(a) * 0.011], [0.0350, Math.cos(a) * 0.0195, Math.sin(a) * 0.0195]], 0.0024, 16, 12), trim);
+    add(sphere(0.0030, 16, 12).translate(0.0352, Math.cos(a) * 0.0198, Math.sin(a) * 0.0198), trim);
   }
-  add(cylinder([0.026, ...turnAt], [0.0440, ...turnAt], 0.0036, 24), steel);
-  const lean = 0.75;
+  add(cylinder([0.026, 0, 0], [0.0440, 0, 0], 0.0036, 24), steel);
   const reach = 0.044;
-  const onArm = (x, d) => [x, turnAt[0] + Math.cos(lean) * d, turnAt[1] + Math.sin(lean) * d];
+  const onArm = (x, d) => [x, d, 0];
   add(surface(40, 20, (u, v) => { // brazo plano, algo más ancho en el centro
     const d = (v - 0.5) * 2 * (reach + 0.005);
     const w = (0.0062 - 0.0022 * Math.abs(v - 0.5) * 2) * Math.sqrt(Math.max(0, 1 - (Math.abs(v - 0.5) * 2) ** 14));
     const a = u * TAU;
     const [x, y, z] = onArm(0.0425 + 0.0042 * ((v - 0.5) * 2) ** 2, d);
-    return [x + Math.cos(a) * 0.0013, y - Math.sin(lean) * Math.sin(a) * w, z + Math.cos(lean) * Math.sin(a) * w];
+    return [x + Math.cos(a) * 0.0013, y, z + Math.sin(a) * w];
   }), trim);
   add(cylinder(onArm(0.041, 0), onArm(0.0465, 0), 0.0058, 6), steel);
   for (const side of [-1, 1]) {
     add(cylinder(onArm(0.045, side * reach), onArm(0.052, side * reach), 0.0022, 16), steel);
     const profile = [[0.0001, 0.0105], [0.0072, 0.0100], [0.0100, 0.0050], [0.0088, -0.0010], [0.0100, -0.0065], [0.0062, -0.0110], [0.0035, -0.0115]].map(([r, x]) => new THREE.Vector2(r, x));
-    add(new THREE.LatheGeometry(new THREE.SplineCurve(profile).getPoints(36), 36).rotateZ(-Math.PI / 2).translate(...onArm(0.0625, side * reach)), { color: '#c39a68', kind: KIND.cork, grain: 0 });
+    add(revolve(new THREE.SplineCurve(profile).getPoints(few(36)), 36).rotateZ(-Math.PI / 2).translate(...onArm(0.0625, side * reach)), { color: '#c39a68', kind: KIND.cork, grain: 0 });
     add(cylinder(onArm(0.0726, side * reach), onArm(0.0736, side * reach), 0.0042, 20), trim);
   }
-  return build();
+  return {
+    body: still.build(),
+    rotor: spin.build().translate(0, -0.004, -Z), rotorAt: [0, 0.004, Z], axis: 'x',
+    crank: turn.build(), lean: 0.75, crankAt: { x: 0, y: turnAt[0], z: turnAt[1], arm: reach, knob: 0.0625 },
+  };
 }
 
 /** Carrete de curricán, de dos velocidades y freno de palanca. */
 function trollingReel(look) {
-  const { add, build, drum } = kit();
+  const [still, spin, turn] = [kit(), kit(), kit()];
+  let { add, drum } = still;
   const gold = metalOf(look.metal);
   const dark = metalOf('#4b5157');
   const R = 0.056;
@@ -309,8 +332,9 @@ function trollingReel(look) {
   }
   // Travesaños y anclajes del arnés.
   for (const a of [-2.3, -1.57, -0.85, 0.55, 2.6]) add(cylinder([-0.036, Math.cos(a) * (R - 0.003), Z + Math.sin(a) * (R - 0.003)], [0.036, Math.cos(a) * (R - 0.003), Z + Math.sin(a) * (R - 0.003)], 0.0034, 18), gold);
-  for (const side of [-1, 1]) add(new THREE.TorusGeometry(0.0062, 0.0019, 12, 28).rotateY(Math.PI / 2).translate(side * 0.0395, -0.012, Z + R + 0.006), gold);
+  for (const side of [-1, 1]) add(torus(0.0062, 0.0019, 12, 28).rotateY(Math.PI / 2).translate(side * 0.0395, -0.012, Z + R + 0.006), gold);
   // Bobina ancha, llena de sedal.
+  ({ add, drum } = spin);
   drum([[0.012, -0.0325], [R - 0.0075, -0.0325], [R - 0.0068, -0.031], [R - 0.0135, -0.0285]], gold, { ...at, sides: 96 });
   drum([[R - 0.0135, 0.0285], [R - 0.0068, 0.031], [R - 0.0075, 0.0325], [0.012, 0.0325]], gold, { ...at, sides: 96 });
   add(surface(96, 200, (u, v) => {
@@ -319,34 +343,38 @@ function trollingReel(look) {
     const r = R - 0.0115 + 0.0009 * Math.sin(v * Math.PI) + 0.0004 * Math.abs(Math.sin(v * 50 * Math.PI + a));
     return [x, Math.cos(a) * r, Z + Math.sin(a) * r];
   }), { color: look.line, kind: KIND.gloss });
+  ({ add, drum } = still);
   // Lado derecho: palanca del freno, cuadrante y manivela con pomo en T.
   drum([[0.0225, 0.0505], [0.0220, 0.0535], [0.0001, 0.0538]], dark, at);
   const lever = 2.2;
   const onLever = (x, d) => [x, Math.cos(lever) * d, Z + Math.sin(lever) * d];
   add(rope([onLever(0.0550, 0), onLever(0.0555, 0.022), onLever(0.0545, 0.040), onLever(0.0575, 0.050)], 0.0034, 26, 14), gold);
-  add(new THREE.SphereGeometry(0.0062, 24, 18).translate(...onLever(0.0590, 0.0525)), { color: look.knob, kind: KIND.gloss });
+  add(sphere(0.0062, 24, 18).translate(...onLever(0.0590, 0.0525)), { color: look.knob, kind: KIND.gloss });
   add(cylinder([0.050, 0, Z], [0.0690, 0, Z], 0.0062, 28), metalOf('#d6dadd'));
-  const lean = -0.75;
+  ({ add, drum } = turn);
   const reach = 0.074;
-  const onArm = (x, d) => [x, Math.cos(lean) * d, Z + Math.sin(lean) * d];
+  const onArm = (x, d) => [x, d, 0];
   add(surface(40, 24, (u, v) => {
     const d = -0.014 + (reach + 0.021) * v;
     const w = (0.0098 - 0.0030 * v) * Math.sqrt(Math.max(0, 1 - Math.abs(2 * v - 1) ** 16));
     const a = u * TAU;
     const [x, y, z] = onArm(0.0672 + 0.006 * v * v, d);
-    return [x + Math.cos(a) * 0.0024, y - Math.sin(lean) * Math.sin(a) * w, z + Math.cos(lean) * Math.sin(a) * w];
+    return [x + Math.cos(a) * 0.0024, y, z + Math.sin(a) * w];
   }), gold);
   add(cylinder(onArm(0.0660, 0), onArm(0.0735, 0), 0.0092, 6), metalOf('#d6dadd'));
   add(cylinder(onArm(0.0720, reach), onArm(0.0880, reach), 0.0044, 20), metalOf('#d6dadd'));
-  const across = [-Math.sin(lean), Math.cos(lean)];
   const [kx, ky, kz] = onArm(0.0960, reach);
   add(surface(36, 30, (u, v) => { // pomo en T: se agarra con toda la mano
     const a = u * TAU;
     const s = (v - 0.5) * 2;
     const r = 0.0112 * Math.sqrt(Math.max(0, 1 - Math.abs(s) ** 5)) * (1 + 0.14 * s * s);
-    return [kx + Math.cos(a) * r, ky + across[0] * s * 0.0275 + Math.sin(a) * r * across[1], kz + across[1] * s * 0.0275 - Math.sin(a) * r * across[0]];
+    return [kx + Math.cos(a) * r, ky + Math.sin(a) * r, kz + s * 0.0275];
   }), { color: look.knob, kind: KIND.shirt });
-  return build();
+  return {
+    body: still.build(),
+    rotor: spin.build().translate(0, 0, -Z), rotorAt: [0, 0, Z], axis: 'x',
+    crank: turn.build(), lean: -0.75, crankAt: { x: 0, y: 0, z: Z, arm: reach, knob: 0.096 },
+  };
 }
 
 /** Anilla con aro de cerámica, pies y atado. Se coloca ya a su tamaño. */
@@ -355,8 +383,8 @@ function addGuide(add, look, y, thick, size, side, both) {
   const R = 0.0098 * size;
   const wire = 0.00085 + 0.0006 * size;
   const out = side * (thick + R + 0.005 * size + 0.0012);
-  add(new THREE.TorusGeometry(R, wire * 1.25, 14, 44).rotateX(Math.PI / 2 + side * 0.18).translate(0, y, out), frame);
-  add(new THREE.TorusGeometry(R - wire * 1.35, wire * 0.95, 12, 44).rotateX(Math.PI / 2 + side * 0.18).translate(0, y, out), { color: look.ceramic, kind: KIND.gloss });
+  add(torus(R, wire * 1.25, 14, 44).rotateX(Math.PI / 2 + side * 0.18).translate(0, y, out), frame);
+  add(torus(R - wire * 1.35, wire * 0.95, 12, 44).rotateX(Math.PI / 2 + side * 0.18).translate(0, y, out), { color: look.ceramic, kind: KIND.gloss });
   const foot = 0.010 + 0.010 * size;
   const ways = both ? [-1, 1] : [-1];
   for (const way of ways) {
@@ -369,7 +397,7 @@ function addGuide(add, look, y, thick, size, side, both) {
 }
 /** Atado de hilo bajo barniz, con remates de otro color. */
 function wrapAt(add, look, y, thick, long) {
-  const tube = (from, to, r, color) => add(new THREE.LatheGeometry([[thick, from], [r, from + 0.0012], [r, to - 0.0012], [thick, to]].map(([a, b]) => new THREE.Vector2(a, b)), 28), { color, kind: KIND.gloss });
+  const tube = (from, to, r, color) => add(revolve([[thick, from], [r, from + 0.0012], [r, to - 0.0012], [thick, to]].map(([a, b]) => new THREE.Vector2(a, b)), 28), { color, kind: KIND.gloss });
   tube(y - long / 2, y + long / 2, thick + 0.00095, look.wrap);
   for (const end of [-1, 1]) tube(y + end * (long / 2 - 0.0022) - 0.0014, y + end * (long / 2 - 0.0022) + 0.0014, thick + 0.0012, look.trim);
 }
@@ -384,7 +412,7 @@ function addRoller(add, look, y, thick, size, last) {
     add(cylinder([x * w * 0.95, y, thick + h * 0.62], [x * w * 1.35, y, thick + h * 0.62], 0.0042 * size, 24), frame);
   }
   const profile = [[0.0050, -0.9], [0.0036, -0.25], [0.0036, 0.25], [0.0050, 0.9]].map(([r, x]) => new THREE.Vector2(r * size, x * w));
-  add(new THREE.LatheGeometry(new THREE.SplineCurve(profile).getPoints(20), 32).rotateZ(-Math.PI / 2).translate(0, y, thick + h * 0.62), gold);
+  add(revolve(new THREE.SplineCurve(profile).getPoints(few(20)), 32).rotateZ(-Math.PI / 2).translate(0, y, thick + h * 0.62), gold);
   add(cylinder([-w, y, thick + h * 1.06], [w, y, thick + h * 1.06], 0.0021 * size, 18), frame);
   for (const way of last ? [-1] : [-1, 1]) wrapAt(add, look, y + way * 0.025 * size, thick, 0.021 * size);
 }
@@ -406,12 +434,7 @@ function buildBlank(look, shape) {
     }
     return [Math.cos(a) * r, base + length * v, Math.sin(a) * r];
   }), { decal: strip(0, base, base + length), kind: KIND.gloss, glow: look.glowTip ? (x, y) => 1.1 * Math.max(0, (y - base) / length - 0.8) * 5 : 0 });
-  // Atado decorativo, justo encima de la empuñadura.
-  const start = base + 0.004;
-  const dress = shape.joint ? 0.16 : 0.12;
-  const r = thick + (shape.joint ? 0.0011 : 0) + 0.0009;
-  lathe([[r - 0.0008, start], [r + 0.0002, start + 0.004], [r, start + dress * 0.5], [r - 0.0004, start + dress - 0.004], [r - 0.0012, start + dress]], { decal: strip(1, start, start + dress), kind: KIND.gloss });
-  for (const y of [start + dress]) band(lathe, r, y - 0.003, 0.004, metalOf(look.trim));
+  dressing(add, lathe, look, shape);
   if (shape.joint) { // unión de los dos tramos
     const y = base + length * shape.joint;
     const w = radiusAt(shape.joint * 0.98);
@@ -427,6 +450,18 @@ function buildBlank(look, shape) {
   return build();
 }
 
+/** Atado decorativo, justo encima de la empuñadura. */
+function dressing(add, lathe, look, { base, thick, joint }) {
+  const start = base + 0.004;
+  const dress = joint ? 0.16 : 0.12;
+  const r = thick + (joint ? 0.0011 : 0) + 0.0009;
+  lathe([[r - 0.0008, start], [r + 0.0002, start + 0.004], [r, start + dress * 0.5], [r - 0.0004, start + dress - 0.004], [r - 0.0012, start + dress]], { decal: strip(1, start, start + dress), kind: KIND.gloss });
+  band(lathe, r, start + dress - 0.003, 0.004, metalOf(look.trim));
+}
+
+const handleOf = (model, look, shape) => (model === 'casting' ? castingHandle(look, shape) : model === 'trolling' ? trollingHandle(look, shape) : spinningHandle(look, shape, model === 'surf'));
+const reelOf = (model, look) => (model === 'casting' ? castingReel(look) : model === 'trolling' ? trollingReel(look) : spinningReel(look, model === 'surf' ? 1.32 : 1, model === 'surf'));
+
 /** Caña completa y quieta, para retratos. */
 export function createRodModel(model, look, material) {
   const shape = SHAPES[model];
@@ -435,14 +470,86 @@ export function createRodModel(model, look, material) {
     const mesh = new THREE.Mesh(geometry, material);
     castsShadow(mesh);
     group.add(mesh);
+    return mesh;
   };
   part(buildBlank(look, shape));
-  if (model === 'casting') { part(castingHandle(look, shape)); part(castingReel(look)); }
-  else if (model === 'trolling') { part(trollingHandle(look, shape)); part(trollingReel(look)); }
-  else {
-    const long = model === 'surf';
-    part(spinningHandle(look, shape, long));
-    part(spinningReel(look, long ? 1.32 : 1, long));
-  }
+  part(handleOf(model, look, shape));
+  const reel = reelOf(model, look);
+  part(reel.body);
+  part(reel.rotor).position.set(...reel.rotorAt);
+  const crank = part(reel.crank);
+  crank.position.set(reel.crankAt.x, reel.crankAt.y, reel.crankAt.z);
+  crank.rotation.x = reel.lean;
   return { group, from: { spinning: -0.31, surf: -0.64, casting: -0.275, trolling: -0.44 }[model], to: shape.base + shape.length };
+}
+
+// Cómo se lleva cada tipo en la mano. scale: para que la empuñadura mida lo que el puño · shift: el carrete de encima va por
+// delante de la mano · length: de la vara a la vista · bend: cuánto se dobla.
+const HELD = {
+  spinning: { scale: 1, shift: 0, length: 1.75, bend: 1 },
+  surf: { scale: 1, shift: 0, length: 2.15, bend: 0.95 },
+  casting: { scale: 1, shift: 0.09, length: 1.55, bend: 0.9 },
+  trolling: { scale: 0.77, shift: 0.155, length: 1.25, bend: 0.7 },
+};
+
+/** Refleja una pieza a izquierda y derecha: los carretes de encima, con la manivela para la mano izquierda. */
+function mirrored(geometry) {
+  geometry.scale(-1, 1, 1);
+  const { array } = geometry.index;
+  for (let i = 0; i < array.length; i += 3) [array[i], array[i + 1]] = [array[i + 1], array[i]];
+  return geometry;
+}
+
+/** Anilla unitaria (se escala en rod.js), con el pie en el origen. */
+function unitGuide(look, rollers, side) {
+  const { add, build } = kit();
+  const frame = metalOf(look.guide);
+  if (rollers) {
+    addRoller(add, { ...look, wrap: look.wrap }, 0, 0.12, 46, false);
+    return build();
+  }
+  add(torus(0.42, 0.065, 12, 36).rotateX(Math.PI / 2).translate(0, 0, side * 0.62), frame);
+  add(torus(0.352, 0.05, 10, 36).rotateX(Math.PI / 2).translate(0, 0, side * 0.62), { color: look.ceramic, kind: KIND.gloss });
+  for (const x of [-1, 1]) add(rope([[x * 0.05, -0.75, side * 0.02], [x * 0.12, -0.3, side * 0.14], [x * 0.3, 0, side * 0.34]], 0.045, 12, 8), frame);
+  return build();
+}
+function unitWrap(look) {
+  const { add, build } = kit();
+  const tube = (points, color) => add(revolve(points.map(([r, y]) => new THREE.Vector2(r, y)), 20), { color, kind: KIND.gloss });
+  tube([[1, -0.5], [1.16, -0.44], [1.16, 0.44], [1, 0.5]], look.wrap);
+  for (const end of [-1, 1]) tube([[1.1, end * 0.36 - 0.05], [1.2, end * 0.36 - 0.04], [1.2, end * 0.36 + 0.04], [1.1, end * 0.36 + 0.05]], look.trim);
+  return build();
+}
+
+/** Piezas de una caña para usarla en la partida: src/fishing/view/rod.js. detail: finura, de 0 a 1. */
+export function heldParts(model, look, detail = 0.55) {
+  fine = detail;
+  try {
+    return partsOf(model, look);
+  } finally {
+    fine = 1;
+  }
+}
+function partsOf(model, look) {
+  const shape = SHAPES[model];
+  const { scale, shift, length, bend } = HELD[model];
+  const onTop = shape.side > 0;
+  const place = (geometry) => {
+    geometry.scale(scale, scale, scale);
+    return onTop ? mirrored(geometry) : geometry;
+  };
+  const deco = kit();
+  dressing(deco.add, deco.lathe, look, shape);
+  const reel = reelOf(model, look);
+  const { x, y, z, arm, knob } = reel.crankAt;
+  const thick = (shape.thick + (shape.joint ? 0.0011 : 0)) * scale;
+  return {
+    still: [handleOf(model, look, shape), reel.body, deco.build()].map((g) => place(g).translate(0, shift, 0)),
+    rotor: place(reel.rotor), rotorAt: reel.rotorAt.map((v, i) => v * scale + (i === 1 ? shift : 0)), axis: reel.axis,
+    crank: place(reel.crank),
+    crankAt: { x: x * scale, y: y * scale + shift, z: z * scale, arm: arm * scale, knob: (onTop ? -knob : knob) * scale },
+    guide: unitGuide(look, shape.rollers, shape.side), wrap: unitWrap(look),
+    base: shape.base * scale + shift, length, bend, side: shape.side, rollers: Boolean(shape.rollers), hex: Boolean(look.hex), glow: Boolean(look.glowTip),
+    guides: shape.guides, thick, thin: shape.thin * scale,
+  };
 }

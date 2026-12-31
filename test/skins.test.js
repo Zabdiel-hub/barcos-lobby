@@ -1,20 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SKIN_PRICE } from '../src/economy/prices.js';
+import { RARITY } from '../src/economy/rarity.js';
 import { createProfile } from '../src/profile/profile.js';
 import { SKIN_LIST, skinId } from '../src/skins/list.js';
 import { createCoat } from '../src/together/coat.js';
 
 const memory = (text = null) => ({ text, getItem() { return this.text; }, setItem(_, v) { this.text = v; } });
 
-test('cada skin cuesta 200 000 colones, se paga una vez y queda guardada', () => {
-  assert.equal(SKIN_PRICE, 200000);
+test('cada skin cuesta según su rareza, se paga una vez y queda guardada', () => {
+  for (const s of SKIN_LIST) assert.equal(s.price, RARITY[s.rarity].price);
+  const { price } = SKIN_LIST.find((s) => s.id === 'ballenas');
   const store = memory();
   const profile = createProfile(store);
-  assert.equal(profile.buySkin('ballenas', SKIN_PRICE), false); // sin dinero
-  profile.wallet.tip(250000);
-  assert.equal(profile.buySkin('ballenas', SKIN_PRICE), true);
-  assert.equal(profile.buySkin('ballenas', SKIN_PRICE), false); // ya es suya
+  assert.equal(profile.buySkin('ballenas', price), false); // sin dinero
+  profile.wallet.tip(price + 50000);
+  assert.equal(profile.buySkin('ballenas', price), true);
+  assert.equal(profile.buySkin('ballenas', price), false); // ya es suya
   assert.equal(profile.wallet.coins, 50000);
   profile.skin = 'ballenas';
   const again = createProfile(store);
