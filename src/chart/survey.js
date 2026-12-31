@@ -85,16 +85,17 @@ export function* survey(relief) {
   const landPicture = toCanvas(land);
   yield;
 
-  const trace = (loops, step, tolerance) => {
+  function* trace(loops, step, tolerance) {
     const path = new Path2D();
     for (const full of loops) {
       const loop = simplify(full, tolerance / step);
       for (let k = 0; k < loop.length; k += 2) path[k ? 'lineTo' : 'moveTo'](bounds.x + loop[k] * step, bounds.z + loop[k + 1] * step);
       path.closePath();
+      yield;
     }
     return path;
-  };
-  const coast = trace(contours(shore, W, H, 0), STEP, 0.05);
+  }
+  const coast = yield* trace(contours(shore, W, H, 0), STEP, 0.05);
   yield;
 
   // Curvas de nivel, en la rejilla de los datos.
@@ -107,7 +108,7 @@ export function* survey(relief) {
   }
   const hills = [];
   for (let level = INTERVAL; level < 450; level += INTERVAL) {
-    hills.push({ level, path: trace(contours(height, C, R, level), cell, 0.15) });
+    hills.push({ level, path: yield* trace(contours(height, C, R, level), cell, 0.15) });
     yield;
   }
 

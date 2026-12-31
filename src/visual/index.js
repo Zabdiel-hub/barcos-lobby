@@ -2,6 +2,7 @@
 import * as THREE from '../three.js';
 import { createBackdrop } from './backdrop.js';
 import { createBolt } from './bolt.js';
+import { updateLiving } from './detail.js';
 import { createSoftShadow } from './living.js';
 import { createLampLight } from './lamp.js';
 import { createMirror } from './mirror.js';
@@ -43,6 +44,7 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
   const sky = createSky(shared);
   const absorption = { value: WATER.absorption };
   const scene = new THREE.Scene();
+  scene.matrixWorldAutoUpdate = false; // se dibuja cuatro veces por fotograma: basta con colocarlo todo una
   const panga = createPanga(shared, absorption);
   const wake = createWake(renderer);
   const mirror = createMirror(renderer);
@@ -274,6 +276,9 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
       wake.update(pose, motion.foam, dt);
       spray.update(pose, motion, dt);
       plume.update(dt);
+      camera.updateMatrixWorld();
+      scene.updateMatrixWorld();
+      updateLiving(camera, 1 / shared.uShadeTune.value.w);
       shadow.render(scene, camera, panga.group);
       mirror.render(scene, camera);
       post.render(scene, camera, (depth) => {

@@ -1,7 +1,7 @@
 // Movimiento de las personas que andan por ahí (el biólogo, el equipo de las boyas): posturas de los huesos y una cola de pasos (andar, saltar, sentarse, nadar).
 // No sabe nada de la misión. Puede ir suelto por el mundo o subido al barco.
 import * as THREE from '../three.js';
-import { addOutline, castsShadow } from '../visual/living.js';
+import { addLiving } from '../visual/detail.js';
 import { createSolidMaterial } from '../visual/solidMaterial.js';
 import { waveHeight } from '../visual/waves.js';
 import { OUTFITS, clamp, createSkeleton, smooth } from './body.js';
@@ -105,11 +105,8 @@ export function createActor(view, { outfits: wardrobe = OUTFITS, first = 'touris
   function sew(name) {
     const mesh = new THREE.SkinnedMesh(wardrobe[name](), material);
     mesh.bind(skeleton, identity);
-    mesh.frustumCulled = false; // los huesos lo sacan de su caja
-    mesh.layers.enable(1);
     mesh.visible = name === first;
-    castsShadow(mesh);
-    addOutline(mesh, 0.003);
+    addLiving(mesh, { cap: 0.003, swims: wardrobe === OUTFITS });
     holder.add(mesh);
     outfits[name] = mesh;
   }

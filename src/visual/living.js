@@ -9,7 +9,7 @@ export const LIVING = {
   shadow: 0.85,   // fuerza de la sombra
   shadowSize: 384, // px de lado del mapa de sombra: más pequeño, más difusa
 };
-const CASTERS = 3; // capa de los que dan sombra
+export const CASTERS = 3; // capa de los que dan sombra
 
 /** Contorno: la misma malla, algo inflada y vista por dentro. cap: grosor máximo en unidades del mundo. */
 export function addOutline(mesh, cap) {

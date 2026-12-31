@@ -1,12 +1,10 @@
 // Selector de calidad (teclas 1/2/3 y botones) y resolución adaptativa.
 import { isTouchDevice } from '../touch.js';
+import { createScaler } from './scaler.js';
 import { DEFAULT_QUALITY, QUALITY, TOUCH_QUALITY } from './settings.js';
 
 const KEY = 'barcos.visual.3'; // subir el número si cambia el coste de los presets
 const NAMES = Object.keys(QUALITY);
-const SLOW = 1 / 54; // s por fotograma a partir de los que se baja resolución
-const MIN_SCALE = 0.55;
-const WINDOW = 0.6; // s de medición antes de decidir
 
 function load() {
   try {
@@ -21,12 +19,12 @@ export function createQualityControl(panel, { onQuality, onScale }) {
   const saved = load();
   let name = NAMES.includes(saved.quality) ? saved.quality : isTouchDevice() ? TOUCH_QUALITY : DEFAULT_QUALITY;
   const scales = { ...saved.scales }; // resolución que este equipo ya demostró aguantar
-  let scale = 1;
-  let time = 0;
-  let frames = 0;
-  let slowWindows = 0;
   let ready = false;
-  let grace = 2; // s ignorados tras un cambio: compilar shaders da tirones
+  const scaler = createScaler((scale) => {
+    scales[name] = Number(scale.toFixed(3));
+    onScale(scale);
+    refresh();
+  });
 
   const buttons = NAMES.map((label) => {
     const button = document.createElement('button');
@@ -50,10 +48,8 @@ export function createQualityControl(panel, { onQuality, onScale }) {
     if (ready && next === name) delete scales[next];
     ready = true;
     name = next;
-    scale = Math.min(1, Math.max(MIN_SCALE, Number(scales[name]) || 1));
-    time = frames = slowWindows = 0;
-    grace = 2;
-    onScale(scale);
+    scaler.reset(scales[name]);
+    onScale(scaler.scale);
     onQuality(QUALITY[name]);
     refresh();
   }
@@ -67,30 +63,7 @@ export function createQualityControl(panel, { onQuality, onScale }) {
   setQuality(name);
 
   return {
-    /** Baja la resolución si el equipo no llega a 60 FPS de forma sostenida. */
-    sample(elapsed) {
-      if (document.hidden || elapsed > 0.2) return;
-      if (grace > 0) {
-        grace -= elapsed;
-        return;
-      }
-      time += elapsed;
-      frames++;
-      if (time < WINDOW) return;
-      const average = time / frames;
-      // Dos ventanas lentas seguidas: un tirón suelto (carga, otra app) no cuenta.
-      slowWindows = average > SLOW ? slowWindows + 1 : 0;
-      if (slowWindows >= 2 && scale > MIN_SCALE) {
-        slowWindows = 0;
-        // El coste va con el área: la raíz lleva casi directo al tamaño correcto.
-        const factor = Math.min(0.93, Math.max(0.7, Math.sqrt(1 / 60 / average)));
-        scale = Math.max(MIN_SCALE, scale * factor);
-        scales[name] = Number(scale.toFixed(3));
-        grace = 0.3;
-        onScale(scale);
-        refresh();
-      }
-      time = frames = 0;
-    },
+    /** Ajusta la resolución a lo que aguanta el equipo. */
+    sample(elapsed) { if (!document.hidden) scaler.sample(elapsed); },
   };
 }

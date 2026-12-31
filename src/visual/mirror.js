@@ -50,6 +50,7 @@ export function createMirror(renderer) {
 
       passMode.value = 1;
       virtual.layers.set(1);
+      virtual.layers.enable(4); // la gente de a bordo y de los muelles: se refleja, pero no está bajo el agua
       if (land) virtual.layers.enable(2);
       renderer.setRenderTarget(reflected);
       renderer.render(scene, virtual);

@@ -5,11 +5,12 @@ const VOLUME = 0.32;
 const AHEAD = 0.35;       // s que se programan por adelantado
 const REST = 4.5;         // s de mar entre canción y canción
 const STRING_RATE = 24000;
+const SLICE = 5000;       // muestras que se calculan de una vez: una nota entera daría un tirón
 
 const frequency = (note) => 440 * 2 ** ((note - 69) / 12);
 
-/** Cuerda pulsada (Karplus-Strong): un golpe de ruido que da vueltas y se va apagando. */
-function pluck(audio, note) {
+/** Cuerda pulsada (Karplus-Strong): un golpe de ruido que da vueltas y se va apagando. Se calcula a trozos. */
+function* pluck(audio, note) {
   const hz = frequency(note);
   const period = STRING_RATE / hz;
   const size = Math.floor(period - 0.5);
@@ -43,6 +44,7 @@ function pluck(audio, note) {
     k = (k + 1) % size;
     data[i] = v;
     peak = Math.max(peak, Math.abs(v));
+    if (i % SLICE === SLICE - 1) yield;
   }
   const fade = data.length * 0.25;
   const attack = STRING_RATE * 0.004;
@@ -83,9 +85,33 @@ export function createMusic(audio, out, { random = Math.random, onSong = () => {
   let muted = false;
   let started = false;
 
+  const queue = []; // notas de cuerda de la canción que aún no están calculadas
+  let work = null;  // { note, steps } a medio calcular
+
+  /** Un trozo de la siguiente nota. */
+  function prepare() {
+    while (!work && queue.length) {
+      const note = queue.shift();
+      if (!strings.has(note)) work = { note, steps: pluck(audio, note) };
+    }
+    if (!work) return;
+    const { value, done } = work.steps.next();
+    if (!done) return;
+    strings.set(work.note, value);
+    work = null;
+  }
+  /** La nota hace falta ya: se calcula entera. */
+  function finish(note) {
+    const steps = work?.note === note ? work.steps : pluck(audio, note);
+    if (work?.note === note) work = null;
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    return step.value;
+  }
+
   function play(note, time, volume, marimba = false) {
     const cache = marimba ? bars : strings;
-    if (!cache.has(note)) cache.set(note, (marimba ? strike : pluck)(audio, note));
+    if (!cache.has(note)) cache.set(note, marimba ? strike(audio, note) : finish(note));
     const source = new AudioBufferSourceNode(audio, { buffer: cache.get(note) });
     source.connect(new GainNode(audio, { gain: volume })).connect(warm);
     source.start(Math.max(audio.currentTime, time + between(0, 0.014)));
@@ -141,12 +167,16 @@ export function createMusic(audio, out, { random = Math.random, onSong = () => {
     step = 0;
     degree = 2;
     rhythm = null;
+    const { chords, scale, lead } = song;
+    queue.length = 0;
+    queue.push(...chords.flatMap((c) => [c.bass, ...c.notes]), ...(lead === 'marimba' ? [] : scale), ...chords.map((c) => c.bass + 12));
     onSong(song.name);
   }
 
   return {
     /** Programa lo que toca hasta `until`. Llamar a menudo. */
     update(until = audio.currentTime + AHEAD) {
+      prepare();
       if (muted) {
         next = 0;
         return;

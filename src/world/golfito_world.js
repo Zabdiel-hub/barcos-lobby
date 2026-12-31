@@ -275,6 +275,8 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
     dirty = false;
   }
   refresh();
+  // Nada de esto cambia de sitio (las olas y el vuelo van en los shaders): no hace falta recalcularlo.
+  root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
 
   return {
     ...rules, root, relief, terrain, foliage, bay: createBayTexture(relief),

@@ -3,7 +3,7 @@
 import * as THREE from '../three.js';
 import { createSkeleton, smooth } from '../biologist/body.js';
 import { TILLER } from '../visual/panga.js';
-import { addOutline, castsShadow } from '../visual/living.js';
+import { addLiving } from '../visual/detail.js';
 import { createSolidMaterial } from '../visual/solidMaterial.js';
 import { captainBody } from './body.js';
 import { CAPTAINS, captainId } from './looks.js';
@@ -25,10 +25,7 @@ export function createCaptain(view, boat, rudder, id) {
   root.add(bones.hips);
   const mesh = new THREE.SkinnedMesh(captainBody(captainId(id)), material);
   mesh.bind(skeleton, new THREE.Matrix4());
-  mesh.frustumCulled = false;
-  mesh.layers.enable(1);
-  castsShadow(mesh);
-  const line = addOutline(mesh, 0.003);
+  const being = addLiving(mesh, { cap: 0.003 });
   root.add(mesh);
   boat.add(root);
 
@@ -82,7 +79,7 @@ export function createCaptain(view, boat, rudder, id) {
 
   const captain = {
     set visible(on) { root.visible = on; },
-    wear(next) { mesh.geometry = captainBody(captainId(next)); if (line) line.geometry = mesh.geometry; root.scale.setScalar(SIZE * CAPTAINS[captainId(next)].height); },
+    wear(next) { being.wear(captainBody(captainId(next))); root.scale.setScalar(SIZE * CAPTAINS[captainId(next)].height); },
     /** rudder: -1..1 · speed y omega del barco. */
     update(dt, { rudder: turn = 0, speed = 0, omega = 0 }) {
       if (!root.visible) return;
@@ -118,7 +115,7 @@ export function createCaptain(view, boat, rudder, id) {
     dispose() {
       boat.remove(root);
       material.dispose();
-      line?.material.dispose();
+      being.dispose();
       skeleton.dispose();
     },
   };

@@ -20,9 +20,10 @@ uniform sampler2D uDepth;
 uniform mat4 uInverseProjection;
 uniform mat4 uCameraWorld;
 uniform vec3 uEye;
+// Lo mismo que multiplicar por la matriz entera: en una cámara con perspectiva el resto son ceros.
+float viewDepth(float z) { return 1.0 / (uInverseProjection[2][3] * (z * 2.0 - 1.0) + uInverseProjection[3][3]); }
 vec3 viewPosition(vec2 uv, float z) {
-  vec4 p = uInverseProjection * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0);
-  return p.xyz / p.w;
+  return vec3((uv * 2.0 - 1.0) * vec2(uInverseProjection[0][0], uInverseProjection[1][1]), -1.0) * viewDepth(z);
 }
 float dither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
 
@@ -112,7 +113,7 @@ void main() {
     float total = 1e-4;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
       vec2 uv = vUv + vec2(x, y) * uAtmosphereTexel;
-      float dz = abs(viewPosition(uv, textureLod(uDepth, uv, 0.0).r).z - p.z) / -p.z;
+      float dz = abs(viewDepth(textureLod(uDepth, uv, 0.0).r) + p.z) / -p.z;
       float w = 1.0 / (0.02 + dz);
       sum += textureLod(uAtmosphere, uv, 0.0).rgb * w;
       total += w;

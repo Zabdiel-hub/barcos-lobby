@@ -160,6 +160,7 @@ motion.js             Cabeceo, balanceo y flotación
 water.js, waves.js, ripples.js   Agua
 wake.js               Estela: ecuación de onda en la GPU
 spray.js              Salpicaduras
+detail.js             Detalle justo de personas: sin triángulos menores que un píxel ni nada fuera de la vista
 living.js             Acabado de animales, peces y personas: contorno, sombra suave y luz de borde
 rig.js                Esqueleto: columna que ondula y extremidades con dos articulaciones
 bake.js               Oclusión ambiental calculada una vez al construir cada malla
@@ -172,7 +173,8 @@ solidMaterial.js      Madera, pintura gastada, lona, cabo y plástico
 mirror.js             Reflejo y refracción a baja resolución
 post.js, pass.js      Oclusión, niebla, ACES, FXAA y viñeta
 noise.js, shared.js   Ruido horneado y GLSL común
-quality.js            Selector de calidad y resolución adaptativa
+quality.js            Selector de calidad
+scaler.js             Resolución adaptativa: baja si faltan FPS y vuelve a subir cuando sobran
 
 Pesca (src/fishing/)
 settings.js           Lance, picada, tensión, pez, cámara y caña
@@ -385,7 +387,7 @@ Para ver una hora concreta sin esperar, abre el juego con `?hora=0.55` (0 a 1; e
 
 Medido navegando a 1920×1080 en una Intel Iris Xe integrada: Bajo y Medio mantienen 60 FPS. Alto queda en torno a 57 tras reducir su resolución; está pensado para una gráfica dedicada.
 
-Si el equipo no llega a 60 FPS, el juego baja la resolución solo y lo recuerda. Pulsa otra vez la calidad activa para volver a empezar desde el máximo.
+Si el equipo no llega a 60 FPS (por ejemplo, un portátil con batería), el juego baja la resolución solo y la va recuperando en cuanto vuelve a ir fluido. Pulsa otra vez la calidad activa para volver al máximo de inmediato.
 
 **En hardware modesto**, por orden:
 

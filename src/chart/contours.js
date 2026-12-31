@@ -61,13 +61,13 @@ export function simplify(loop, tolerance) {
     const dx = loop[(b % n) * 2] - ax;
     const dy = loop[(b % n) * 2 + 1] - ay;
     const long = dx * dx + dy * dy || 1;
-    let worst = tolerance;
+    let worst = tolerance * tolerance; // distancias al cuadrado: sin raíz va varias veces más rápido
     let at = -1;
     for (let i = a + 1; i < b; i++) {
       const px = loop[i * 2] - ax;
       const py = loop[i * 2 + 1] - ay;
       const t = Math.min(1, Math.max(0, (px * dx + py * dy) / long));
-      const d = Math.hypot(px - t * dx, py - t * dy);
+      const d = (px - t * dx) ** 2 + (py - t * dy) ** 2;
       if (d > worst) [worst, at] = [d, i];
     }
     if (at < 0) continue;

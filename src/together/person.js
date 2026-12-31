@@ -9,7 +9,7 @@ import { createCatch } from '../fishing/view/fish.js';
 import { createLineMesh } from '../fishing/view/line.js';
 import { createRod } from '../fishing/view/rod.js';
 import { SPECIES } from '../fishing/species.js';
-import { addOutline, castsShadow } from '../visual/living.js';
+import { addLiving } from '../visual/detail.js';
 import { TILLER } from '../visual/panga.js';
 import { createSolidMaterial } from '../visual/solidMaterial.js';
 import { waveHeight } from '../visual/waves.js';
@@ -35,10 +35,7 @@ export function createPerson(view, boat, rudder, look) {
   root.add(bones.hips);
   const mesh = new THREE.SkinnedMesh(captainBody(captainId(look)), material);
   mesh.bind(skeleton, new THREE.Matrix4());
-  mesh.frustumCulled = false;
-  mesh.layers.enable(1);
-  castsShadow(mesh);
-  const outline = addOutline(mesh, 0.003);
+  const being = addLiving(mesh, { cap: 0.003 });
   root.add(mesh);
   root.visible = false;
   boat.add(root);
@@ -106,8 +103,7 @@ export function createPerson(view, boat, rudder, look) {
   function dressHands(on, force = false) {
     if (on === open && !force) return;
     open = on;
-    mesh.geometry = captainBody(who, on);
-    if (outline) outline.geometry = mesh.geometry;
+    being.wear(captainBody(who, on));
   }
 
   function pose(s, dt, state, sitK, big) {
@@ -500,7 +496,7 @@ export function createPerson(view, boat, rudder, look) {
       boat.remove(root, tackle);
       view.scene.remove(cord.mesh, prey.fish, prey.lure);
       material.dispose();
-      outline?.material.dispose();
+      being.dispose();
       skeleton.dispose();
       solid.dispose();
       cord.mesh.geometry.dispose();
