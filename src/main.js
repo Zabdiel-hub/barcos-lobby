@@ -243,7 +243,6 @@ async function run() {
     chart = createChart({
       ...chartPlace(), world, boat, storage,
       map: golfito.map,
-      target: () => biologist.target,
       others: () => party?.others ?? [],
       trail: () => crew.trailing,
       canOpen: () => !menu.open && !logbook.open && !pelican.isOpen && !party?.isOpen,

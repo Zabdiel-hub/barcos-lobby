@@ -1,15 +1,18 @@
-// Martín, el biólogo marino: espera en el muelle del Pueblo Civil, viaja al Banco de la boca, bucea
-// un minuto, vuelve a bordo y paga. Don Pelícano da el aviso (src/pelican/index.js).
+// Martín, el biólogo marino: espera en su muelle, viaja adonde salen las ballenas, bucea un minuto, vuelve
+// a bordo y paga. Cada destino se da como par ordenado (trip.js) y no se marca en el mapa. Don Pelícano da el aviso (src/pelican/index.js).
 import * as THREE from '../three.js';
-import { colones } from '../format.js';
+import { createPlane } from '../chart/plane.js';
+import { colones, pair } from '../format.js';
 import { sheerY } from '../visual/panga.js';
 import { hullHalf } from '../visual/hull.js';
 import { createActor } from './actor.js';
 import { BIOLOGIST, createPuppet } from '../pelican/puppet.js';
-import { DIVE, PAY, createTrip } from './trip.js';
+import { DIVE, DIVE_AT, DOCK, PAY, createTrip } from './trip.js';
 
 const PIER = 'bote_jimenez';  // muelle del Pueblo Civil en golfito_map.json
-const BANK = 'spot_boca';
+const NEAR = 2;               // unidades (44 m, 0.04 km): radio del círculo donde se bucea
+const RING = 1.2;             // y del que se ve junto al muelle
+const SEEN = [5, 8];          // los círculos se ven enteros a menos de 110 m y desaparecen a 180 m
 const DECK = 1.35;            // m: altura del muelle de madera (golfito_props.js)
 const REACH = 1.45;           // unidades entre el muelle y la borda (o la proa) que salva de un salto
 const CLOSE = 3;              // más o menos arrimado: si para aquí sin llegar, le pide acercarse
@@ -26,7 +29,9 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
   const { relief } = world;
   const M = map.prop_scale;
   const pier = world.props.find((p) => p.id === PIER);
-  const bank = world.zones.find((z) => z.id === BANK);
+  const plane = createPlane(relief);
+  const dock = plane.toWorld(DOCK);
+  const bank = plane.toWorld(DIVE_AT);
   const [a, b] = pier.path.map(relief.toWorld);
   const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const along = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
@@ -128,7 +133,7 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
       { to: SEAT.at, time: 0.3, pose: 'sit', yaw: SEAT.yaw, then() {
         act = null;
         trip.board();
-        shout('¡Listo! Al Banco de la boca, capi.', 6);
+        shout(`¡Listo! Vamos a ${pair(DIVE_AT)}, capi.`, 6);
       } },
     ]);
   }
@@ -224,13 +229,13 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
     profile.wallet.tip(PAY);
     sound.coins();
     talk(`¡Qué buceo! La ballena pasó por debajo de mí. Toma, tus ${colones(PAY)}: te los ganaste.`, [
-      { label: '¡Gracias!', act: () => say('Cuando puedas, déjame en el muelle del Pueblo Civil. No hay prisa: puedes ir pescando.', [{ label: 'Vamos', act: dialog.close }]) },
+      { label: '¡Gracias!', act: () => say(`Cuando puedas, déjame en el punto ${pair(DOCK)}. No hay prisa: puedes ir pescando.`, [{ label: 'Vamos', act: dialog.close }]) },
     ]);
   }
 
   // ---------- Lo que dice ----------
   function greet() {
-    talk('¡Hola! Soy Martín, biólogo marino. Necesito que alguien me lleve al Banco de la boca. ¿Me das campo en tu bote?', [
+    talk(`¡Hola! Soy Martín, biólogo marino. Necesito que alguien me lleve al punto ${pair(DIVE_AT)}. ¿Me das campo en tu bote?`, [
       { label: 'Claro, súbete', act() { dialog.close(); comeAboard(); } },
       { label: '¿Cuánto pagas?', act: () => say(`${colones(PAY)} cuando salga del agua. Es el único lugar de la bahía donde salen las ballenas, y quiero ver una de cerca.`, [
         { label: 'Trato hecho, súbete', act() { dialog.close(); comeAboard(); } }, later(),
@@ -249,24 +254,24 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
     get calling() { return trip.step === 'offer'; },
     get goal() {
       if (act === 'under') return `Buceando: ${Math.ceil(left)} s`;
-      if (act === 'float') return 'Recoge al biólogo del agua';
+      if (act === 'float') return `Recoge al biólogo en ${pair(plane.fromWorld(site.x, site.z), 2)}`;
       return act === null ? trip.goal : '';
     },
     greeting: '¡Capi, tienes una misión! Hay un biólogo marino buscando bote.',
     label: () => (trip.step === 'offer' ? 'Cuéntame la misión' : trip.step === 'rest' ? '' : 'Sobre el biólogo…'),
     tell(back, bye) {
       if (trip.step === 'offer') {
-        return say('Está en el muelle del Pueblo Civil, en la orilla este, al sur de Golfito. Quiere ir al Banco de la boca y paga bien. ¿Vas por él?', [
+        return say(`Te espera en el punto ${pair(DOCK)}. Quiere ver una ballena y paga bien. ¿Vas por él?`, [
           { label: 'Voy por él', act() {
             trip.accept();
-            say('¡Así se habla! Te lo marqué en el mapa. Arrímate al muelle y para el bote: él te habla.', [back, bye]);
+            say(`¡Así se habla! Es el punto ${pair(DOCK)}: búscalo con los ejes del mapa. Primero X, a lo ancho; luego Y, hacia arriba. Al llegar, para el bote junto al muelle.`, [back, bye]);
           } }, back,
         ]);
       }
       return say({
-        pickup: 'Te espera en el muelle del Pueblo Civil. Está marcado en el mapa. Arrímate y para el bote.',
-        ride: 'Llévalo al Banco de la boca, donde la bahía se abre al golfo. Está marcado en el mapa.',
-        home: 'Ya te pagó. Déjalo en el muelle del Pueblo Civil cuando te quede de paso.',
+        pickup: `Te espera en el punto ${pair(DOCK)}. Búscalo con los ejes del mapa y para el bote junto al muelle.`,
+        ride: `Llévalo al punto ${pair(DIVE_AT)}. Búscalo con los ejes del mapa y para el bote dentro del círculo verde.`,
+        home: `Ya te pagó. Déjalo en el punto ${pair(DOCK)} cuando te quede de paso.`,
       }[trip.step], [back, bye]);
     },
   });
@@ -274,16 +279,10 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
   return {
     /** El barco debe quedarse quieto: alguien está subiendo o bajando. */
     get anchored() { return act !== null ? !['under', 'float'].includes(act) : dialog.isOpen && dialog.speaking === 'biologist'; },
-    /** Adónde hay que ir, para el mapa, o null. */
-    get target() {
-      if (act === 'under' || act === 'float') return { ...site, name: 'Martín' };
-      if (trip.step === 'ride') return { x: bank.x, z: bank.z, name: 'Lleva al biólogo' };
-      if (trip.step === 'pickup' || trip.step === 'home') return { x: post.at[0], z: post.at[2], name: trip.step === 'home' ? 'Deja al biólogo' : 'Martín, biólogo' };
-      return null;
-    },
     /** pose: barco · playing: sin menús. */
     update(dt, pose, { playing, firstPerson }) {
       Object.assign(boat, { x: pose.x, z: pose.z, speed: Math.abs(pose.speed) });
+      showRing();
       if (playing) {
         if (trip.update(dt)) pelican.shout('¡Capi! El biólogo quiere salir otra vez.', 7);
         const docked = toPier(boat.x, boat.z);
@@ -291,7 +290,7 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
         if (act === null && !trip.aboard) actor.visible = docked < 45;
         const reachable = docked < CLOSE && boat.speed < 1.2 && crossing().gap < REACH;
         const ready = act === null && !dialog.isOpen && canTalk();
-        const inBank = Math.hypot(boat.x - bank.x, boat.z - bank.z) < bank.r;
+        const inBank = Math.hypot(boat.x - bank[0], boat.z - bank[1]) < NEAR;
         if (trip.step === 'pickup') {
           if (act === null) actor.setPose(docked < 14 ? 'wave' : 'idle');
           if (ready && !asked && reachable) greet();
@@ -320,6 +319,14 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
     },
   };
 
+  /** Círculo en el agua, no en el mapa: solo se ve al llegar. Lo comparte con la misión de la boya, que va antes. */
+  function showRing() {
+    const { value: spot } = view.shared.uSpot;
+    const goal = act !== null ? null : trip.step === 'ride' ? bank : trip.step === 'pickup' || trip.step === 'home' ? dock : null;
+    if (!goal || spot.w > 0) return;
+    const d = Math.hypot(boat.x - goal[0], boat.z - goal[1]);
+    spot.set(goal[0], goal[1], goal === bank ? NEAR : RING, clamp((SEEN[1] - d) / (SEEN[1] - SEEN[0]), 0, 1));
+  }
   function under(dt, firstPerson) {
     const before = left;
     left -= dt;

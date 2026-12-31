@@ -13,7 +13,7 @@ test('punto decimal siempre, sin miles ni ceros sobrantes', () => {
   assert.equal(number(-2.4, 1, 1), '-2.4');
   assert.equal(kilos(4.26), '4.3');
   assert.equal(kilos(120.4), '120');
-  assert.equal(pair([3, 6.5]), '(3, 6.5)');
+  assert.equal(pair([3, 6.5]), '(3,\u00a06.5)');
 });
 
 test('los colones van sin punto ni coma, con espacio desde cinco cifras', () => {

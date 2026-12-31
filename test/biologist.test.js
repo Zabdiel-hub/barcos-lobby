@@ -40,3 +40,13 @@ test('la ballena solo sale alrededor del Banco de la boca', () => {
   const habitat = createHabitat({ shore: () => -14, mud: () => 0, people: [], bank: { x: 0, z: 0 } });
   assert.ok(habitat.whale(10, 10) && !habitat.whale(40, 0));
 });
+
+test('cada destino se da solo como par ordenado', () => {
+  const trip = tripOf(createProfile(memory()));
+  trip.accept();
+  assert.equal(trip.goal, 'Recoge al biólogo en (4.3,\u00a05.3)');
+  trip.board();
+  assert.equal(trip.goal, 'Lleva al biólogo a (2,\u00a05)');
+  trip.paid();
+  assert.equal(trip.goal, 'Deja al biólogo en (4.3,\u00a05.3)');
+});
