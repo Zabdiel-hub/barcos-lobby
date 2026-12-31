@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PAY, REST, createTrip } from '../src/biologist/trip.js';
+import { PAY, createTrip } from '../src/biologist/trip.js';
 import { createProfile } from '../src/profile/profile.js';
 import { createHabitat } from '../src/world/habitat.js';
 
 const memory = (text = null) => ({ text, getItem() { return this.text; }, setItem(_, v) { this.text = v; } });
 const tripOf = (profile) => createTrip({ state: profile.guest, save: profile.save });
 
-test('el viaje va en orden y no se puede saltar pasos', () => {
+test('el viaje va en orden, una sola vez, y no se puede saltar pasos', () => {
   const trip = tripOf(createProfile(memory()));
   assert.equal(trip.step, 'offer');
   assert.ok(!trip.board() && !trip.paid() && !trip.finish() && trip.step === 'offer');
@@ -15,7 +15,11 @@ test('el viaje va en orden y no se puede saltar pasos', () => {
   assert.ok(trip.board() && trip.aboard);
   assert.ok(trip.paid() && !trip.paid() && trip.aboard); // solo se cobra una vez
   assert.ok(trip.finish() && !trip.aboard);
-  assert.ok(!trip.update(REST - 1) && trip.update(2) && trip.step === 'offer');
+  assert.ok(trip.step === 'done' && !trip.accept() && !trip.goal);
+});
+
+test('un guardado que esperaba repetir el viaje lo da por hecho', () => {
+  assert.equal(tripOf(createProfile(memory('{"guest":{"step":"rest","rest":90}}'))).step, 'done');
 });
 
 test('el viaje se guarda, y un guardado estropeado empieza de nuevo', () => {

@@ -181,6 +181,10 @@ uniform float uAbsorption;
 #ifdef TOWN
   uniform sampler2D uMap; // textura de un modelo .glb
 #endif
+#ifdef TACKLE
+  uniform sampler2D uFinish; // pintura de la caña: src/rods/finish.js
+  uniform float uShine;      // 0 pintura, 1 metalizado bajo el barniz
+#endif
 #ifdef BOAT
   uniform sampler2D uDecals;
   uniform float uSkinned; // 1: lleva una skin
@@ -249,6 +253,9 @@ void main() {
   float rough = 0.85;
   float height = 0.0;
   float f0 = 0.04; // reflejo de frente
+  #ifdef TACKLE
+    if (vDecal.x >= 0.0) albedo = texture(uFinish, vDecal).rgb;
+  #endif
   float wear = ${MATERIAL.wear.toFixed(3)};
   #ifdef BOAT
     wear = mix(wear, 0.25, uSkinned); // pintura reciente: src/skins
@@ -360,6 +367,10 @@ void main() {
     rough = 0.78;
   } else if (kind == ${KIND.gloss}) {
     rough = 0.24 + 0.2 * mid.r;
+    #ifdef TACKLE // barniz limpio
+      rough = 0.17 + 0.07 * mid.r;
+      f0 = mix(0.045, 0.42, uShine * step(0.0, vDecal.x) * step(vDecal.y, 0.25));
+    #endif
   } else if (kind == ${KIND.metal}) {
     // Aluminio anodizado con roces: refleja el cielo en lugar de tener color propio.
     float scratch = texture(uNoise, vec2(q.y * 2.0, (q.x + q.z) * 26.0)).a;
@@ -594,10 +605,26 @@ void main() {
   float nv = max(dot(n, v), 0.05);
   float k = nh * nh * (a2 - 1.0) + 1.0;
   float spec = a2 / (3.14159 * k * k) * (f0 + (1.0 - f0) * pow(1.0 - max(dot(v, h), 0.0), 5.0)) * 0.25 / max(nv, 0.25);
-  lit += SUN_COLOR * min(spec, 4.0) * sun;
+  vec3 sheen = vec3(1.0);
+  #ifdef TACKLE // el metal tiñe lo que refleja
+    sheen = mix(sheen, albedo / max(max(albedo.r, max(albedo.g, albedo.b)), 0.02), ramp(0.05, 0.4, f0));
+    if (kind == ${KIND.metal}) sheen *= 0.35 + 0.65 * dot(vColor, vec3(0.33)) / 0.6;
+  #endif
+  lit += SUN_COLOR * min(spec, 4.0) * sun * sheen;
   float fresnel = (f0 + (1.0 - f0) * pow(1.0 - nv, 5.0)) * (1.0 - rough) * (1.0 - rough);
   vec3 r = reflect(-v, n);
-  lit += fresnel * ao * mix(${color('waterDeep')} * uWaterLight, skyColor(vec3(r.x, max(r.y, 0.0), r.z)), ramp(-0.12, 0.12, r.y));
+  vec3 around = mix(${color('waterDeep')} * uWaterLight, skyColor(vec3(r.x, max(r.y, 0.0), r.z)), ramp(-0.12, 0.12, r.y));
+  #if defined(TACKLE) && defined(STUDIO)
+    around = vec3(0.86, 0.95, 1.0) * mix(0.05, 0.95, ramp(-0.15, 0.55, r.y + 0.25 * r.x)); // paredes oscuras, techo claro
+  #endif
+  lit += sheen * fresnel * ao * around;
+  #ifdef TACKLE
+    lit += albedo * vSurface.y * 1.6; // pintura que brilla sola
+    #ifdef STUDIO // dos ventanas de luz de estudio, que perfilan metal y barniz
+      float window = 1.5 * ramp(0.78, 0.9, dot(r, normalize(vec3(-0.45, 0.75, 0.5)))) + 0.8 * ramp(0.88, 0.95, dot(r, normalize(vec3(0.85, 0.2, 0.45)))) + 0.35 * ramp(0.75, 0.95, -r.y);
+      lit += sheen * window * (0.03 + 1.7 * fresnel) * ao * mix(0.45, 1.0, shade);
+    #endif
+  #endif
 
   #ifdef LIVE
     // Luz de borde: separa la silueta del fondo; más fuerte a contraluz y por arriba.

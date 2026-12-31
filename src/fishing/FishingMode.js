@@ -24,9 +24,13 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
   let accumulator = 0;
   let churnTime = 0;
   let pose = null;
+  let touching = false;
 
   const events = {
-    phase: ({ phase }) => hud.setPhase(phase),
+    phase({ phase }) {
+      hud.setPhase(phase);
+      if (phase === 'hooked') hud.clear();
+    },
     cast: () => sound.cast(),
     splash({ x, z, strength }) {
       view.splash(x, z, strength);
@@ -34,13 +38,17 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
     },
     bite() {
       rig.shake(0.55);
-      hud.say('¡Ha picado!');
+      hud.say(`¡Ha picado! ${touching ? 'Mantén el dedo' : 'Mantén clic'} ya`, system.reaction);
     },
-    snap({ x, z }) {
+    snap({ x, z, why }) {
       rig.shake(0.6);
       sound.snap();
       view.splash(x, z, 0.6);
-      hud.say('Se rompió el sedal');
+      hud.say({
+        late: '¡Tarde! El pez rompió la cuerda y se fue',
+        empty: 'Dejaste de recoger: el pez rompió la cuerda y se fue',
+        tension: 'Demasiada tensión: se rompió la cuerda',
+      }[why], 2.6);
     },
     stolen({ fish, by }) {
       rig.shake(0.7);
@@ -162,7 +170,10 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
     get phase() { return system.phase; },
     /** Piel y manga de las manos en primera persona. */
     dress: scene.dress,
-    useTouchHelp: hud.useTouch,
+    useTouchHelp() {
+      touching = true;
+      hud.useTouch();
+    },
     /** Aviso breve, salvo en plena pelea o con la ficha de un pez a la vista. */
     announce(text, time) {
       if (['off', 'ready', 'charge', 'wait'].includes(system.phase)) hud.say(text, time);

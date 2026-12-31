@@ -38,9 +38,10 @@ export function createPelican({ elements, view, camera, profile, world, places, 
   const gauge = purse.querySelector('.fuel i');
   const fuelText = purse.querySelector('.fuel span');
   const goal = purse.querySelector('.goal');
+  let free = false; // en una sala o en el tutorial: sin gasolina ni misiones
   const guests = []; // la boya, el biólogo: sus misiones van antes que los retos
-  const caller = () => guests.find((g) => g.calling);
-  const errand = () => guests.find((g) => g.goal)?.goal ?? '';
+  const caller = () => (free ? undefined : guests.find((g) => g.calling)); // las misiones son del modo individual
+  const errand = () => (free ? '' : guests.find((g) => g.goal)?.goal ?? '');
   let last = '';
   function showPurse() {
     const fuel = Math.ceil(wallet.fuel);
@@ -82,7 +83,7 @@ export function createPelican({ elements, view, camera, profile, world, places, 
 
   function hello(greeting) {
     const choices = [];
-    for (const guest of guests) if (guest.label()) choices.push({ label: guest.label(), act: () => guest.tell(back, bye) });
+    for (const guest of free ? [] : guests) if (guest.label()) choices.push({ label: guest.label(), act: () => guest.tell(back, bye) });
     if (missions.step === 'done') choices.push({ label: 'Cumplí tu reto', act: reward });
     else if (missions.step === 'offer') choices.push({ label: '¿Tienes un reto?', act: offer });
     else if (missions.step === 'active') choices.push({ label: 'Sobre el reto…', act: follow });
@@ -228,13 +229,14 @@ export function createPelican({ elements, view, camera, profile, world, places, 
       if (missions.reached(id)) shout('¡Llegaste! Reto cumplido. Ven a hablar conmigo.', 8);
     },
     /** En una carrera la gasolina va por cuenta de la casa. */
-    free: false,
+    get free() { return free; },
+    set free(on) { free = on; },
     birdMesh: bird.mesh,
     /** Gasta la gasolina de los kilómetros recorridos. */
-    travel(km) { if (!this.free) wallet.burn(burned(km)); },
+    travel(km) { if (!free) wallet.burn(burned(km)); },
     /** Devuelve los mandos: sin gasolina solo queda remar. La física no cambia. */
     drive(control) {
-      if (!control.throttle || this.free || wallet.fuel > 0) return control;
+      if (!control.throttle || free || wallet.fuel > 0) return control;
       return Object.assign(adjusted, control, { throttle: control.throttle * ROWING });
     },
     /** playing: manejando o pescando, sin menús · firstPerson: pescando, el pelícano queda detrás. */

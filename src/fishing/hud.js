@@ -4,11 +4,11 @@ const HELP = {
   ready: 'Mantén clic para cargar · suelta para lanzar · mueve el ratón para apuntar · F manejar',
   charge: 'Suelta para lanzar',
   wait: 'Espera la picada · mantén clic para recoger · F manejar',
-  bite: '¡Ha picado!',
+  bite: '¡Ha picado! Mantén clic antes de que rompa la cuerda',
   landed: '',
   hold: 'Clic para devolverlo al mar',
   broken: 'F manejar',
-  hooked: 'Mantén clic para recoger · suelta para ceder · F manejar',
+  hooked: 'Mantén clic para recoger · suelta en los tirones, pero no mucho rato · F manejar',
 };
 const TOUCH_DRIVE = 'Palanca para navegar · arrastra para mirar';
 const ABOARD = 'W/A/S/D caminar o manejar · arrastra para mirar · Q timón · F pescar · G mapa';
@@ -17,11 +17,11 @@ const TOUCH_HELP = {
   ready: 'Mantén el dedo para cargar, desliza para apuntar y suelta',
   charge: 'Suelta para lanzar',
   wait: 'Espera la picada · mantén el dedo para recoger',
-  bite: '¡Ha picado!',
+  bite: '¡Ha picado! Mantén el dedo antes de que rompa la cuerda',
   landed: '',
   hold: 'Toca para devolverlo al mar',
   broken: '',
-  hooked: 'Mantén el dedo para recoger · suelta para ceder',
+  hooked: 'Mantén el dedo para recoger · suelta en los tirones, pero no mucho rato',
 };
 const NOTICE_TIME = 1.8;
 

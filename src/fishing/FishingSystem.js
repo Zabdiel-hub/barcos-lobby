@@ -37,9 +37,31 @@ export class FishingSystem {
     this.reeling = false;
     this.held = false;
     this.airborne = false;
+    this.idle = 0;        // s de pelea sin recoger
   }
 
-  get tension() { return this.phase === 'hooked' || this.phase === 'bite' ? clamp(this.line.tension, 0, 1) : 0; }
+  /** Lo cerca que está de romperse el sedal: por tensión, por tardar en apretar o por dejar que se lo lleve. */
+  get tension() {
+    if (this.phase === 'bite') return clamp(this.held ? this.line.tension : this.clock / this.reaction, 0, 1);
+    if (this.phase !== 'hooked') return 0;
+    return clamp(Math.max(this.line.tension, (this.idle / this.runOut) ** 2), 0, 1);
+  }
+
+  /** Lo que pelea la especie: cuanto más, menos tiempo da. */
+  get vigor() { return this.catch ? this.catch.species.speed * this.catch.species.strength : 1; }
+
+  /** s para apretar tras la picada. */
+  get reaction() { return clamp(BITE.react / this.vigor, ...BITE.reactRange); }
+
+  /** s que aguanta el sedal sin que se recoja. */
+  get runOut() { return LINE.runOut / this.vigor; }
+
+  /** El pez rompe el sedal y se va. why: tension, late (no se apretó a tiempo) o empty (se lo llevó todo). */
+  snap(tip, why) {
+    this.line.recoil(tip);
+    this.emit('snap', { x: this.lure.x, z: this.lure.z, why });
+    this.enter('broken');
+  }
 
   /** Hay algo en el agua al otro lado del sedal. */
   get lineOut() { return ['flight', 'wait', 'bite', 'hooked'].includes(this.phase); }
@@ -186,6 +208,7 @@ export class FishingSystem {
         } else if (this.biteIn <= 0 && distance > 1.6) {
           fish.hook(lure.x, lure.z, tip, this.bearing, this.catch.species);
           line.tension = 0.45;
+          this.idle = 0;
           this.emit('bite', { x: lure.x, z: lure.z });
           this.emit('splash', { x: lure.x, z: lure.z, strength: 1 });
           this.enter('bite');
@@ -197,7 +220,8 @@ export class FishingSystem {
         fish.update(dt, tip, 0, (x, z) => this.inside(x, z, CAST.overshoot));
         this.follow(dt);
         step(lure, { slack: 0, taut: 0.9 });
-        if (this.clock >= BITE.hookTime) this.enter('hooked');
+        if (this.held && this.clock >= BITE.hookTime) this.enter('hooked');
+        else if (this.clock >= this.reaction) this.snap(tip, 'late');
         break;
 
       case 'hooked': {
@@ -208,14 +232,13 @@ export class FishingSystem {
           this.steal(tip, true);
           break;
         }
+        this.idle = Math.max(0, this.idle + (this.held ? -3 : 1) * dt);
         const snapped = line.strain(dt, fish.pull, this.held);
         const loose = 1 - clamp(line.tension / 0.45, 0, 1);
         step(lure, { slack: 0.07 * loose * loose, taut: clamp((line.tension - 0.25) / 0.4, 0, 1) });
-        if (snapped) {
-          line.recoil(tip);
-          this.emit('snap', { x: lure.x, z: lure.z });
-          this.enter('broken');
-        } else if (Math.hypot(fish.x - tip.x, fish.z - tip.z) < LINE.landDistance) {
+        if (snapped) this.snap(tip, 'tension');
+        else if (this.idle >= this.runOut) this.snap(tip, 'empty');
+        else if (Math.hypot(fish.x - tip.x, fish.z - tip.z) < LINE.landDistance) {
           this.emit('splash', { x: fish.x, z: fish.z, strength: 0.55 });
           this.emit('landed', this.catch);
           fish.height = fish.rise = 0;

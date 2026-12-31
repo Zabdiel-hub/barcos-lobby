@@ -48,7 +48,7 @@ La vista vuelve sola detrás del barco a los 2,5 s de soltarla si está navegand
 | Mantener clic izquierdo | Cargar el lance; con el señuelo en el agua, recoger |
 | Soltar clic izquierdo | Lanzar; con un pez, ceder sedal |
 
-Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fuerza y saltos. Los peces de más de 1.3 m no se izan: quedan tumbados junto al barco. Recoger sube la tensión, y mucho más si el pez está esprintando. Al 100 % el sedal se rompe: suelta en los sprints y recoge en las pausas.
+Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fuerza y saltos. Los peces de más de 1.3 m no se izan: quedan tumbados junto al barco. Recoger sube la tensión, y mucho más si el pez está esprintando. Al 100 % el sedal se rompe: suelta en los sprints y recoge en las pausas. Cuando pica hay que mantener el clic enseguida (entre 0.9 y 1.7 s, según la especie): si no, el pez rompe la cuerda y se va. También la rompe si en plena pelea se deja de recoger varios segundos.
 
 **En móvil o tableta:** palanca para navegar, arrastrar con otro dedo para mirar alrededor, botones de freno y de pescar. Pescando, mantén el dedo para cargar o recoger, deslízalo para apuntar y suelta para lanzar o ceder. Empieza en calidad Bajo; se cambia arriba a la derecha.
 
@@ -67,7 +67,7 @@ Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fue
 
 **Primera misión, la batería de la boya:** Don Pelícano dice que hay una misión en el punto (3, 6.5). El punto no sale marcado en el mapa: hay que encontrarlo con los ejes. En el agua, un círculo verde que solo se ve de cerca indica dónde parar. El encargado de las boyas da los datos y el estudiante escribe cuánto cobra por ir y volver a la boya, en (1.5, 4.5). Puede abrir el mapa mientras calcula y reintentar las veces que haga falta. Con el total correcto recibe la batería, la cambia en la boya y vuelve a cobrar. Durante la misión, el segmento que se marque en el mapa deja una estela en el mapa y en el agua, esté bien o mal. Con `?mision` la misión empieza de nuevo.
 
-**Misión del biólogo:** Don Pelícano avisa de que Martín, un biólogo marino, busca bote en el punto (4.3, 5.3). Ningún destino sale marcado en el mapa: se dan como pares ordenados y hay que encontrarlos con los ejes; en el agua, un círculo verde que solo se ve de cerca indica que se llegó. Arrímate al muelle, para y te habla. Se sube, viaja sentado contigo y en (2, 5) se pone el neopreno y la máscara, se tira al agua y vuelve en un minuto, mientras pasa una ballena. Al subir paga ₡21 000; después se baja en (4.3, 5.3). Los puntos se cambian en `src/biologist/trip.js`. A los 4 minutos de juego vuelve a haber misión. Si cierras el juego a mitad del buceo, el buceo empieza de nuevo.
+**Misión del biólogo:** Don Pelícano avisa de que Martín, un biólogo marino, busca bote en el punto (4.3, 5.3). Ningún destino sale marcado en el mapa: se dan como pares ordenados y hay que encontrarlos con los ejes; en el agua, un círculo verde que solo se ve de cerca indica que se llegó. Arrímate al muelle, para y te habla. Se sube, viaja sentado contigo y en (2, 5) se pone el neopreno y la máscara, se tira al agua y vuelve en un minuto, mientras pasa una ballena. Al subir paga ₡21 000; después se baja en (4.3, 5.3). Los puntos se cambian en `src/biologist/trip.js`. Las misiones de la batería y del biólogo se hacen una sola vez, y solo en el modo individual. Si cierras el juego a mitad del buceo, el buceo empieza de nuevo.
 
 **Botones de arriba:** pelícano, mapa, logros, música (M), calidad y pantalla completa.
 
@@ -134,6 +134,7 @@ src/world/            Bahía de Golfito
   relief.js, area.js  Forma del terreno; zona navegable y choques
   terrain.js, foliage.js, forest.js, mist.js, canopy.js, birds.js   Dibujo
   models.js           Lector de .glb y .gltf
+src/rods/             Propuesta de cañas, aún fuera de la tienda: datos, colores, pintura y modelos. Sus fotos salen de `herramientas/canas.html`
 src/input.js          Teclado
 src/look.js           Mirar alrededor al navegar (DRIVE_LOOK: velocidad, límites y vuelta)
 src/touch.js          Mandos táctiles (misma salida que el teclado)
@@ -331,6 +332,7 @@ En `src/fishing/settings.js`:
 - **Suspenso:** el volumen es `SUSPENSE.volume`, en `suspense.js`.
 - **Animales:** las horas, probabilidades y noches están en `VISITS`, en `src/wildlife/schedule.js`.
 - **Espera de la picada:** `BITE.minWait` y `BITE.maxWait`, en segundos.
+- **Dificultad:** `BITE.react` es el tiempo para apretar cuando pica un pez medio; si no se aprieta, rompe la cuerda y se va. `LINE.runOut` son los segundos que se puede dejar de recoger en la pelea. Los peces rápidos y fuertes dan menos.
 - **Distancia de lance:** `CAST.minDistance` y `CAST.maxDistance`.
 - **Altura y ángulo de la vista:** `CAMERA_FP.eye` y `CAMERA_FP.basePitch`.
 - **Caña más blanda:** sube `ROD.maxBend`.

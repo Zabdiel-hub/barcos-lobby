@@ -16,15 +16,22 @@ export const CAST = {
   overshoot: 4.5,    // m más allá del borde donde se puede pescar (el barco no sale; el señuelo sí)
 };
 
-export const BITE = { minWait: 2.5, maxWait: 7, hookTime: 0.5 };
+export const BITE = {
+  minWait: 2.5,
+  maxWait: 7,
+  hookTime: 0.2,       // s que tarda en clavarse el anzuelo al apretar
+  react: 1.35,         // s para apretar con un pez medio; si no, rompe la cuerda y se va
+  reactRange: [0.9, 1.7],
+};
 
 export const LINE = {
   nodes: 30,
   reelSpeed: 1.15,      // m/s con el pez quieto
   lureReelSpeed: 1.7,   // m/s sin pez
   tensionReel: 0.1,     // subida por segundo solo por recoger
-  tensionPull: 0.62,    // subida extra por segundo con el pez tirando al máximo
+  tensionPull: 0.66,    // subida extra por segundo con el pez tirando al máximo
   relax: 2.6,           // rapidez con la que cede al soltar
+  runOut: 4.2,          // s sin recoger hasta que un pez medio se lleva todo el sedal y lo rompe
   dangle: 0.11,         // m de sedal colgando de la punta
   landDistance: 1.15,   // m a los que se captura el pez
 };

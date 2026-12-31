@@ -22,12 +22,16 @@ function create(seed) {
   return { system, events };
 }
 
-/** Lanza y espera a que el pez esté enganchado. */
+/** Lanza, espera la picada y aprieta: el pez queda enganchado y el botón, suelto. */
 function hookFish(system, power = 0.8) {
   system.press();
   for (let t = 0; t < power * 1.1; t += DT) system.update(DT, TIP);
   system.release({ x: 0, z: -1 });
-  for (let t = 0; t < 15 && system.phase !== 'hooked'; t += DT) system.update(DT, TIP);
+  for (let t = 0; t < 15 && system.phase !== 'hooked'; t += DT) {
+    if (system.phase === 'bite' && !system.held) system.press();
+    system.update(DT, TIP);
+  }
+  system.release({ x: 0, z: -1 });
 }
 
 test('más carga lanza más lejos y el señuelo cae en el agua', () => {
@@ -57,6 +61,32 @@ test('mantener el clic siempre acaba rompiendo el sedal', () => {
     for (; t < 30 && system.phase === 'hooked'; t += DT) system.update(DT, TIP);
     assert.equal(events.includes('snap'), true, `semilla ${seed}: ${system.phase}`);
     assert.ok(t > 0.7, `se rompe sin dar tiempo a reaccionar: ${t}`);
+  }
+});
+
+test('si no se aprieta tras la picada, el pez rompe la cuerda y se va', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const whys = [];
+    const system = new FishingSystem({ water: () => 0, inside: () => true, emit: (name, data) => name === 'snap' && whys.push(data.why), random: seeded(seed) });
+    system.begin(TIP);
+    system.press();
+    for (let t = 0; t < 0.9; t += DT) system.update(DT, TIP);
+    system.release({ x: 0, z: -1 });
+    for (let t = 0; t < 15 && system.phase !== 'bite'; t += DT) system.update(DT, TIP);
+    let t = 0;
+    for (; t < 3 && system.phase === 'bite'; t += DT) system.update(DT, TIP);
+    assert.deepEqual(whys, ['late']);
+    assert.ok(t > 0.85 && t < 1.8, `da ${t} s para reaccionar`);
+  }
+});
+
+test('si se deja de recoger en plena pelea, el pez se lleva el sedal', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const { system, events } = create(seed);
+    hookFish(system);
+    let t = 0;
+    for (; t < 12 && system.phase === 'hooked'; t += DT) system.update(DT, TIP);
+    assert.ok(events.includes('snap') && t > 2.4 && t < 8, `semilla ${seed}: ${t} s`);
   }
 });
 
@@ -93,6 +123,7 @@ test('el pez esprinta rápido, cambia de rumbo, hace pausas y no se sale', () =>
   let turns = 0;
   let side = system.fish.side;
   for (let t = 0; t < 40; t += DT) {
+    system.idle = 0; // aquí solo se mira cómo nada
     system.update(DT, TIP);
     if (system.phase !== 'hooked') break;
     const { fish } = system;
@@ -180,12 +211,14 @@ test('con un depredador cerca no pica nada, se comen la carnada y se pierde el p
     assert.equal(system.phase, 'ready');
 
     predator = null; // se fue: vuelve a picar
-    cast();
-    for (let t = 0; t < 15 && system.phase !== 'hooked'; t += DT) system.update(DT, TIP);
+    hookFish(system);
     assert.equal(system.phase, 'hooked');
     events.length = 0;
     predator = 'crocodile';
-    for (let t = 0; t < 6; t += DT) system.update(DT, TIP);
+    for (let t = 0; t < 6; t += DT) {
+      system.idle = 0;
+      system.update(DT, TIP);
+    }
     assert.ok(events.includes('stolen') && !events.includes('landed'), events.join());
   }
 });

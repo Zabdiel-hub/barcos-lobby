@@ -258,7 +258,7 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
       return act === null ? trip.goal : '';
     },
     greeting: '¡Capi, tienes una misión! Hay un biólogo marino buscando bote.',
-    label: () => (trip.step === 'offer' ? 'Cuéntame la misión' : trip.step === 'rest' ? '' : 'Sobre el biólogo…'),
+    label: () => (trip.step === 'offer' ? 'Cuéntame la misión' : trip.step === 'done' ? '' : 'Sobre el biólogo…'),
     tell(back, bye) {
       if (trip.step === 'offer') {
         return say(`Te espera en el punto ${pair(DOCK)}. Quiere ver una ballena y paga bien. ¿Vas por él?`, [
@@ -290,7 +290,6 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
       Object.assign(boat, { x: pose.x, z: pose.z, speed: Math.abs(pose.speed) });
       showRing();
       if (playing) {
-        if (trip.update(dt)) pelican.shout('¡Capi! El biólogo quiere salir otra vez.', 7);
         const docked = toPier(boat.x, boat.z);
         if (boat.speed > 1.6) asked = false;
         if (act === null && !trip.aboard) actor.visible = docked < 45;

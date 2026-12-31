@@ -31,7 +31,7 @@ export function createProfile(storage) {
     if (data.skins.includes(saved?.skin)) data.skin = saved.skin;
     data.wins = Math.floor(count(saved?.wins));
     if (saved?.job) data.job = { step: String(saved.job.step) };
-    if (guest) data.guest = { step: String(guest.step), rest: count(guest.rest) };
+    if (guest) data.guest = { step: String(guest.step) };
   } catch { /* sin guardado previo */ }
 
   const save = () => {

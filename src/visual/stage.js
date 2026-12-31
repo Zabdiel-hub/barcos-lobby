@@ -197,9 +197,10 @@ export function createStage(renderer, noise) {
     },
     /**
      * Retrato de un objeto en un lienzo 2D. make(material(defines, uniforms)) -> Object3D
-     * view: { from: [x, y, z], at: [x, y, z], fov }
+     * view: { from: [x, y, z], at: [x, y, z], fov, radius: m que abarca la sombra, lamps: luz cálida de relleno en el centro }
      */
-    portrait(canvas, make, { from, at, fov = 20 }) {
+    portrait(canvas, make, { from, at, fov = 20, radius = 1.3, lamps = true }) {
+      for (const lamp of [shared.uLampA, shared.uLampB, shared.uLampC]) lamp.value.w = lamps ? 1 : 0;
       const object = make((defines, uniforms) => createSolidMaterial(shared, { defines, uniforms: { uAbsorption: absorption, ...uniforms } }));
       for (const f of figures.values()) f.root.visible = false;
       dais.visible = false;
@@ -209,7 +210,7 @@ export function createStage(renderer, noise) {
       camera.fov = fov;
       camera.position.set(...from);
       camera.lookAt(...at);
-      shadow.focus({ x: at[0], y: at[1], z: at[2], radius: 1.3 });
+      shadow.focus({ x: at[0], y: at[1], z: at[2], radius });
       const { width, height } = canvas;
       draw(width * 2, height * 2);
       const small = createTarget();
@@ -232,6 +233,7 @@ export function createStage(renderer, noise) {
       small.dispose();
       renderer.setRenderTarget(null);
       extra.remove(object);
+      for (const lamp of [shared.uLampA, shared.uLampB, shared.uLampC]) lamp.value.w = 1;
       camera.fov = before;
     },
   };
