@@ -9,7 +9,12 @@ import { MODES, TOTAL, createRace } from './race.js';
 import { nudge } from './track.js';
 import { createVoice } from './voice.js';
 
-const MAX_PLAYERS = 8;
+/** Modos de sala. least: con menos no empieza. */
+export const KINDS = [
+  { id: 'todos', name: 'Todos contra todos', max: 8, least: 1 },
+  { id: 'bote', name: 'Jugar en el mismo bote', max: 4, least: 2 },
+];
+const kindOf = (id) => KINDS.find((k) => k.id === id) ?? KINDS[0];
 const COUNTDOWN = 3.6;      // s
 const SEND = 1 / 14;        // s entre posiciones
 const room = (code) => `pescamat-sala-${code.toLowerCase()}`;
@@ -26,9 +31,10 @@ const names = Object.fromEntries(SPECIES.map((s) => [s.id, s.name]));
 const seconds = () => performance.now() / 1000;
 
 /**
+ * makeTogether(room): el bote compartido (src/together), que usa la sala para hablar con los demás.
  * game: { place(índice), begin(), openAll(), relock(), time, setTime } — lo que la sala puede pedirle al juego.
  */
-export function createParty({ elements, view, camera, birdMesh, sound, storage, profile, announce, game }) {
+export function createParty({ elements, view, camera, birdMesh, sound, storage, profile, announce, game, makeTogether }) {
   const race = createRace();
   const voice = createVoice(sound);
   const fleet = createFleet(view, birdMesh, elements.labels);
@@ -38,6 +44,8 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
   let me = '';
   let host = '';
   let mode = MODES[0].id;
+  let kind = KINDS[0];
+  const caught = new Map(); // peces de cada uno en el bote compartido
   let began = 0;     // s de aquí a los que empezó la carrera
   let sent = 0;
   let shownState = '';
@@ -47,8 +55,11 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
   const birth = seconds();
 
   const panel = createPanel({
-    ...elements, storage, clean,
-    onCreate: (name) => enter(name, null),
+    ...elements, storage, clean, kinds: KINDS,
+    onCreate(name, wanted) {
+      kind = kindOf(wanted);
+      enter(name, null);
+    },
     onJoin: (name, wanted) => enter(name, wanted),
     onMode(id) { mode = id; links.send({ t: 'modo', mode }); show(); },
     onStart: launch,
@@ -70,6 +81,14 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
     },
     unlock: () => sound.unlock(),
   });
+  const speaking = new Set();
+  const together = makeTogether({
+    me: () => me, host: () => host,
+    send: (m, id) => links?.send(m, id), state: (v) => links?.sendState(v),
+    name: (id) => players.get(id)?.name ?? 'otro jugador', color: (id) => color(id),
+    captain: (id) => (id === me ? profile.captain : players.get(id)?.card.captain), talking: (id) => speaking.has(id),
+  });
+  const shared = () => kind.id === 'bote';
   const color = (id) => COLORS[(players.get(id)?.seq ?? 0) % COLORS.length];
   const tell = () => links?.send({ t: 'perfil', name: players.get(me).name, card: profile.card() });
   const isHost = () => host === me;
@@ -80,13 +99,14 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
 
   function show() {
     if (!links) return;
-    panel.room({ code, players: list(), host: isHost(), mode, state: race.state, standings: standings(), total: TOTAL, max: MAX_PLAYERS });
+    panel.room({ code, players: list(), host: isHost(), mode, kind, state: together.running ? 'running' : race.state, standings: standings(), total: TOTAL, max: kind.max });
   }
 
   function add(id, name, seq, card) {
     players.set(id, { name: clean(name), seq, mic: false, muted: false, card: tidy(card) });
     race.join(id);
-    if (id !== me) fleet.add(id, players.get(id).name, color(id), players.get(id).card.captain);
+    if (shared()) together.add(id);
+    else if (id !== me) fleet.add(id, players.get(id).name, color(id), players.get(id).card.captain);
     show();
   }
 
@@ -123,40 +143,50 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
         add(me, mine, 0);
       }
       busy = false;
-      fleet.paint(color(me));
+      if (!shared()) fleet.paint(color(me));
       show();
       if (race.state === 'running') setOut(false);
+      else if (boarding) board(-1, boarding);
+      boarding = null;
     } catch (error) {
       busy = false;
       quit();
       panel.fail({
         'no existe': 'No hay ninguna sala con ese código. Revísalo con quien la creó.',
-        llena: `La sala está llena: caben ${MAX_PLAYERS} jugadores.`,
+        llena: `La sala está llena: caben ${full} jugadores.`,
         'sin red': 'Este navegador no permite jugar en línea.',
       }[error.message] ?? 'No se pudo conectar. Revisa tu internet y vuelve a intentarlo.');
     }
   }
   let pending = null;
+  let boarding = null; // partida del bote compartido ya empezada
+  let full = KINDS[0].max;
 
   const events = {
     open() {},
     message(id, m) {
       const p = players.get(id);
       if (m.t === 'hola' && isHost() && !p) {
-        if (players.size >= MAX_PLAYERS) { links.send({ t: 'llena' }, id); return; }
+        if (players.size >= kind.max) { links.send({ t: 'llena', max: kind.max }, id); return; }
         const used = new Set([...players.values()].map((q) => q.seq));
         let seq = 0;
         while (used.has(seq)) seq++;
         links.send({
-          t: 'bienvenida', seq, mode, time: game.time,
+          t: 'bienvenida', seq, mode, kind: kind.id, time: game.time,
+          boat: together.running ? { ...game.boat, driver: together.driver, elapsed: elapsed(), fish: [...caught] } : null,
           players: [...players].map(([pid, q]) => ({ id: pid, name: q.name, seq: q.seq, mic: q.mic, card: pid === me ? profile.card() : q.card })),
           race: race.state === 'running' ? { elapsed: elapsed(), list: race.snapshot() } : null,
         }, id);
         add(id, m.name, seq, m.card);
-        announce(`${clean(m.name)} entró a la sala`, 3);
+        announce(together.running ? `${clean(m.name)} subió al bote` : `${clean(m.name)} entró a la sala`, 3);
       } else if (m.t === 'bienvenida' && pending && id === host) {
         mode = MODES.some((o) => o.id === m.mode) ? m.mode : MODES[0].id;
-        const others = (Array.isArray(m.players) ? m.players : []).slice(0, MAX_PLAYERS).filter((q) => typeof q.id === 'string' && Number.isInteger(q.seq) && q.id !== me);
+        kind = kindOf(m.kind);
+        if (shared() && m.boat && [m.boat.x, m.boat.z, m.boat.heading].every(Number.isFinite)) {
+          boarding = m.boat;
+          game.setTime(m.time);
+        }
+        const others = (Array.isArray(m.players) ? m.players : []).slice(0, kind.max).filter((q) => typeof q.id === 'string' && Number.isInteger(q.seq) && q.id !== me);
         add(me, pending.name, Number.isInteger(m.seq) ? m.seq : others.length);
         for (const q of others) {
           add(q.id, q.name, q.seq, q.card);
@@ -171,9 +201,13 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
         pending.players = others.filter((q) => q.id !== host);
         pending.done();
         pending = null;
-      } else if (m.t === 'llena' && pending && id === host) pending.fail(new Error('llena'));
-      else if (m.t === 'soy' && !p && Number.isInteger(m.seq) && players.size < MAX_PLAYERS) {
+      } else if (m.t === 'llena' && pending && id === host) {
+        full = Number.isInteger(m.max) ? m.max : KINDS[0].max;
+        pending.fail(new Error('llena'));
+      }
+      else if (m.t === 'soy' && !p && Number.isInteger(m.seq) && players.size < kind.max) {
         add(id, m.name, m.seq, m.card);
+        if (together.running) announce(`${players.get(id).name} subió al bote`, 3);
         if (voice.on) links.send({ t: 'mic', on: true }, id);
         // Lo que llevo: pudo pescarse algo mientras se conectaba.
         const own = race.state === 'idle' ? null : race.snapshot().find(([pid]) => pid === me);
@@ -185,7 +219,14 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
       } else if (m.t === 'salida' && id === host) {
         mode = MODES.some((o) => o.id === m.mode) ? m.mode : mode;
         game.setTime(m.time);
-        setOut(true);
+        if (shared()) board(list().findIndex((q) => q.me), { x: 0, z: 0, heading: 0, driver: null, elapsed: 0 });
+        else setOut(true);
+      } else if (shared() && m.t === 'pez') {
+        if (!Object.hasOwn(names, m.species)) return;
+        caught.set(id, (caught.get(id) ?? 0) + 1);
+        announce(`${p.name} pescó ${names[m.species]}`, 3);
+      } else if (shared() && (m.t === 'pido' || m.t === 'timon')) {
+        if (m.t === 'pido' || m.id === null || players.has(m.id)) together.message(id, m);
       } else if (m.t === 'pez') {
         const time = Number(m.time);
         if (race.record(id, m.species, time)) {
@@ -199,26 +240,34 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
       } else if (m.t === 'perfil') {
         p.name = clean(m.name);
         p.card = tidy(m.card);
-        fleet.rename(id, p.name, p.card.captain);
+        if (shared()) together.refresh(id); else fleet.rename(id, p.name, p.card.captain);
         show();
       } else if (m.t === 'mic') {
         p.mic = Boolean(m.on);
         show();
       } else if (m.t === 'adios') links.drop(id);
     },
-    state(id, v) { fleet.ships.get(id)?.track.push(v, seconds()); },
+    state(id, v) {
+      if (shared()) { together.state(id, v); return; }
+      if (v.length === 8) fleet.ships.get(id)?.track.push(v, seconds());
+    },
     voice(id, stream) { voices.set(id, stream); },
     close(id) {
       voice.remove(id);
       voices.delete(id);
       const p = players.get(id);
       if (!p) return;
+      together.remove(id);
       players.delete(id);
+      caught.delete(id);
+      speaking.delete(id);
       race.remove(id);
       fleet.remove(id);
       announce(`${p.name} salió de la sala`, 3);
       if (id === host) inherit();
+      together.hosted();
       show();
+      if (together.running && players.size === 1) panel.open(); // se queda solo: puede esperar o salir
     },
   };
   const voices = new Map(); // la voz puede llegar antes que el nombre
@@ -237,9 +286,28 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
   }
 
   function launch() {
-    if (!isHost() || race.state === 'running') return;
+    if (!isHost() || race.state === 'running' || together.running || players.size < kind.least) return;
+    if (shared()) {
+      links.send({ t: 'salida', time: game.time });
+      board(0, { x: 0, z: 0, heading: 0, driver: null, elapsed: 0 });
+      return;
+    }
     links.send({ t: 'salida', mode, time: game.time });
     setOut(true);
+  }
+  /** Todos al bote compartido. index: turno, o -1 si ya navegaba · b: { x, z, heading, driver, elapsed, fish }. */
+  function board(index, b) {
+    began = seconds() - (Number(b.elapsed) || 0);
+    caught.clear();
+    for (const [id, n] of Array.isArray(b.fish) ? b.fish : []) if (players.has(id) && Number.isInteger(n)) caught.set(id, n);
+    boardKey = '';
+    game.openAll();
+    game.put(b);
+    document.body.classList.add('racing');
+    panel.close();
+    game.begin();
+    together.start({ index, driver: players.has(b.driver) ? b.driver : null, ids: [...players.keys()] });
+    show();
   }
   /** Todos a la salida. fresh: carrera nueva; si no, se entra a una ya empezada. */
   function setOut(fresh) {
@@ -303,7 +371,11 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
     setTimeout(() => old?.close(), 120); // que salga la despedida
     voice.close();
     voices.clear();
+    together.stop();
     players.clear();
+    caught.clear();
+    speaking.clear();
+    boarding = null;
     fleet.clear();
     race.stop();
     document.body.classList.remove('racing');
@@ -312,22 +384,42 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
     panel.board(null);
   }
   function leave() {
-    const raced = shownState !== '';
+    const raced = shownState !== '' || together.running;
     quit();
     panel.lobby();
     if (raced) game.relock();
   }
   addEventListener('pagehide', () => links?.send({ t: 'adios' }));
 
+  /** Voz y marcador del bote compartido: a bordo se oyen todos por igual. */
+  function shareUpdate() {
+    for (const [id, stream] of voices) if (players.has(id)) {
+      voice.add(id, stream);
+      voices.delete(id);
+    }
+    for (const [id, p] of players) if (id !== me) {
+      if (voice.place(id, p.muted ? Infinity : 0, 0)) speaking.add(id); else speaking.delete(id);
+    }
+    if (!together.running) return;
+    const rows = list().map((p) => ({ ...p, count: caught.get(p.id) ?? 0, talking: speaking.has(p.id) }));
+    const key = `${Math.floor(elapsed())}|${rows.map((r) => r.id + r.name + r.count + r.talking).join()}`;
+    if (key === boardKey) return;
+    boardKey = key;
+    panel.board({ rows, clock: Math.max(0, elapsed()), total: 0 });
+  }
+
   return {
     /** Cambió el personaje propio. */
     refresh() {
       if (!links || busy) return;
+      together.refresh(me);
       tell();
       show();
     },
     get active() { return Boolean(links) && !busy; },
-    get racing() { return race.state === 'running'; },
+    /** Partida en marcha, de cualquiera de los dos modos. */
+    get racing() { return race.state === 'running' || together.running; },
+    together,
     get isOpen() { return panel.isOpen; },
     open: panel.open,
     /** ¿Barco sujeto en la salida? */
@@ -337,6 +429,11 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
     favour: (species) => race.favour(me, species ?? SPECIES),
     /** Un pez propio. Devuelve la línea para su ficha. */
     caught({ species }) {
+      if (together.running) {
+        caught.set(me, (caught.get(me) ?? 0) + 1);
+        links?.send({ t: 'pez', species: species.id });
+        return '';
+      }
       if (race.state !== 'running' || elapsed() < 0) return '';
       const time = elapsed();
       if (!race.record(me, species.id, time)) return `Carrera: ya tenías esta especie (${race.count(me)} de ${TOTAL})`;
@@ -351,6 +448,7 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
     update(dt, pose, boat, { playing, fishing, still = false }) {
       if (!links) return;
       const now = seconds();
+      if (shared()) { shareUpdate(); return; }
       if ((sent += dt) >= SEND) {
         sent %= SEND;
         values.set([now - birth, pose.x, pose.z, pose.heading, still ? 0 : pose.speed, still ? 0 : boat.omega, boat.rudder, fishing ? 1 : 0]);

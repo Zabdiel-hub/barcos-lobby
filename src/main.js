@@ -16,6 +16,7 @@ import { coinsFor } from './economy/prices.js';
 import { createCaptain } from './captain/index.js';
 import { CAPTAINS } from './captain/looks.js';
 import { createParty } from './party/index.js';
+import { createTogether } from './together/index.js';
 import { createPelican } from './pelican/index.js';
 import { createBuoyCrew } from './buoys/index.js';
 import { createBiologist } from './biologist/index.js';
@@ -25,6 +26,7 @@ import { createTutorial } from './tutorial/index.js';
 import { createPracticeSea } from './tutorial/sea.js';
 import { createToolbar } from './toolbar.js';
 import { createTouchControls, isTouchDevice } from './touch.js';
+import { HEADROOM } from './visual/panga.js';
 import { openContext } from './visual/context.js';
 import { createPresentation } from './visual/index.js';
 import { OPEN_WATER, createLobbyArea } from './world/area.js';
@@ -249,12 +251,30 @@ async function run() {
     });
   }
   party = createParty({
+    makeTogether: (room) => createTogether({
+      view, rig, fishing, boat, previous, room, announce: fishing.announce, touch: () => touch.active,
+      setDeck(on) {
+        view.setSharedDeck(on);
+        pelican.birdMesh.position.y += on ? HEADROOM : -HEADROOM; // va en su nido, sobre el toldo
+      },
+      labels: document.getElementById('labels'), actions: document.getElementById('deck'),
+    }),
     elements: Object.fromEntries([['panel', 'party'], ['opener', 'menu-party'], ['mic', 'mic'], ['people', 'people'], ['board', 'board'], ['count', 'count'], ['labels', 'labels']].map(([key, id]) => [key, document.getElementById(id)])),
     view, camera: rig.camera, birdMesh: pelican.birdMesh, sound, storage, profile, announce: fishing.announce,
     game: {
       get time() { return view.time; },
       setTime: view.setTime,
       begin: menu.start,
+      get boat() { return { x: boat.x, z: boat.z, heading: boat.heading }; },
+      /** Coloca el barco en un punto. */
+      put({ x, z, heading }) {
+        if (rig.firstPerson) fishing.toggle();
+        Object.assign(boat, createBoat(), { x, z, heading });
+        Object.assign(previous, boat);
+        fishing.cancel();
+        rig.snap(boat);
+        world?.detail(x, z, true);
+      },
       /** Parrilla de salida: en fila, a los lados del punto de partida. */
       place(i) {
         const x = Math.ceil(i / 2) * (i % 2 ? 1 : -1) * 1.5;
@@ -354,6 +374,26 @@ async function run() {
   let last = performance.now();
   let accumulator = 0;
 
+  /** Física a paso fijo: se comporta igual a 30, 60 o 144 Hz. Devuelve lo recorrido, ya con choques. */
+  function sail(control, dt) {
+    const { together } = party;
+    if (together.running && !together.sailing) { // lo lleva otro jugador: ya está en su sitio
+      accumulator = 0;
+      return 0;
+    }
+    accumulator += dt;
+    let sailed = 0;
+    while (accumulator >= FIXED_DT) {
+      Object.assign(previous, boat);
+      if (together.running) together.step(control, lobby, FIXED_DT); else stepBoat(boat, control, lobby, FIXED_DT);
+      party.push(boat); // antes que la orilla: nadie acaba empujado a tierra
+      area.collide(boat, FIXED_DT);
+      if (!crew?.anchored) sailed += Math.hypot(boat.x - previous.x, boat.z - previous.z);
+      accumulator -= FIXED_DT;
+    }
+    return sailed;
+  }
+
   function frame(now) {
     const elapsed = Math.max(0, (now - last) / 1000);
     const dt = Math.min(elapsed, MAX_FRAME);
@@ -363,8 +403,11 @@ async function run() {
       chart.frame();
       tutorial?.update(dt);
       pose.speed = 0;
+      if (party.together.running) { // el bote es de todos: no se para por mirar el mapa
+        party.together.before(dt, null, false);
+        sail(IDLE, dt);
+      } else accumulator = 0;
       party.update(dt, pose, boat, { playing: false, fishing: false, still: true });
-      accumulator = 0;
       sound.update(dt, 0, 0);
       sound.ambience(0, view.raining, 0);
       window.gameFrames++;
@@ -386,19 +429,13 @@ async function run() {
     }
 
     touch.setFishing(rig.firstPerson);
-    const control = crew?.anchored || biologist?.anchored || party.held ? HELD : menu.open || logbook.open || pelican.isOpen || party.isOpen ? IDLE : pelican.drive(fishing.control(touch.merge(input, intent)));
+    const { together } = party;
+    const covered = menu.open || logbook.open || pelican.isOpen || party.isOpen;
+    touch.merge(input, intent);
+    if (together.running) together.before(dt, covered ? null : intent, !covered);
+    const control = together.running ? (covered ? IDLE : intent) : crew?.anchored || biologist?.anchored || party.held ? HELD : covered ? IDLE : pelican.drive(fishing.control(intent));
 
-    // Física a paso fijo: se comporta igual a 30, 60 o 144 Hz.
-    accumulator += dt;
-    let sailed = 0; // trayectoria real, ya con choques
-    while (accumulator >= FIXED_DT) {
-      Object.assign(previous, boat);
-      stepBoat(boat, control, lobby, FIXED_DT);
-      party.push(boat); // antes que la orilla: nadie acaba empujado a tierra
-      area.collide(boat, FIXED_DT);
-      if (!crew?.anchored) sailed += Math.hypot(boat.x - previous.x, boat.z - previous.z);
-      accumulator -= FIXED_DT;
-    }
+    const sailed = sail(control, dt);
 
     pelican.travel(kilometres(sailed, golfito?.map.scale ?? 1)); // en el recinto ?lobby, 1 unidad = 1 m
 
@@ -410,14 +447,18 @@ async function run() {
     pose.speed = forwardSpeed(boat);
 
     wildlife.update(dt, { time: view.time, playing: !menu.open && !practice, raining: view.raining, boat: pose, camera: rig.camera });
-    view.render(pose, boat, control, dt, elapsed, (hull) => fishing.update(hull, pose, dt), menu.open);
-    captain.visible = rig.blend < 0.3 && !crew?.standing;
+    view.render(pose, boat, control, dt, elapsed, (hull) => {
+      if (together.running) together.aim(pose);
+      fishing.update(hull, pose, dt);
+      if (together.running) together.draw(dt, pose, rig.camera, (2 * Math.tan((rig.camera.fov * Math.PI) / 360)) / canvas.height);
+    }, menu.open);
+    captain.visible = !together.running && rig.blend < 0.3 && !crew?.standing;
     captain.update(dt, { rudder: boat.rudder, speed: forwardSpeed(boat), omega: boat.omega });
     party.update(dt, pose, boat, { playing: !menu.open && !logbook.open && !party.isOpen, fishing: rig.firstPerson });
     lookAround(dt);
     crew?.update(dt, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson });
     if (!menu.open) tutorial?.update(dt);
-    biologist?.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson });
+    biologist?.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson, absent: together.running });
     pelican.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson || rig.blend > 0.25 });
     sound.ambience(forwardSpeed(boat), view.raining, wildlife.menace);
     // iOS puede parar la gráfica sin avisar: se seguiría «dibujando» sobre una pantalla vacía.

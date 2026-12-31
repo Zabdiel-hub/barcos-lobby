@@ -9,6 +9,7 @@ const SKIN = 0xc98d6e; // piel con la que se pintó el modelo
 const KINDS = [KIND.skin, KIND.skin, KIND.shirt]; // piel, uña, manga
 const FOREARM = 0;
 const HAND = 1;
+const OPEN = [0.75, 1.05, 0.6]; // rad que se estira cada falange
 const MAX_WRIST = 0.8; // rad que se dobla la muñeca respecto a la pose de agarre
 
 /** Descarga y desempaqueta las dos manos: [derecha, izquierda]. Formato: packHands en bakeHands.js. */
@@ -80,9 +81,36 @@ export function createHand({ geometry, joints, axes, seat, arm }, material) {
   const want = new THREE.Vector3();
   const back = new THREE.Matrix4();
   const none = new THREE.Quaternion();
+  // Hacia dónde van dedos y palma, para posar la mano sobre algo que no es la caña.
+  const knuckles = new THREE.Vector3();
+  const tips = new THREE.Vector3();
+  for (let i = 0; i < 4; i++) {
+    knuckles.add(want.fromArray(joints[i * 3]));
+    tips.add(want.fromArray(joints[i * 3 + 2]));
+  }
+  knuckles.multiplyScalar(0.25);
+  tips.multiplyScalar(0.25).sub(knuckles);
+  const fingers = knuckles.clone().normalize();
+  const palm = tips.addScaledVector(fingers, -tips.dot(fingers)).normalize();
+  const basis = (f, p, out) => out.makeBasis(f, p, want.crossVectors(f, p));
+  const mine = basis(fingers, palm, new THREE.Matrix4()).transpose();
+  const pad = knuckles.clone().multiplyScalar(0.72).addScaledVector(palm, 0.026); // centro de la palma
+
   return {
     mesh,
     seat: new THREE.Matrix4().fromArray(seat),
+    /** Palma apoyada en el punto `at`, mirando hacia `p`, con los dedos hacia `f` (perpendiculares). */
+    lay(at, f, p) {
+      basis(f, p, mesh.matrix).multiply(mine);
+      want.copy(pad).applyMatrix4(mesh.matrix);
+      mesh.matrix.setPosition(at.x - want.x, at.y - want.y, at.z - want.z);
+      mesh.matrixWorldNeedsUpdate = true;
+    },
+    /** Abre los dedos: 0 = cerrada como sobre la caña .. 1 = extendida. */
+    open(k, thumb = k) {
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) this.flex(i, j, -OPEN[j] * k);
+      for (let j = 0; j < 3; j++) this.flex(4, j, -0.3 * thumb);
+    },
     /** Dedo 0..4 (índice … pulgar), falange 0..2 y radianes respecto al agarre. */
     flex(finger, joint, angle) {
       const i = finger * 3 + joint;

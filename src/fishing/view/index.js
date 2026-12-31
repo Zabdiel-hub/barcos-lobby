@@ -1,6 +1,8 @@
 // Primera persona: coloca manos y caña según el estado de la pesca y dibuja sedal, pez y señuelo.
 // Lee FishingSystem; nunca decide nada del juego.
 import * as THREE from '../../three.js';
+import { gaspAt, holdFor, holdState, isBig, shakeAt } from '../../together/carry.js';
+import { STAGE } from '../../together/wire.js';
 import { createSolidMaterial } from '../../visual/solidMaterial.js';
 import { LANDING, ROD } from '../settings.js';
 import { SPECIES, pickCatch } from '../species.js';
@@ -10,6 +12,8 @@ import { createRod } from './rod.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const SWING = 0.5;  // s acercando el pez con la caña
+const FALL = 0.85;  // s hasta apartar la caña; entonces suben las manos
 const smooth = (t) => t * t * (3 - 2 * t);
 
 // Pose de la empuñadura en ejes de cámara (m reales) y ángulos de la caña (rad).
@@ -38,6 +42,7 @@ export function createFishingView({ scene, shared, absorption, rain }, lineNodes
   const pull = new THREE.Vector3(0, -1, 0);
   const swing = { pitch: 0, yaw: 0 };
   const mouth = new THREE.Vector3();
+  let force = 0.025;
   let crank = 0;
   let cranking = 0; // rad/s de la manivela
   let time = 0;
@@ -45,6 +50,61 @@ export function createFishingView({ scene, shared, absorption, rain }, lineNodes
   // Los primeros fotogramas dibujan todo ante la cámara, tapado aún por la pantalla de carga, y
   // cambian una vez de pez: así ni entrar a pescar ni la primera picada dan un tirón.
   let warming = 5;
+  let taking = null;
+  const eye = { at: new THREE.Vector3(), turn: new THREE.Quaternion() };
+  const [spot, turn, spin] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Quaternion()];
+  const [grips, along, palms] = Array.from({ length: 3 }, () => [new THREE.Vector3(), new THREE.Vector3()]);
+  const [AXIS_X, AXIS_Y, AXIS_Z] = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+
+  /** Las dos manos cogen el pez: la izquierda bajo el vientre y la derecha en el arranque de la cola. */
+  function gather(camera, dt) {
+    const { hold, length } = taking;
+    const { fish } = prey;
+    taking.clock += dt;
+    const t = taking.clock;
+    const s = holdState(STAGE.take, t, length);
+    const big = isBig(length);
+    eye.turn.copy(camera.quaternion).invert();
+    if (!taking.from) { // el pez, en ejes de cámara, tal como colgaba
+      taking.from = { at: fish.position.clone().sub(camera.position).applyQuaternion(eye.turn), turn: eye.turn.clone().multiply(fish.quaternion) };
+    }
+    const beat = Math.sin(time * 13);
+    const shake = shakeAt(t + 1, length * 9) * 0.6;
+    // Al final, de través ante el pecho; uno grande sube desde el agua.
+    const k = ROD.scale;
+    const rise = big ? 1 - s.low : 1;
+    spot.set(-0.015, -0.235 + 0.035 * hold.big - 0.26 * (1 - rise) + 0.004 * Math.sin(time * 1.6) - 0.012 * shake * beat, -0.56 - Math.min(0.42, hold.wide * 2.2)).multiplyScalar(k);
+    turn.setFromAxisAngle(AXIS_Y, Math.PI).multiply(spin.setFromAxisAngle(AXIS_Z, hold.tilt * 0.8 + 0.05 * shake * beat)).multiply(spin.setFromAxisAngle(AXIS_X, -0.12));
+    along[0].set(hold.offset * k, 0, 0).applyQuaternion(turn).add(spot); // centro del pez
+    const center = along[0].clone().divideScalar(k);
+    const facing = spin.setFromAxisAngle(AXIS_Y, Math.PI / 2).premultiply(turn).clone();
+    // Primero la caña lo trae colgando; luego se tumba en las manos, que ya lo esperan.
+    const near = smooth(clamp(t / 0.95, 0, 1));
+    fish.position.lerpVectors(taking.from.at, along[0], near);
+    fish.quaternion.slerpQuaternions(taking.from.turn, facing, smooth(clamp((t - 0.45) / 0.75, 0, 1)));
+    const away = 1 - smooth(clamp((t - FALL + 0.1) / 0.45, 0, 1));
+    hold.hands.forEach((h, i) => {
+      const side = i ? -1 : 1;
+      // Un pez ancho se abraza por el costado de acá: los dedos pasan por debajo.
+      const hug = clamp((h.tall - 0.12) / 0.15, 0, 1);
+      grips[i].set(h.x - hold.offset, h.y * (1 - 0.5 * hug), (i ? 0 : -0.2 * hold.wide) * (1 - hug) - 0.86 * hold.wide * hug).applyQuaternion(turn).add(center);
+      grips[i].x -= side * 0.06 * away;
+      grips[i].y -= 0.3 * away;
+      grips[i].z += 0.1 * away;
+      along[i].set(side * 0.42, 0.1 - 0.75 * hug, -1 + 0.2 * hug).normalize();
+      palms[i].set(side * 0.12, 1, 0.22 - 1.1 * hug);
+      palms[i].addScaledVector(along[i], -palms[i].dot(along[i])).normalize();
+    });
+    // La derecha rodea la cola si le cabe en el puño; si no, la sostiene abierta.
+    const tail = hold.hands[1].tall;
+    if (t >= FALL) rod.cradle(grips, along, palms, [0.78 + 0.1 * hold.big, clamp(0.3 + (tail - 0.03) * 5, 0.3, 0.85)]);
+    fish.position.applyQuaternion(camera.quaternion).add(camera.position);
+    fish.quaternion.premultiply(camera.quaternion);
+    const [mouth, gill] = gaspAt(time);
+    prey.swim(0.3, dt, 0.35 * shake, 0.3);
+    prey.breathe(0.12 * Math.sin(time * 1.1) + 0.5 * shake * beat, mouth, gill);
+    fish.visible = true;
+  }
   const parts = [rig, line.mesh, prey.fish, prey.lure];
   for (const part of parts) part.traverse((o) => { o.frustumCulled = false; });
 
@@ -102,6 +162,27 @@ export function createFishingView({ scene, shared, absorption, rain }, lineNodes
   }
 
   return {
+    /** Postura de la caña, para dibujarla en otras pantallas. */
+    report(out) {
+      out.lift = pose.lift;
+      out.force = force;
+      out.crank = crank;
+      return out;
+    },
+    /** ¿Está cogiendo el pez con las manos? */
+    get taking() { return taking !== null; },
+    /** Suelta la caña y coge el pez que cuelga del sedal, o el grande desde el agua. */
+    take({ catch: { species, length } }) {
+      const spread = Math.min(0.44, 0.34 + 0.2 * length);
+      taking = { clock: 0, length, hold: holdFor(species.id, length, spread), from: null };
+    },
+    /** Ya lo tiene en brazos y se ve desde fuera. */
+    taken() {
+      if (!taking) return;
+      taking = null;
+      prey.breathe(0, 0, 0);
+      rod.letGo(false);
+    },
     get tip() { return rod.tip; },
     dress: rod.dress,
 
@@ -109,7 +190,27 @@ export function createFishingView({ scene, shared, absorption, rain }, lineNodes
     animate(system, camera, raise, relativeFish, dt) {
       time += dt;
       rig.visible = raise > 0;
-      if (!rig.visible) return;
+      if (!rig.visible) {
+        this.taken();
+        return;
+      }
+      if (taking) {
+        rig.position.copy(camera.position);
+        rig.quaternion.copy(camera.quaternion);
+        if (taking.clock < FALL) { // trae el pez hacia sí y baja la caña fuera de la vista
+          const near = smooth(clamp(taking.clock / SWING, 0, 1));
+          const k = smooth(clamp((taking.clock - SWING + 0.1) / (FALL - SWING + 0.1), 0, 1));
+          rod.pivot.position.set(pose.x + 0.05 * near, pose.y + 0.03 * near - 0.8 * k, pose.z + 0.06 * near);
+          rod.pivot.rotation.set(-Math.PI / 2 + pose.lift + 0.45 * near - 0.4 * k, pose.yaw, 0);
+          rig.updateMatrixWorld();
+          rod.update(dt, pull, 0.2 * (1 - k), { pitch: 0, yaw: 0 }, crank, 0);
+          return;
+        }
+        rod.letGo(true);
+        rod.pivot.position.set(0, 0, 0);
+        rod.pivot.rotation.set(0, 0, 0);
+        return;
+      }
       const [stiffness, ratio] = choose(system, relativeFish);
       const damping = 2 * Math.sqrt(stiffness) * ratio;
       const before = { lift: pose.lift, yaw: pose.yaw };
@@ -136,7 +237,7 @@ export function createFishingView({ scene, shared, absorption, rain }, lineNodes
       cranking += (pace - cranking) * (1 - Math.exp(-dt * 6));
       if (!pace && cranking < 0.02) cranking = 0;
       crank -= dt * cranking * (1 + 0.07 * Math.sin(crank)); // se empuja un poco más al bajar
-      const force = system.phase === 'hooked' || system.phase === 'bite' ? 0.1 + 0.9 * system.tension
+      force = system.phase === 'hooked' || system.phase === 'bite' ? 0.1 + 0.9 * system.tension
         : system.phase === 'landed' ? (system.landing.hooked ? 0.3 + 0.14 * system.landing.struggle : 0.03) : system.phase === 'wait' && system.reeling ? 0.09 : 0.025;
       rod.update(dt, pull, force, swing, crank, Math.min(1, cranking / 5));
     },
@@ -151,6 +252,20 @@ export function createFishingView({ scene, shared, absorption, rain }, lineNodes
           if (warming) camera.getWorldDirection(part.position).multiplyScalar(3).add(camera.position);
           else part.position.set(0, 0, 0);
         }
+        return;
+      }
+      if (taking) {
+        gather(camera, dt);
+        prey.lure.visible = false;
+        line.mesh.visible = taking.clock < SWING; // el sedal sigue en su boca hasta que baja la caña
+        if (line.mesh.visible) {
+          const p = system.line.positions;
+          const { count } = system.line;
+          mouth.set(0, 0, 0.47).applyMatrix4(prey.fish.matrixWorld.compose(prey.fish.position, prey.fish.quaternion, prey.fish.scale));
+          for (let i = 0; i < count; i++) spot.lerpVectors(rod.tip, mouth, i / (count - 1)).toArray(p, i * 3);
+          line.update(rod.path, p, (2 * Math.tan((camera.fov * Math.PI) / 360)) / viewportHeight);
+        }
+        rig.updateMatrixWorld();
         return;
       }
       const { line: cord, phase, fish, lure, clock } = system;

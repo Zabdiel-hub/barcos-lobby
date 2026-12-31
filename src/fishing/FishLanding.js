@@ -14,6 +14,7 @@ export class FishLanding {
     this.emit = emit;
     this.stage = 'away';
     this.clock = 0;
+    this.extra = 0;      // s de más enseñando el pez
     this.hang = 0;       // 0 = tumbado en el agua, 1 = vertical
     this.roll = 0;       // de costado, solo los grandes
     this.struggle = 0;   // 0..1, fuerza del coletazo en curso
@@ -134,7 +135,7 @@ export class FishLanding {
     const next = {
       draw: big ? LANDING.drawBig : LANDING.draw,
       lift: this.liftTime + 0.25,
-      hold: LANDING.hold,
+      hold: LANDING.hold + this.extra,
       lower: LANDING.lower + 0.3,
     }[stage];
     if (this.clock < next && !this.skipped) return;

@@ -8,6 +8,7 @@ import { LENGTH, hullHalf } from './hull.js';
 import { buildLamp, LAMP } from './lamp.js';
 import { KIND, createSolidMaterial } from './solidMaterial.js';
 import { PALETTE as C } from './settings.js';
+import { BENCH, POSTS as FEW, benchAt, wallAt } from '../together/deck.js';
 
 const BAND = 0.64; // altura relativa del casco donde el azul pasa a crema
 const FLOOR = 0.05;
@@ -51,13 +52,49 @@ function addNest(add) {
   }
 }
 
+/** Lo que sube el toldo del bote compartido, para que se vean las caras de quienes van de pie. */
+export const HEADROOM = 0.09;
+function raise(geometry) {
+  const { position } = geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y > 0.45) position.setY(i, y + HEADROOM);
+  }
+  return geometry;
+}
+/** Una banca a cada lado, siguiendo la curva del casco, con frente de tablas. */
+function addSideBenches(add, parts) {
+  const { top, front, back } = BENCH;
+  const wood = { color: C.bench, ao: 0.75, kind: KIND.wood, grain: 2 };
+  const z = (v) => front + (back - front) * v;
+  const faces = [ // [x interior o de la pared, y] de un borde y del otro
+    [[1, top], [0, top]], [[0, top], [0, top - 0.02]], [[0, top - 0.02], [1, top - 0.02]],
+  ];
+  for (const side of [-1, 1]) {
+    const x = (v, wall) => side * (wall ? wallAt(z(v)) + 0.004 : benchAt(z(v)));
+    for (const [a, b] of faces) {
+      add(surface(parts, 1, (u, v) => {
+        const t = side > 0 ? 1 - u : u;
+        const [wall, y] = v ? b : a;
+        return [x(t, wall), y, z(t)];
+      }), wood);
+    }
+    for (const v of [0, 1]) { // cantos
+      const [xa, xb] = [x(v, 0), x(v, 1)];
+      add(box(Math.abs(xb - xa), 0.0205, 0.006, (xa + xb) / 2, top - 0.01, z(v)), wood);
+    }
+    for (const v of [0.12, 0.5, 0.88]) add(box(0.012, top - 0.02 - FLOOR, 0.03, x(v, 0) + side * 0.02, (top - 0.02 + FLOOR) / 2, z(v)), { ...wood, grain: 1, ao: 0.5 }); // patas
+  }
+}
+
 /** Punto del casco. t: 0 = quilla, 1 = borda. */
 function hullPoint(s, t, side, inset = 0) {
   const y = keelY(s) + (sheerY(s) - keelY(s)) * t;
   return [side * Math.max(0, hullHalf(s) - inset) * flare(t), y, zAt(s, t)];
 }
 
-function buildGeometry(detailed) {
+/** shared: el bote de «Jugar en el mismo bote», con bancas a los lados, pasillo y sin postes en medio. */
+function buildGeometry(detailed, shared = false) {
   const { add, build } = createBuilder();
   const stations = detailed ? 32 : 14;
   const ribs = detailed ? 16 : 8;
@@ -97,7 +134,8 @@ function buildGeometry(detailed) {
   add(box(hullHalf(0) * 2, 0.034, 0.045, 0, sheerY(0) + 0.004, 0.875), { color: C.gunwale });
 
   // Bancas transversales.
-  for (const z of [-0.36, -0.03, 0.3, 0.62]) {
+  if (shared) addSideBenches(add, detailed ? 16 : 6);
+  for (const z of shared ? [0.62] : [-0.36, -0.03, 0.3, 0.62]) {
     add(box(hullHalf(sAt(z)) * 1.78, 0.02, 0.1, 0, sheerY(sAt(z)) - 0.055, z), { color: C.bench, ao: 0.7, kind: KIND.wood, grain: 0 });
   }
 
@@ -135,7 +173,7 @@ function buildGeometry(detailed) {
   }), { color: C.tarp, glow: 0.6, ao: 0.8, kind: KIND.cloth });
 
   // 8 postes, 4 por banda.
-  for (const z of POSTS) {
+  for (const z of shared ? FEW : POSTS) {
     const v = (CANOPY.back - z) / (CANOPY.back - CANOPY.front);
     for (const side of [-1, 1]) {
       const base = [side * (hullHalf(sAt(z)) - 0.012), sheerY(sAt(z)), z];
@@ -216,9 +254,17 @@ export function createPanga(shared, absorption) {
   lamp.layers.enable(1);
   group.add(full, simple, rudder, lamp);
 
+  let layouts = null; // [completa, sencilla] de cada reparto; el segundo se crea la primera vez
   return {
     group,
     full,
+    /** Reparto de la cubierta: el de siempre, o el del bote compartido. */
+    setShared(on) {
+      if (!on && !layouts) return;
+      layouts ??= [[full.geometry, simple.geometry], [raise(buildGeometry(true, true)), raise(buildGeometry(false, true))]];
+      [full.geometry, simple.geometry] = layouts[Number(on)];
+      lamp.position.y = LAMP[1] + (on ? HEADROOM : 0);
+    },
     /** Otro barco igual con las mismas mallas: el de otro jugador. */
     copy() {
       const turn = new THREE.Matrix3();

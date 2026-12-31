@@ -17,11 +17,13 @@ const make = (tag, className = '', text = '') => {
   return node;
 };
 
-export function createPanel({ panel, opener, mic, people, board, count, storage, clean, onCreate, onJoin, onMode, onStart, onLeave, onMic, onRename, onMute, myCard, unlock }) {
+export function createPanel({ panel, opener, mic, people, board, count, storage, clean, onCreate, onJoin, onMode, onStart, onLeave, onMic, onRename, onMute, myCard, unlock, kinds }) {
   let from = null;
   let shown = 'lobby';
   let viewed = null; // jugador con la ficha abierta
   let last = null;
+  const NEARBY = 'Hablando: te oyen los barcos cercanos. Toca para callar (V)';
+  let talkLabel = NEARBY;
   const card = make('div', 'card');
   const title = make('h2');
   title.id = 'party-title';
@@ -84,7 +86,21 @@ export function createPanel({ panel, opener, mic, people, board, count, storage,
   const joinRow = make('div', 'join');
   joinRow.append(codeBox, join);
   const mineBox = make('div');
-  form.append(label('Tu nombre', name), name, mineBox, create, label('¿Te pasaron un código?', codeBox), joinRow);
+  let kind = kinds[0].id;
+  const kindBox = make('div', 'modes kinds');
+  kindBox.setAttribute('role', 'group');
+  kindBox.setAttribute('aria-label', 'Modo de juego');
+  for (const k of kinds) {
+    const b = make('button', '', k.name);
+    b.append(make('small', '', k.id === 'bote' ? 'De 2 a 4 en una sola panga' : 'Hasta 8, cada uno en su barco'));
+    b.addEventListener('click', () => {
+      kind = k.id;
+      for (const other of kindBox.children) other.setAttribute('aria-pressed', String(other === b));
+    });
+    b.setAttribute('aria-pressed', String(k.id === kind));
+    kindBox.append(b);
+  }
+  form.append(label('Tu nombre', name), name, mineBox, kindBox, create, label('¿Te pasaron un código?', codeBox), joinRow);
 
   const typed = () => codeBox.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
   codeBox.addEventListener('input', () => { codeBox.value = typed(); });
@@ -98,7 +114,7 @@ export function createPanel({ panel, opener, mic, people, board, count, storage,
     if (typed().length === 5) go((mine) => onJoin(mine, typed()));
     else say('El código tiene 5 letras o números.');
   };
-  create.addEventListener('click', () => go(onCreate));
+  create.addEventListener('click', () => go((mine) => onCreate(mine, kind)));
   join.addEventListener('click', tryJoin);
   codeBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryJoin(); });
 
@@ -126,12 +142,16 @@ export function createPanel({ panel, opener, mic, people, board, count, storage,
   // ---------- Sala ----------
   function room(data) {
     last = data;
-    const { code, players, host, mode, state, standings, total, max } = data;
+    const { code, players, host, mode, state, standings, total, max, kind: { id: kindId, name: kindName, least } } = data;
+    const shared = kindId === 'bote';
+    const alone = players.length < least;
     shown = 'room';
     mic.hidden = people.hidden = false;
     title.textContent = state === 'done' ? 'Clasificación' : 'Sala';
     shut.textContent = state === 'idle' ? 'Menú' : 'Seguir';
-    const parts = [];
+    const parts = [make('p', 'kind', kindName)];
+    talkLabel = shared ? 'Hablando: te oyen todos en el bote. Toca para callar (V)' : NEARBY;
+    showMic(mic.getAttribute('aria-pressed') === 'true');
     if (state === 'done') {
       const table = make('ol', 'final');
       standings.forEach((r) => {
@@ -186,15 +206,20 @@ export function createPanel({ panel, opener, mic, people, board, count, storage,
         list.append(row);
       }
       parts.push(list);
-      if (state !== 'done') say(players.length === 1 ? `Caben ${max} jugadores. Puedes empezar solo o esperar a los demás.` : '');
+      if (shared) {
+        say(state === 'running' && alone ? `Te quedaste solo en el bote. Esperando a otro jugador: ${players.length} de ${max}. Puedes seguir aquí o salir.`
+          : alone ? `Esperando a otro jugador: ${players.length} de ${max}.`
+            : state === 'running' ? `A bordo: ${players.length} de ${max}.` : `Ya son ${players.length} de ${max}. Se puede empezar sin esperar a llenarse.`);
+      } else if (state !== 'done') say(players.length === 1 ? `Caben ${max} jugadores. Puedes empezar solo o esperar a los demás.` : '');
     }
     if (state !== 'running') {
       const rules = make('div', 'rules');
-      rules.append(make('p', '', `¿Quién pesca más especies? Gana quien consiga antes las ${total}, o quien tenga más al acabar el tiempo.`));
+      if (shared) rules.append(make('p', '', 'Todos van en la misma panga: uno lleva el timón y los demás caminan, pescan y conversan.'));
+      else rules.append(make('p', '', `¿Quién pesca más especies? Gana quien consiga antes las ${total}, o quien tenga más al acabar el tiempo.`));
       const modes = make('div', 'modes');
       modes.setAttribute('role', 'group');
       modes.setAttribute('aria-label', 'Duración');
-      for (const m of MODES) {
+      for (const m of shared ? [] : MODES) {
         const b = make('button', '', m.name);
         b.disabled = !host;
         b.setAttribute('aria-pressed', String(m.id === mode));
@@ -206,8 +231,8 @@ export function createPanel({ panel, opener, mic, people, board, count, storage,
     }
     const actions = make('div', 'actions');
     if (state !== 'running') {
-      const start = make('button', 'main', host ? (state === 'done' ? 'Otra carrera' : 'Empezar') : 'Esperando al anfitrión');
-      start.disabled = !host;
+      const start = make('button', 'main', alone ? 'Esperando a otro jugador' : host ? (state === 'done' ? 'Otra carrera' : 'Empezar') : 'Esperando al anfitrión');
+      start.disabled = !host || alone;
       start.addEventListener('click', () => { unlock(); onStart(); });
       actions.append(start);
     }
@@ -256,7 +281,7 @@ export function createPanel({ panel, opener, mic, people, board, count, storage,
     if (e.code === 'KeyV' && !mic.hidden && panel.hidden && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) onMic();
   });
   function showMic(on) {
-    setIcon(mic, on ? 'mic' : 'micOff', on ? 'Hablando: te oyen los barcos cercanos. Toca para callar (V)' : 'Nadie te oye. Toca para hablar (V)');
+    setIcon(mic, on ? 'mic' : 'micOff', on ? talkLabel : 'Nadie te oye. Toca para hablar (V)');
     mic.setAttribute('aria-pressed', String(on));
   }
   setIcon(people, 'people', 'Sala');

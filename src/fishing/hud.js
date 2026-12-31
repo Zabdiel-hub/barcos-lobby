@@ -11,6 +11,8 @@ const HELP = {
   hooked: 'Mantén clic para recoger · suelta para ceder · F manejar',
 };
 const TOUCH_DRIVE = 'Palanca para navegar · arrastra para mirar';
+const ABOARD = 'W/A/S/D caminar o manejar · arrastra para mirar · Q timón · F pescar · G mapa';
+const TOUCH_ABOARD = 'Palanca para caminar o manejar · arrastra para mirar';
 const TOUCH_HELP = {
   ready: 'Mantén el dedo para cargar, desliza para apuntar y suelta',
   charge: 'Suelta para lanzar',
@@ -34,16 +36,23 @@ export function createHud({ help, tension, notice }) {
   tension.append(bar);
   let noticeTime = 0;
   let touch = false;
+  let aboard = false;
   let current = 'off';
   function setPhase(phase) {
     current = phase;
-    if (phase === 'off') help.textContent = touch ? TOUCH_DRIVE : DRIVE;
+    if (phase === 'off') help.textContent = aboard ? (touch ? TOUCH_ABOARD : ABOARD) : touch ? TOUCH_DRIVE : DRIVE;
     else help.textContent = (touch ? TOUCH_HELP : HELP)[phase] ?? help.textContent;
+    if (aboard) help.textContent = help.textContent.replace('F manejar', 'F dejar la caña');
   }
   setPhase('off');
 
   return {
     setPhase,
+    /** Ayuda del bote compartido. */
+    guide(on) {
+      aboard = on;
+      setPhase(current);
+    },
     useTouch() {
       touch = true;
       setPhase(current);

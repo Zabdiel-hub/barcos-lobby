@@ -279,6 +279,7 @@ export function createFishMesh(shared, absorption) {
     uAbsorption: absorption,
     uSkin: { value: texture },
     uFish: { value: new THREE.Vector2(0.5, 80) },       // plata, escamas por talla
+    uGasp: { value: new THREE.Vector4(0.1, 0.03, 0, 0) }, // comisura y altura de la boca, boca y agallas abiertas
   };
   const swim = new THREE.Vector4(0, 0.03, 7, 0); // fase, amplitud, ondas por talla, giro
   let look = null;
@@ -308,6 +309,8 @@ export function createFishMesh(shared, absorption) {
   return {
     mesh,
     swim,
+    gasp: uniforms.uGasp.value,
+    texture,
     get look() { return look; },
     setShape(id) {
       look = LOOKS[id];
@@ -317,6 +320,7 @@ export function createFishMesh(shared, absorption) {
       if (line) line.geometry = geometry;
       limbs.forEach((limb, k) => Object.assign(rig.limbs[k], limb));
       uniforms.uFish.value.set(look.sheen, look.scales);
+      uniforms.uGasp.value.set(look.mouth[0], look.mouth[1], 0, 0);
       swim.z = lerp(9.5, 4.5, look.stiff);
     },
     paint() {
@@ -326,8 +330,9 @@ export function createFishMesh(shared, absorption) {
   };
 }
 
-export function createCatch(shared, absorption) {
-  const { mesh: fish, swim, setShape, paint } = createFishMesh(shared, absorption);
+/** size.value: unidades del mundo por metro de pez. */
+export function createCatch(shared, absorption, size = { value: ROD.scale }) {
+  const { mesh: fish, swim, setShape, paint, gasp, texture } = createFishMesh(shared, absorption);
   const lure = new THREE.Mesh(buildLure(), createSolidMaterial(shared, { defines: { DRY: '' }, uniforms: { uAbsorption: absorption } }));
   fish.rotation.order = 'YXZ';
   for (const mesh of [fish, lure]) {
@@ -359,9 +364,22 @@ export function createCatch(shared, absorption) {
       }
       current = next;
       setShape(next.species.id);
-      length = next.length * ROD.scale;
+      length = next.length * size.value;
       fish.scale.setScalar(length);
       mouth = 0.5 - (LOOKS[next.species.id].lip ?? 0.01);
+    },
+    dispose() {
+      for (const mesh of [fish, lure]) {
+        mesh.traverse((o) => o.material?.dispose());
+        mesh.geometry.dispose();
+      }
+      texture.dispose();
+    },
+    /** En brazos: bend arquea el cuerpo; mouth y gill, 0..1, abren boca y agallas. */
+    breathe(bend, mouth, gill) {
+      swim.w = bend;
+      gasp.z = mouth;
+      gasp.w = gill;
     },
     /** speed: rapidez de nado, que marca el ritmo de la cola · fight: 0..1, coletazos · calm: 0..1, casi quieto. */
     swim(speed, dt, fight = 0, calm = 0) {

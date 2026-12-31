@@ -93,7 +93,7 @@ function addCap(put, colors = ['#d3cbb7', '#38505c', '#2f434d']) {
   }), { kind: cloth, ao: under ? 0.6 : 1, tint: (x, y, z, u, v) => brim.map((c) => c * (under ? 0.8 : v > 0.93 ? 1.6 : 1 + 0.12 * Math.sin(v * 50))) }, head);
 }
 
-function build(id) {
+function build(id, open) {
   const { put, build: finish } = dresser();
   const face = FACES[id];
   const L = LOOK[id];
@@ -132,7 +132,7 @@ function build(id) {
     }, 26, 44), { kind: cloth, tint: (x, y, z, u, v) => (v > 0.86 ? tone(L.seam) : fabric(x, y, z, v * 170)) }, arm(s));
     const fore = flip([[0.23, 1.09, -0.01], [0.238, 1.0, -0.004], [0.246, 0.88, 0.004]], s);
     put(loft(fore, (v) => [0.039 - 0.0185 * smooth(0, 1, v) - thin * 0.4, 0.044 - 0.017 * smooth(0, 1, v) - thin * 0.4], 18, 16), skin, arm(s));
-    addHand(put, s, skin, s < 0); // la derecha empuña el timón
+    addHand(put, s, skin, s < 0 && !open); // la derecha empuña el timón
   }
 
   // Pantalón largo metido en botas de hule.
@@ -209,7 +209,8 @@ function build(id) {
 
 const made = new Map();
 /** La malla se crea la primera vez que alguien la lleva y se comparte entre barcos. */
-export function captainBody(id) {
-  if (!made.has(id)) made.set(id, withFigure(FACES[id].f > 0 ? 1 : 0, () => build(id)));
-  return made.get(id);
+export function captainBody(id, open = false) { // open: con la mano derecha abierta
+  const key = open ? `${id}+` : id;
+  if (!made.has(key)) made.set(key, withFigure(FACES[id].f > 0 ? 1 : 0, () => build(id, open)));
+  return made.get(key);
 }

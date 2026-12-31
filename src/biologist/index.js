@@ -276,11 +276,17 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
     },
   });
 
+  let gone = false;
   return {
     /** El barco debe quedarse quieto: alguien está subiendo o bajando. */
     get anchored() { return act !== null ? !['under', 'float'].includes(act) : dialog.isOpen && dialog.speaking === 'biologist'; },
     /** pose: barco · playing: sin menús. */
-    update(dt, pose, { playing, firstPerson }) {
+    update(dt, pose, { playing, firstPerson, absent = false }) {
+      if (absent !== gone) { // en el bote compartido no viaja nadie de las misiones
+        gone = absent;
+        actor.visible = !absent;
+      }
+      if (absent) return;
       Object.assign(boat, { x: pose.x, z: pose.z, speed: Math.abs(pose.speed) });
       showRing();
       if (playing) {

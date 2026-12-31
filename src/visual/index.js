@@ -108,6 +108,8 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
     scene, shared, absorption, rain, plume, world,
     /** El barco, para montar cosas en él. */
     boat: panga.group,
+    /** Bancas a los lados y pasillo, para «Jugar en el mismo bote». */
+    setSharedDeck: panga.setShared,
     /** Barco de otro jugador: src/party/fleet.js. */
     copyBoat: panga.copy,
     rudder: panga.rudder,

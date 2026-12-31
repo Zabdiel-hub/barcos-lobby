@@ -1,5 +1,7 @@
 // Conexión directa entre navegadores (WebRTC). Un servidor público de PeerJS solo los presenta: por él
 // pasan el código de la sala y las direcciones de red; el juego y la voz van de un jugador a otro.
+import { SIZE } from '../together/wire.js';
+
 const BROKER = 'wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4';
 const ICE = {
   iceServers: [
@@ -8,6 +10,7 @@ const ICE = {
     { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
   ],
 };
+const STATES = [32, SIZE * 4]; // bytes de una posición: barco propio, o persona en el bote compartido
 const HELLO = 9000;    // ms para contestar
 const SILENCE = 16000; // ms sin noticias antes de dar a alguien por perdido
 const MAX = 16000;     // letras por mensaje: lo que llegue más largo se ignora
@@ -111,7 +114,7 @@ export function createLinks(on) {
       link.fast = channel;
       channel.onmessage = ({ data }) => {
         link.heard = performance.now();
-        if (link.open && data instanceof ArrayBuffer && data.byteLength === 32) on.state(link.id, new Float32Array(data));
+        if (link.open && data instanceof ArrayBuffer && STATES.includes(data.byteLength)) on.state(link.id, new Float32Array(data));
       };
       return;
     }

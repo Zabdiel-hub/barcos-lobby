@@ -82,6 +82,23 @@ El timón necesita que el agua fluya: parado no gira, y marcha atrás el giro se
 
 ## Multijugador
 
+Al crear la sala se elige el modo; quien se une entra en el que ya tiene la sala.
+
+### Jugar en el mismo bote
+
+De 2 a 4 personas en una sola panga, con bancas a los lados. Con una sola la partida no empieza; después se puede entrar a mitad hasta llenarla.
+
+| Tecla | Qué hace a bordo |
+| --- | --- |
+| W A S D | Caminar, o manejar si llevas el timón |
+| Q | Coger o dejar el timón. Solo lo lleva quien lo pide primero |
+| F | Coger o dejar la caña |
+| X | Agarrar el pescado, terminar la pose y, junto a la borda, soltarlo |
+
+En el móvil, la palanca y los botones que salen abajo. Las monedas y el logro se ganan al sacar el pez: agarrarlo y soltarlo no los cambia. En este modo no se gasta gasolina y las misiones esperan. Código en `src/together/`: `self.js` y `helm.js` son las reglas, `wire.js` lo que viaja, `person.js` el dibujo y `carry.js` cómo se sostiene cada pez.
+
+### Todos contra todos
+
 **Multijugador** en la pantalla principal: pon tu nombre, crea una sala y pasa el código de 5 letras o el enlace. Caben 8. Gana quien consiga antes las 18 especies; también hay carreras de 10 y 20 minutos.
 
 - En carrera la bahía está abierta entera, la gasolina no se gasta y las especies que te faltan pican más.

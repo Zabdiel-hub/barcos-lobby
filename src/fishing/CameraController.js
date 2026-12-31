@@ -45,6 +45,10 @@ export class CameraController {
     this.shotAt = new THREE.Vector3();
     this.scenic = new THREE.PerspectiveCamera(); // solo posición y giro
     this.eye = new THREE.Vector3();
+    this.deck = null;       // punto de la persona a la que sigue a bordo, o null: se ve el barco entero
+    this.deckAt = new THREE.Vector3();
+    this.deckK = 0;
+    this.seat();
     this.above = new THREE.Vector3();
     this.turn = new THREE.Quaternion();
     this.euler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -54,6 +58,13 @@ export class CameraController {
   show(yaw = 0, pitch = 0, near = 0) {
     this.look.aim(yaw, pitch);
     this.nearGoal = near;
+  }
+
+  /** Dónde está quien pesca, en ejes del barco, hacia dónde mira (rad desde la proa) y cuánto agacha la vista. */
+  seat(at = CAMERA_FP.eye, facing = 0, bow = 0) {
+    this.eyeAt = at;
+    this.facing = facing;
+    this.bow = bow;
   }
 
   /** Plano fijo en el mundo: desde eye mirando a at. Sin argumentos, vuelve al barco. */
@@ -95,7 +106,7 @@ export class CameraController {
 
   /** Dirección horizontal a la que mira el pescador. */
   aim(pose) {
-    const a = pose.heading + this.yaw;
+    const a = pose.heading + this.facing + this.yaw;
     return { x: -Math.sin(a), z: -Math.cos(a) };
   }
 
@@ -124,7 +135,7 @@ export class CameraController {
   update(hull, pose, dt) {
     const { camera, follow } = this;
     this.time += dt;
-    this.look.update(dt, pose.speed ?? 0, this.firstPerson);
+    this.look.update(dt, this.deck ? 0 : pose.speed ?? 0, this.firstPerson && !this.deck);
     follow.update(pose, dt, this.look);
     if (this.blocked) this.dodge(pose, dt);
     this.blend = clamp(this.blend + (this.firstPerson ? dt : -dt) / CAMERA_FP.transition, 0, 1);
@@ -144,6 +155,19 @@ export class CameraController {
       this.lift += (need - this.lift) * (1 - Math.exp(-(need > this.lift ? 12 : 3) * Math.min(dt, 0.1)));
       camera.position.y += Math.max(this.lift, need * 0.8);
     }
+    // A bordo: detrás de la persona y por debajo del toldo.
+    this.deckK = clamp(this.deckK + (this.deck ? dt : -dt) / 1.1, 0, 1);
+    if (this.deckK > 0) {
+      if (this.deck) this.deckAt.copy(this.deck);
+      const a = pose.heading + this.look.yaw;
+      const up = clamp(0.13 + this.look.pitch * 0.85, -0.06, 0.8);
+      const far = camera.aspect < 0.9 ? 1.75 : 1.3;
+      const { scenic, deckAt: p } = this;
+      scenic.position.set(p.x + Math.sin(a) * far * Math.cos(up), Math.max(0.24, p.y + 0.03 + far * Math.sin(up)), p.z + Math.cos(a) * far * Math.cos(up));
+      scenic.lookAt(p.x, p.y + 0.02, p.z);
+      camera.position.lerp(scenic.position, ease(this.deckK));
+      camera.quaternion.slerp(scenic.quaternion, ease(this.deckK));
+    }
     this.film = clamp(this.film + (this.shot ? dt : -dt) / 1.3, 0, 1);
     if (this.film > 0) {
       if (this.shot) {
@@ -157,14 +181,14 @@ export class CameraController {
       camera.quaternion.slerp(scenic.quaternion, ease(this.film));
     }
     if (t > 0) {
-      hull.localToWorld(this.eye.set(...CAMERA_FP.eye));
+      hull.localToWorld(this.eye.set(...this.eyeAt));
       // Baja por delante del toldo en vez de atravesarlo.
       this.above.copy(this.eye);
-      this.above.y += 1.5;
+      this.above.y += this.deckK > 0.5 ? 0 : 1.5; // ya bajo el toldo: directo
       camera.position.lerp(this.above, t).lerp(this.above.lerp(this.eye, t), t);
 
       const s = CAMERA_FP.boatSway;
-      this.euler.set(CAMERA_FP.basePitch + this.pitch + hull.rotation.x * s, pose.heading + this.yaw, hull.rotation.z * s);
+      this.euler.set(CAMERA_FP.basePitch + this.bow + this.pitch + hull.rotation.x * s, pose.heading + this.facing + this.yaw, hull.rotation.z * s);
       camera.quaternion.slerp(this.turn.setFromEuler(this.euler), t);
 
       const shake = this.trauma ** 2 * t;

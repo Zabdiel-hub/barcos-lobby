@@ -121,6 +121,7 @@ const ELBOW = { right: new THREE.Vector3(...ELBOWS.right), left: new THREE.Vecto
 const AXES = new THREE.Matrix4().makeRotationX(Math.PI / 2); // del modelo de las manos (caña a -Z) a la caña (+Y)
 const AXES_BACK = AXES.clone().invert();
 
+/** hands: las de primera persona, o null: la caña de otro jugador, cuyas manos lleva su personaje. */
 export function createRod(material, handMaterial, hands) {
   const pivot = new THREE.Group();
   pivot.rotation.order = 'YXZ';
@@ -133,10 +134,11 @@ export function createRod(material, handMaterial, hands) {
   rotor.position.z = REEL_Z;
   const wraps = new THREE.InstancedMesh(buildWrap(), material, GUIDES.length);
   wraps.frustumCulled = false;
-  const [right, left] = hands.map((hand) => createHand(hand, handMaterial));
-  right.mesh.matrix.copy(right.seat);
+  const [right, left] = (hands ?? []).map((hand) => createHand(hand, handMaterial));
+  right?.mesh.matrix.copy(right.seat);
   const handle = new THREE.Mesh(buildHandle(), material);
-  pivot.add(handle, rotor, right.mesh, crank, left.mesh, blank, guides, wraps);
+  pivot.add(handle, rotor, crank, blank, guides, wraps);
+  if (hands) pivot.add(right.mesh, left.mesh);
   for (const mesh of [handle, rotor, crank]) mesh.traverse(castsShadow);
   const elbow = new THREE.Vector3();
   const unturn = new THREE.Quaternion();
@@ -163,13 +165,32 @@ export function createRod(material, handMaterial, hands) {
     return out.set(bend.x * s, Math.cos(angle), bend.z * s);
   }
 
+  const tackle = [handle, rotor, crank, blank, guides, wraps];
   return {
     pivot,
+    /** Suelta la caña: solo quedan las manos, en ejes de cámara. on = false: vuelve a tenerla. */
+    letGo(on) {
+      for (const part of tackle) part.visible = !on;
+      if (on) return;
+      right.mesh.matrix.copy(right.seat);
+      right.mesh.matrixWorldNeedsUpdate = true;
+      for (const hand of [right, left]) hand.open(0);
+    },
+    /** Manos sobre un pez. at: [izquierda, derecha] · f, p: dedos y palma de cada una · open: cuánto se abren. */
+    cradle(at, f, p, open) {
+      [left, right].forEach((hand, i) => {
+        hand.lay(at[i], f[i], p[i]);
+        hand.open(open[i], open[i] * 0.8);
+        elbow.copy(i ? ELBOW.right : ELBOW.left);
+        elbow.y += Math.min(0, at[i].y + 0.2);
+        hand.reach(elbow);
+      });
+    },
     /** Tiñe piel y manga con los colores de quien pesca. */
     dress(looks) {
       for (const { mesh } of [right, left]) dressHand(mesh.geometry, looks);
     },
-    exposed: [handle, right.mesh, left.mesh], // donde salpica la lluvia
+    exposed: hands ? [handle, right.mesh, left.mesh] : [handle], // donde salpica la lluvia
     /** Puntos del sedal pegados a la caña: bobina, anillas y punta. */
     path: Array.from({ length: GUIDES.length + 1 }, () => new THREE.Vector3()),
     tip: new THREE.Vector3(),
@@ -239,6 +260,7 @@ export function createRod(material, handMaterial, hands) {
       this.tip.copy(this.path[GUIDES.length]);
 
       crank.rotation.x = crankAngle;
+      if (!hands) return;
       // La mano izquierda se apoya en el pomo: gira con él, y la muñeca acompaña la vuelta con el pomo de pivote.
       const turn = crankAngle + Math.PI / 2; // 0 = pomo arriba
       const s = Math.sin(turn);

@@ -72,7 +72,10 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
   function toggle() {
     if (rig.inMenu) return;
     sound.unlock();
-    rig.setFirstPerson(!rig.firstPerson);
+    if (api.gate) api.gate(); else set(!rig.firstPerson);
+  }
+  function set(on) {
+    rig.setFirstPerson(on);
     if (rig.firstPerson) canvas.classList.add('fishing');
     else leave();
   }
@@ -120,8 +123,42 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
     rig.pointer.y = (e.clientY / innerHeight) * 2 - 1;
   });
 
-  return {
-    toggle,
+  const api = {
+    toggle, set,
+    /** En el bote compartido la tecla de pescar pasa por aquí: antes hay que ir a la borda. */
+    gate: null,
+    /** Deja más tiempo el pez a la vista, para poder agarrarlo. */
+    set patient(on) { system.landing.extra = on ? 5 : 0; },
+    guide: hud.guide,
+    get caught() { return system.catch; },
+    get canGrab() { return system.phase === 'landed' && system.landing.stage === 'hold' && rig.firstPerson; },
+    /** El pez pasa del sedal a las manos. */
+    take() {
+      hud.clear();
+      system.end();
+      scene.take(system);
+    },
+    /** El personaje ya se ve por fuera con el pez: se acaba la vista de las manos. */
+    taken: scene.taken,
+    /** El bote se mueve: el señuelo, el pez y el sedal van con él. a, b: { x, z, heading }. */
+    carry(a, b) { if (system.phase !== 'off') system.carry(a, b); },
+    /** Lo que ven los demás de esta caña. */
+    report(out) {
+      const { fish, lure, landing, phase } = system;
+      const landed = phase === 'landed';
+      const from = landed && !landing.hooked ? landing.mouth : lure;
+      out.phase = phase;
+      out.lx = from.x;
+      out.ly = from.y;
+      out.lz = from.z;
+      out.fishYaw = fish.heading;
+      out.hang = landed ? landing.hang : 0;
+      out.roll = landed ? landing.roll : 0;
+      out.wild = landed ? landing.struggle : system.airborne ? 1 : fish.pull * 0.6;
+      out.bend = landed ? 0.5 * landing.struggle * Math.sin(landing.beat) : 0;
+      out.pitch = system.airborne ? Math.atan2(fish.rise, 1.4) : 0;
+      return scene.report(out);
+    },
     get phase() { return system.phase; },
     /** Piel y manga de las manos en primera persona. */
     dress: scene.dress,
@@ -141,12 +178,12 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
       pose = boatPose;
       const fighting = system.phase === 'bite' || system.phase === 'hooked';
       const bearing = Math.atan2(-(system.fish.x - rig.camera.position.x), -(system.fish.z - rig.camera.position.z));
-      rig.focus = fighting ? wrap(bearing - pose.heading) : 0;
+      rig.focus = fighting ? wrap(bearing - pose.heading - rig.facing) : 0;
       rig.update(hull, pose, dt);
 
       const raise = Math.max(0, (rig.blend - RAISE_FROM) / (1 - RAISE_FROM));
-      scene.animate(system, rig.camera, raise, fighting ? wrap(bearing - pose.heading - rig.yaw) : 0, dt);
-      if (raise > 0 && rig.firstPerson && system.phase === 'off') system.begin(scene.tip);
+      scene.animate(system, rig.camera, raise, fighting ? wrap(bearing - pose.heading - rig.facing - rig.yaw) : 0, dt);
+      if (raise > 0 && rig.firstPerson && system.phase === 'off' && !scene.taking) system.begin(scene.tip);
 
       if (system.phase !== 'off') {
         accumulator = Math.min(accumulator + dt, 0.1);
@@ -172,4 +209,5 @@ export function createFishingMode({ canvas, hud: elements, rig, view, sound, wat
       hud.update(dt, fighting, system.tension);
     },
   };
+  return api;
 }

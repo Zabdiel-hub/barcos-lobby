@@ -37,6 +37,9 @@ varying float vSeed;
 #ifdef RIGGED
   #include <skinning_pars_vertex>
 #endif
+#ifdef FISH
+  uniform vec4 uGasp; // comisura y altura de la boca, boca y agallas abiertas
+#endif
 #ifdef GULL
   attribute vec4 aFlight; // radio, altura, fase, velocidad
   vec2 hinge(vec2 p, float a) { return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)); }
@@ -65,6 +68,18 @@ void main() {
     p.zx = turn(p.zx - vec2(0.12, 0.0), uHead.x * aSurface.w) + vec2(0.12, 0.0); // cada altura del cuello, su parte
     n.zx = turn(n.zx, uHead.x * aSurface.w);
   #elif defined(RIGGED)
+    float gape = 0.0;
+    #ifdef FISH
+      if (uGasp.z + uGasp.w > 0.0 && aDecal.y < 0.5) { // solo el cuerpo, no las aletas
+        float s = 0.5 - position.z;
+        float inside = ramp(uGasp.x, uGasp.x * 0.35, s);
+        float low = -uGasp.y - position.y;
+        p.y -= uGasp.z * 0.02 * inside * ramp(-0.004, 0.012, low);
+        gape = uGasp.z * inside * exp(-low * low / 0.00006);
+        float g = (s - uGasp.x - 0.1) / 0.04;
+        p.x *= 1.0 + 0.16 * uGasp.w * exp(-g * g);
+      }
+    #endif
     #include <skinbase_vertex>
     mat4 bones = bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY) * bindMatrix;
     p = (bones * vec4(p, 1.0)).xyz;
@@ -116,6 +131,9 @@ void main() {
   vNormalL = normal;
   vNormalW = mat3(modelMatrix) * n;
   vColor = color;
+  #if defined(FISH) && defined(RIGGED)
+    vColor *= 1.0 - 0.8 * gape;
+  #endif
   vSurface = aSurface;
   vDecal = aDecal;
   vKind = aKind;

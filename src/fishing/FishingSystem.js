@@ -251,6 +251,36 @@ export class FishingSystem {
     }
   }
 
+  /** Lleva todo lo que hay en el agua con el bote, que va de a a b ({ x, z, heading }). */
+  carry(a, b) {
+    const turn = b.heading - a.heading;
+    if (a.x === b.x && a.z === b.z && turn === 0) return;
+    const [s, c] = [Math.sin(turn), Math.cos(turn)];
+    const spin = (o, x = 'x', z = 'z') => {
+      if (!o) return;
+      [o[x], o[z]] = [c * o[x] + s * o[z], c * o[z] - s * o[x]];
+    };
+    const shift = (o, x = 'x', z = 'z') => {
+      if (!o) return;
+      o[x] -= a.x;
+      o[z] -= a.z;
+      spin(o, x, z);
+      o[x] += b.x;
+      o[z] += b.z;
+    };
+    const { fish, landing, line } = this;
+    [this.lure, fish, landing.mouth].forEach((o) => shift(o));
+    [this.velocity, this.aim, landing.velocity].forEach((o) => spin(o));
+    spin(fish, 'vx', 'vz');
+    for (const nodes of [line.positions, line.previous]) for (let i = 0; i < nodes.length; i += 3) shift(nodes, i, i + 2);
+    fish.heading += turn;
+    fish.course += turn;
+    fish.bearing += turn;
+    landing.bearing += turn;
+    landing.show += turn;
+    this.bearing += turn;
+  }
+
   get alongside() { return this.catch !== null && this.catch.length > TOO_BIG; }
 
   /** El extremo del sedal va en la boca del pez, más cerca de la superficie al esprintar. */
