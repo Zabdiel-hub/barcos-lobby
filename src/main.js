@@ -24,6 +24,7 @@ import { createBuoyCrew } from './buoys/index.js';
 import { createBiologist } from './biologist/index.js';
 import { createLogbook } from './profile/logbook.js';
 import { createProfile } from './profile/profile.js';
+import { createTrialStorage } from './profile/trial.js';
 import { createTutorial } from './tutorial/index.js';
 import { createPracticeSea } from './tutorial/sea.js';
 import { createToolbar } from './toolbar.js';
@@ -51,6 +52,8 @@ const sound = createSound(document.getElementById('music'));
 let storage = null;
 try { storage = localStorage; } catch { /* navegación privada: el perfil no se guarda */ }
 const query = new URLSearchParams(location.search);
+if (query.has('prueba')) storage = createTrialStorage();
+const openAll = query.has('todo') || query.has('prueba');
 const practice = query.has('tutorial'); // en el tutorial no se guarda ni se gasta nada
 if (practice) {
   const kept = storage;
@@ -124,7 +127,7 @@ let world = null;
 /** Abre las expansiones que ya se han ganado. */
 function openExpansions(tell) {
   for (const exp of world?.expansions ?? []) {
-    if (world.isOpen(exp.id) || (!query.has('todo') && profile.caught < exp.unlock_species)) continue;
+    if (world.isOpen(exp.id) || (!openAll && profile.caught < exp.unlock_species)) continue;
     world.setExpansionUnlocked(exp.id, true);
     if (tell) news = `Zona nueva abierta\n${exp.name}`;
   }
@@ -340,7 +343,7 @@ async function run() {
       /** Al salir de la sala, las zonas que aún no se han ganado se vuelven a cerrar. */
       relock() {
         pelican.free = false;
-        const locked = (world?.expansions ?? []).filter((e) => !query.has('todo') && profile.caught < e.unlock_species);
+        const locked = (world?.expansions ?? []).filter((e) => !openAll && profile.caught < e.unlock_species);
         for (const exp of locked) world.setExpansionUnlocked(exp.id, false);
         if (locked.length) this.place(0);
       },

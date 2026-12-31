@@ -292,7 +292,7 @@ La costa, los cerros, los muelles, los manglares y la Ruta 14 salen de datos rea
 - **Lo que no es exacto:** la profundidad se estima por la distancia a la orilla, las casas son inventadas y el barco y los objetos son más grandes que a escala. Por eso los m/s de la pantalla no sirven para calcular tiempos sobre el mapa.
 - **Acabado de animales, peces y personas:** `LIVING` en `src/visual/living.js`: `outline` es el grosor del contorno en píxeles (0 lo quita), `shadow` la fuerza de la sombra suave y `shadowSize` su resolución. La luz de borde se gradúa en cada material con el define `LIVE`. El mapeo tonal (ACES) es el de toda la escena.
 - **Dónde vive cada animal:** distancias en `HABITAT`, en `src/world/habitat.js`.
-- **Direcciones de prueba:** `?en=manglar_sur` (o el `id` de otro lugar o banco abierto) empieza allí, `?todo` abre todo y `?lobby` carga el recinto de 20×20 m.
+- **Direcciones de prueba:** `?en=manglar_sur` (o el `id` de otro lugar o banco abierto) empieza allí, `?todo` abre todo, `?prueba` trae además todas las cañas y skins sin tocar la partida guardada, y `?lobby` carga el recinto de 20×20 m.
 - **Bancos:** cada uno tiene su lista de especies en `fishing_zones`. Las aves los señalan y ahí pican antes.
 - **Fuera de los bancos:** `waters` dice qué pica en manglares, muelles, orilla y mar abierto. El pargo y la corvina solo están en los manglares.
 - **Objetos:** se añaden en `props` con `pos` en metros reales (x al este, z al sur, desde 8,62° N 83,165° O). `golfito_props.js` define la forma y el obstáculo de cada tipo.

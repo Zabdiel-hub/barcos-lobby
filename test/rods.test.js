@@ -4,6 +4,8 @@ import { RARITY } from '../src/economy/rarity.js';
 import { FishingSystem } from '../src/fishing/FishingSystem.js';
 import { SPECIES } from '../src/fishing/species.js';
 import { createProfile } from '../src/profile/profile.js';
+import { createTrialStorage } from '../src/profile/trial.js';
+import { SKIN_LIST } from '../src/skins/list.js';
 import { effectsOf } from '../src/rods/effects.js';
 import { ROD_LIST, rodId } from '../src/rods/list.js';
 import { LOOKS } from '../src/rods/looks.js';
@@ -95,4 +97,10 @@ test('la de vidrio avisa antes de romperse; las demás, no', () => {
   const glass = of('vidrio');
   assert.ok(glass.includes('limit') && glass.indexOf('limit') < glass.indexOf('snap'));
   assert.ok(!of(null).includes('limit'));
+});
+
+test('el modo de prueba trae todas las cañas y skins', () => {
+  const p = createProfile(createTrialStorage());
+  for (const { id } of ROD_LIST) assert.ok(p.ownsRod(id));
+  for (const { id } of SKIN_LIST) assert.ok(p.owns(id));
 });
