@@ -114,6 +114,14 @@ export function trunkAt(y, a, out = 0) {
   return [s * k * (rx + out), y, cz + c * k * (rz + out) + spine];
 }
 
+/** Distancia aproximada de un punto a la piel del tronco: negativa por dentro. */
+export function trunkGap(x, y, z) {
+  const h = clamp(y, 0.84, 1.5);
+  const [rx, rz, cz] = TRUNK(h);
+  const p = trunkAt(h, Math.atan2(x / rx, (z - cz) / rz));
+  return (Math.hypot(x, z - cz) - Math.hypot(p[0], p[2] - cz)) * 0.92 + Math.abs(y - h);
+}
+
 const SKIN = tone('#c68f6f');
 const TAN = tone('#b0724f');
 const HAIR = tone('#a19a8e');
@@ -574,5 +582,5 @@ function buildDiver() {
   return build();
 }
 
-export { arm, armLine, ball, bump, dresser, leg, limbs, loft, mix, nape, only, ribbon, tone, trunk };
+export { arm, armLine, ball, bump, carve, dresser, egg, leg, limbs, loft, mix, nape, only, ribbon, tone, trunk };
 export const OUTFITS = { tourist: buildTourist, diver: buildDiver };

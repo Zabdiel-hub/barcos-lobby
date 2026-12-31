@@ -91,7 +91,7 @@ export function createStage(renderer, noise) {
     });
     const root = new THREE.Group();
     root.add(bones.hips);
-    const mesh = new THREE.SkinnedMesh(captainBody(id, true), material);
+    const mesh = new THREE.SkinnedMesh(captainBody(id, true, true), material);
     mesh.bind(skeleton, new THREE.Matrix4());
     mesh.frustumCulled = false;
     castsShadow(mesh);

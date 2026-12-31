@@ -1,12 +1,14 @@
-// Lo que lleva puesto el jugador. De momento hay un artículo de cada clase y todos van en uso;
-// cuando haya más, bastará con añadirlos aquí y guardar en el perfil cuál se usa.
-import { TANK } from '../economy/prices.js';
+// Lo que lleva puesto el jugador. Las skins del barco se compran (src/skins/list.js); de caña hay una sola
+// y el farol va con la skin. Cuando haya más, bastará con añadirlos aquí y guardar en el perfil cuál se usa.
+import { SKIN_PRICE, TANK } from '../economy/prices.js';
+import { SKIN_LIST } from '../skins/list.js';
 
-export const GEAR = [
-  { slot: 'rod', kind: 'Caña', items: [{ id: 'clasica', name: 'Caña clásica', about: 'Grafito, mango de corcho y carrete giratorio.' }] },
-  { slot: 'boat', kind: 'Skin del barco', items: [{ id: 'clasica', name: 'Panga clásica', about: `Azul y crema, con toldo. Tanque de ${TANK} litros.` }] },
-  { slot: 'lamp', kind: 'Farol', items: [{ id: 'queroseno', name: 'Farol de queroseno', about: 'Luz cálida. Se enciende solo al caer la noche.' }] },
+/** Aspectos del barco. price 0: siempre se tiene. */
+export const BOATS = [
+  { id: null, name: 'Panga clásica', about: `Azul y crema, con toldo. Tanque de ${TANK} litros.`, price: 0 },
+  ...SKIN_LIST.map((s) => ({ ...s, price: SKIN_PRICE })),
 ];
-
-/** Artículo en uso de cada clase. chosen: { slot: id }, lo que falte es el primero. */
-export const inUse = (chosen = {}) => GEAR.map(({ slot, kind, items }) => ({ slot, kind, ...(items.find((i) => i.id === chosen[slot]) ?? items[0]) }));
+export const GEAR = [
+  { slot: 'rod', kind: 'Caña', name: 'Caña clásica', about: 'Grafito, mango de corcho y carrete giratorio.' },
+  { slot: 'lamp', kind: 'Farol', name: 'Farol de queroseno', about: 'Su luz cambia con la skin del barco. Se enciende solo al caer la noche.' },
+];

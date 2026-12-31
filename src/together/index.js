@@ -4,6 +4,7 @@
 import { stepBoat } from '../boat.js';
 import { SPECIES } from '../fishing/species.js';
 import * as THREE from '../three.js';
+import { createCoat } from './coat.js';
 import { createHelm } from './helm.js';
 import { createPerson } from './person.js';
 import { createSelf } from './self.js';
@@ -17,12 +18,13 @@ const HEAD = 1.66 * 0.3;
 const seconds = () => performance.now() / 1000;
 
 /**
- * room: { me(), host(), send(mensaje, id?), state(valores), name(id), color(id), captain(id), talking(id) }
- * setDeck(on): pone o quita las bancas a los lados · actions: caja de los botones · touch: ¿hay pantalla táctil?
+ * room: { me(), host(), send(mensaje, id?), state(valores), name(id), color(id), captain(id), skin(id), talking(id) }
+ * setDeck(on): pone o quita las bancas a los lados · paint(): la skin del bote (api.skin) ha cambiado · actions: caja de los botones · touch: ¿hay pantalla táctil?
  */
-export function createTogether({ view, rig, fishing, boat, previous, labels, actions, touch, announce, room, setDeck }) {
+export function createTogether({ view, rig, fishing, boat, previous, labels, actions, touch, announce, room, setDeck, paint }) {
   const self = createSelf();
   const helm = createHelm();
+  const coat = createCoat();
   const hull = createHull();
   const crew = new Map(); // id -> { person, stream, label, s }
   const wire = {};
@@ -84,11 +86,14 @@ export function createTogether({ view, rig, fishing, boat, previous, labels, act
   }
   /** Quien dirige avisa a todos de quién lleva el timón. */
   function decided() {
-    room.send({ t: 'timon', id: helm.driver });
+    if (helm.driver !== null) coat.take(room.skin(helm.driver));
+    tellHelm();
     helmChanged();
   }
+  const tellHelm = (id) => room.send({ t: 'timon', id: helm.driver, skin: coat.skin }, id);
   function helmChanged() {
     asked = 0;
+    paint();
     const me = helm.driver === room.me();
     if (me && self.role !== ROLE.drive) {
       if (!self.drive()) { ask(false); return; }
@@ -183,20 +188,24 @@ export function createTogether({ view, rig, fishing, boat, previous, labels, act
   const api = {
     get running() { return running; },
     get driver() { return helm.driver; },
+    /** Skin que lleva el bote de todos. */
+    get skin() { return coat.skin; },
     get role() { return self.role; },
     self,
     crew,
     /** ¿Mueve este dispositivo el bote? Si nadie da noticias de él, cada uno lo frena igual. */
     get sailing() { return pilot() === room.me() || !(crew.get(pilot())?.stream.silence(seconds()) < LOST); },
 
-    /** index: turno de salida, o -1 si se entra a mitad · driver: quién lleva el timón. */
-    start({ index, driver = null, ids }) {
+    /** index: turno de salida, o -1 si se entra a mitad · driver: quién lleva el timón · skin: la del bote. */
+    start({ index, driver = null, skin = null, ids }) {
       running = true;
       placed = false;
       waited = sent = 0;
       helm.obey(driver);
       hull.own();
       setDeck(true);
+      coat.begin(skin);
+      paint();
       mine = createPerson(view, view.boat, view.rudder, room.captain(room.me()));
       ids.forEach(add);
       if (index >= 0) {
@@ -219,6 +228,7 @@ export function createTogether({ view, rig, fishing, boat, previous, labels, act
       mine = null;
       helm.clear();
       setDeck(false);
+      paint();
       fishing.gate = null;
       fishing.patient = false;
       fishing.guide(false);
@@ -236,6 +246,10 @@ export function createTogether({ view, rig, fishing, boat, previous, labels, act
     hosted() { if (running && isHost()) decided(); },
     refresh(id) {
       if (!running) return;
+      if (isHost() && id === helm.driver && coat.change(room.skin(id))) { // quien conduce cambió de skin
+        tellHelm();
+        paint();
+      }
       if (id === room.me()) mine.wear(room.captain(id));
       const c = crew.get(id);
       if (!c) return;
@@ -245,10 +259,11 @@ export function createTogether({ view, rig, fishing, boat, previous, labels, act
     message(id, m) {
       if (m.t === 'pido' && isHost()) {
         if (helm.ask(id, Boolean(m.want))) decided();
-        else room.send({ t: 'timon', id: helm.driver }, id);
+        else tellHelm(id);
       } else if (m.t === 'timon' && id === room.host()) {
         const late = asked > 0 && m.id !== null && m.id !== room.me();
         helm.obey(m.id);
+        coat.begin(m.skin);
         helmChanged();
         if (late) announce(`${room.name(m.id)} llegó antes al timón`, 2.5);
       }

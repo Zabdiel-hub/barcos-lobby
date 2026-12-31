@@ -183,6 +183,7 @@ uniform float uAbsorption;
 #endif
 #ifdef BOAT
   uniform sampler2D uDecals;
+  uniform float uSkinned; // 1: lleva una skin
   uniform mat3 uBoatRotation;
 #endif
 ${COMMON_GLSL}
@@ -248,10 +249,9 @@ void main() {
   float rough = 0.85;
   float height = 0.0;
   float f0 = 0.04; // reflejo de frente
-  #ifdef SKIN
-    float wear = 0.25; // pintura reciente: src/skins
-  #else
-    float wear = ${MATERIAL.wear.toFixed(3)};
+  float wear = ${MATERIAL.wear.toFixed(3)};
+  #ifdef BOAT
+    wear = mix(wear, 0.25, uSkinned); // pintura reciente: src/skins
   #endif
 
   // Madera: veta, fibras y grietas. Es también lo que aparece bajo la pintura saltada.
@@ -332,6 +332,20 @@ void main() {
     albedo *= 0.8 + 0.35 * texture(uNoise, q.xy * 1.7 + q.z).r + 0.07 * weave * ramp(0.0006, 0.0002, pixel);
     height = texture(uNoise, q.yx * 2.1 + q.z).r * 0.004;
     rough = 0.95;
+    #ifdef PERSON
+      if (vSurface.w > 0.5) { // pelo: hebras finas con brillo
+        float hair = texture(uNoise, vec2((q.x - q.z) * 26.0, q.y * 2.4)).a * 0.6 + texture(uNoise, vec2((q.x + q.z) * 47.0, q.y * 3.7)).a * 0.4;
+        albedo = vColor * (0.55 + 0.95 * hair);
+        height = hair * 0.0007;
+        rough = 0.5;
+      } else { // tela de verdad: hilo, sarga y desgaste suave, sin manchas
+        vec4 worn = texture(uNoise, q.xy * 1.3 + q.z * 0.8);
+        float thread = texture(uNoise, vec2(q.y * 21.0, (q.x + q.z) * 5.0)).b * 0.5 + texture(uNoise, vec2((q.x - q.z) * 21.0, q.y * 5.0) + 0.3).b * 0.5;
+        albedo = vColor * (0.9 + 0.16 * worn.r) * (0.92 + 0.16 * thread) * (1.0 + 0.05 * weave * ramp(0.0006, 0.0002, pixel));
+        if (vDecal.x > 0.5) albedo *= mix(vec3(1.0), vec3(0.42, 0.17, 0.13), ramp(0.62, 0.8, 0.5 + 0.5 * cos(vDecal.x * 6.2832)) * 0.85);
+        height = texture(uNoise, q.yx * 2.4 + q.z * 1.3).r * 0.0045 + thread * 0.0005 * ramp(0.002, 0.0006, pixel);
+      }
+    #endif
   } else if (kind == ${KIND.cork}) {
     // Corcho: anillos prensados de 2 cm, grano fino, poros pequeños y mugre donde se agarra.
     float ring = floor(q.y / 0.021);
@@ -488,6 +502,11 @@ void main() {
     albedo = mix(albedo, albedo * vec3(0.55, 0.47, 0.35), ramp(0.45, 0.75, mid.r) * 0.6 * wear);
     rough = 0.38 + 0.35 * mid.r;
     height = mid.b * 0.0006 * detail;
+    #ifdef PERSON // hule limpio: brillo suave y pliegues, sin cercos
+      albedo = vColor * (0.92 + 0.14 * broad.r);
+      rough = 0.46 + 0.14 * mid.r;
+      height = texture(uNoise, q.yx * 2.2 + q.z).r * 0.0035;
+    #endif
   }
 
   // Línea de flotación: algas y superficie mojada, más oscura y brillante.
@@ -557,11 +576,13 @@ void main() {
   vec3 ambient = mix((${color('waterScatter')} * 0.45 + 0.03) * uWaterLight, uAmbient, up);
   vec3 lit = albedo * (SUN_COLOR * direct * 0.8 + ambient * ao);
 
+  #ifndef DRY
   // Cáusticas: el sol rebota en las olas y baila sobre el casco y el envés del toldo.
   vec2 cuv = vWorld.xz * 0.9 + vec2(vWorld.y * 1.3, vWorld.y * 0.7);
   float ripple = texture(uNoise, cuv + uTime * vec2(0.05, 0.035)).b - texture(uNoise, cuv * 1.13 - uTime * vec2(0.045, 0.03)).b;
   float caustic = pow(max(1.0 - abs(ripple) * 4.5, 0.0), 3.0);
   lit += albedo * SUN_COLOR * caustic * max(0.35 - n.y, 0.0) * ramp(0.8, 0.0, vWorld.y) * ao * 0.19;
+  #endif
 
   // Luz que atraviesa la lona.
   lit += vSurface.y * ${MATERIAL.translucency.toFixed(3)} * max(-ndl, 0.0) * SUN_COLOR * albedo * vec3(1.0, 0.92, 0.7) * 0.45;
@@ -594,13 +615,10 @@ void main() {
     }
   #endif
 
-  lit += albedo * ao * (lampLight(vWorld, n, uLampA) + lampLight(vWorld, n, uLampB) + lampLight(vWorld, n, uLampC));
+  lit += albedo * ao * (lampLight(vWorld, n, uLampA, uTintA) + lampLight(vWorld, n, uLampB, uTintB) + lampLight(vWorld, n, uLampC, uTintC));
   #ifdef BOAT
-    #ifdef SKIN
-      if (kind == ${KIND.lamp}) lit = vColor * (0.12 + uLampA.w * 1.5); // luz de color: más fuerte se vería blanca
-    #else
-      if (kind == ${KIND.lamp}) lit += vColor * uLampA.w * 5.0; // el cristal del farol: todos se encienden a la vez
-    #endif
+    // El cristal del farol: todos se encienden a la vez. El de color, menos fuerte: se vería blanco.
+    if (kind == ${KIND.lamp}) lit = mix(lit + vColor * uLampA.w * 5.0, vColor * (0.12 + uLampA.w * 1.5), uSkinned);
   #endif
 
   // Los ojos del cocodrilo devuelven la poca luz de la noche.

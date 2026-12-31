@@ -1,6 +1,7 @@
 // Modo multijugador: sala con código, barcos de los demás, carrera de especies y voz por cercanía.
 // No hay servidor de juego: cada navegador lleva su barco y sus peces y se lo cuenta al resto.
 import { captainId } from '../captain/looks.js';
+import { skinId } from '../skins/list.js';
 import { SPECIES } from '../fishing/species.js';
 import { COLORS, createFleet } from './fleet.js';
 import { createLinks, randomId } from './link.js';
@@ -24,7 +25,7 @@ const tidy = (c) => {
   const number = (v, top) => (Number.isFinite(v) ? Math.min(top, Math.max(0, v)) : 0);
   return {
     species: Math.floor(number(c?.species, TOTAL)), fish: Math.floor(number(c?.fish, 1e6)), wins: Math.floor(number(c?.wins, 1e5)),
-    best: Object.hasOwn(names, c?.best) ? c.best : null, weight: number(c?.weight, 1000), captain: captainId(c?.captain),
+    best: Object.hasOwn(names, c?.best) ? c.best : null, weight: number(c?.weight, 1000), captain: captainId(c?.captain), skin: skinId(c?.skin),
   };
 };
 const names = Object.fromEntries(SPECIES.map((s) => [s.id, s.name]));
@@ -35,10 +36,10 @@ const seconds = () => performance.now() / 1000;
  * makeTogether(room): el bote compartido (src/together), que usa la sala para hablar con los demás.
  * game: { place(índice), begin(), openAll(), relock(), time, setTime } — lo que la sala puede pedirle al juego.
  */
-export function createParty({ chooser, elements, view, camera, birdMesh, sound, storage, profile, announce, game, makeTogether }) {
+export function createParty({ chooser, elements, view, camera, birdMesh, sound, storage, profile, announce, game, makeTogether, wardrobe }) {
   const race = createRace();
   const voice = createVoice(sound);
-  const fleet = createFleet(view, birdMesh, elements.labels);
+  const fleet = createFleet(view, birdMesh, elements.labels, wardrobe);
   const players = new Map(); // id -> { name, seq, mic }
   let links = null;
   let code = '';
@@ -93,7 +94,7 @@ export function createParty({ chooser, elements, view, camera, birdMesh, sound, 
     me: () => me, host: () => host,
     send: (m, id) => links?.send(m, id), state: (v) => links?.sendState(v),
     name: (id) => players.get(id)?.name ?? 'otro jugador', color: (id) => color(id),
-    captain: (id) => (id === me ? profile.captain : players.get(id)?.card.captain), talking: (id) => speaking.has(id),
+    captain: (id) => (id === me ? profile.captain : players.get(id)?.card.captain), skin: (id) => (id === me ? profile.skin : players.get(id)?.card.skin ?? null), talking: (id) => speaking.has(id),
   });
   const shared = () => kind.id === 'bote';
   const color = (id) => COLORS[(players.get(id)?.seq ?? 0) % COLORS.length];
@@ -113,7 +114,7 @@ export function createParty({ chooser, elements, view, camera, birdMesh, sound, 
     players.set(id, { name: clean(name), seq, mic: false, muted: false, card: tidy(card) });
     race.join(id);
     if (shared()) together.add(id);
-    else if (id !== me) fleet.add(id, players.get(id).name, color(id), players.get(id).card.captain);
+    else if (id !== me) fleet.add(id, players.get(id).name, color(id), players.get(id).card);
     tellDoor();
     show();
   }
@@ -280,7 +281,7 @@ export function createParty({ chooser, elements, view, camera, birdMesh, sound, 
         while (used.has(seq)) seq++;
         links.send({
           t: 'bienvenida', seq, mode, kind: kind.id, time: game.time,
-          boat: together.running ? { ...game.boat, driver: together.driver, elapsed: elapsed(), fish: [...caught] } : null,
+          boat: together.running ? { ...game.boat, driver: together.driver, skin: together.skin, elapsed: elapsed(), fish: [...caught] } : null,
           players: [...players].map(([pid, q]) => ({ id: pid, name: q.name, seq: q.seq, mic: q.mic, card: pid === me ? profile.card() : q.card })),
           race: race.state === 'running' ? { elapsed: elapsed(), list: race.snapshot() } : null,
         }, id);
@@ -326,14 +327,14 @@ export function createParty({ chooser, elements, view, camera, birdMesh, sound, 
       } else if (m.t === 'salida' && id === host) {
         mode = MODES.some((o) => o.id === m.mode) ? m.mode : mode;
         game.setTime(m.time);
-        if (shared()) board(list().findIndex((q) => q.me), { x: 0, z: 0, heading: 0, driver: null, elapsed: 0 });
+        if (shared()) board(list().findIndex((q) => q.me), { x: 0, z: 0, heading: 0, driver: null, skin: players.get(host)?.card.skin, elapsed: 0 });
         else setOut(true);
       } else if (shared() && m.t === 'pez') {
         if (!Object.hasOwn(names, m.species)) return;
         caught.set(id, (caught.get(id) ?? 0) + 1);
         announce(`${p.name} pescó ${names[m.species]}`, 3);
       } else if (shared() && (m.t === 'pido' || m.t === 'timon')) {
-        if (m.t === 'pido' || m.id === null || players.has(m.id)) together.message(id, m);
+        if (m.t === 'pido' || m.id === null || players.has(m.id)) together.message(id, m.t === 'timon' ? { ...m, skin: skinId(m.skin) } : m);
       } else if (m.t === 'pez') {
         const time = Number(m.time);
         if (race.record(id, m.species, time)) {
@@ -347,7 +348,7 @@ export function createParty({ chooser, elements, view, camera, birdMesh, sound, 
       } else if (m.t === 'perfil') {
         p.name = clean(m.name);
         p.card = tidy(m.card);
-        if (shared()) together.refresh(id); else fleet.rename(id, p.name, p.card.captain);
+        if (shared()) together.refresh(id); else fleet.rename(id, p.name, p.card);
         show();
       } else if (m.t === 'mic') {
         p.mic = Boolean(m.on);
@@ -400,7 +401,7 @@ export function createParty({ chooser, elements, view, camera, birdMesh, sound, 
     if (!isHost() || race.state === 'running' || together.running || players.size < kind.least) return;
     if (shared()) {
       links.send({ t: 'salida', time: game.time });
-      board(0, { x: 0, z: 0, heading: 0, driver: null, elapsed: 0 });
+      board(0, { x: 0, z: 0, heading: 0, driver: null, skin: profile.skin, elapsed: 0 }); // sale con la skin de quien creó la sala
       return;
     }
     links.send({ t: 'salida', mode, time: game.time });
@@ -417,7 +418,7 @@ export function createParty({ chooser, elements, view, camera, birdMesh, sound, 
     document.body.classList.add('racing');
     panel.close();
     game.begin();
-    together.start({ index, driver: players.has(b.driver) ? b.driver : null, ids: [...players.keys()] });
+    together.start({ index, driver: players.has(b.driver) ? b.driver : null, skin: skinId(b.skin), ids: [...players.keys()] });
     show();
   }
   /** Todos a la salida. fresh: carrera nueva; si no, se entra a una ya empezada. */
@@ -522,13 +523,14 @@ export function createParty({ chooser, elements, view, camera, birdMesh, sound, 
   }
 
   return {
-    /** Cambió el personaje propio. */
+    /** Cambió el personaje o la skin propios. */
     refresh() {
       if (!links || busy) return;
       together.refresh(me);
       tell();
       show();
     },
+    get me() { return me; },
     get active() { return Boolean(links) && !busy; },
     /** Partida en marcha, de cualquiera de los dos modos. */
     get racing() { return race.state === 'running' || together.running; },

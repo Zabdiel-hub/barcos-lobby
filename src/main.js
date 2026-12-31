@@ -27,6 +27,7 @@ import { createProfile } from './profile/profile.js';
 import { createTutorial } from './tutorial/index.js';
 import { createPracticeSea } from './tutorial/sea.js';
 import { createToolbar } from './toolbar.js';
+import { createWardrobe } from './skins/wardrobe.js';
 import { createTouchControls, isTouchDevice } from './touch.js';
 import { HEADROOM } from './visual/panga.js';
 import { openContext } from './visual/context.js';
@@ -68,12 +69,19 @@ const chooser = createChooser({
   onPick: (id) => dress(id),
 });
 let dress = () => {}; // viste al personaje elegido
+let repaint = () => {}; // pone al barco la skin que toque
+const wardrobe = createWardrobe(isTouchDevice() ? { own: 0.75, others: 0.35 } : {});
 const inventory = createInventory({
   panel: document.getElementById('inventory'),
   opener: document.getElementById('bag'),
   profile,
   view: () => view,
   canOpen: () => window.gameReady && canPack(),
+  wardrobe,
+  onSkin: () => repaint(),
+  coins: () => sound.coins(),
+  /** En el bote de todos manda la skin de quien conduce. */
+  note: () => (party?.together.running && party.together.driver !== party.me ? 'En el bote compartido se ve la skin de quien conduce: la tuya saldrá cuando cojas el timón.' : ''),
 });
 let canPack = () => false; // hasta que la partida está lista
 
@@ -281,7 +289,10 @@ async function run() {
       canOpen: () => !menu.open && !logbook.open && !pelican.isOpen && !party?.isOpen,
     });
   }
+  const ownBoat = { wear: view.wearSkin };
+  const paintBoat = () => wardrobe.put(ownBoat, party?.together.running ? party.together.skin : profile.skin, true);
   party = createParty({
+    wardrobe,
     chooser,
     makeTogether: (room) => createTogether({
       view, rig, fishing, boat, previous, room, announce: fishing.announce, touch: () => touch.active,
@@ -289,6 +300,7 @@ async function run() {
         view.setSharedDeck(on);
         pelican.birdMesh.position.y += on ? HEADROOM : -HEADROOM; // va en su nido, sobre el toldo
       },
+      paint: () => paintBoat(),
       labels: document.getElementById('labels'), actions: document.getElementById('deck'),
     }),
     elements: Object.fromEntries([['panel', 'party'], ['opener', 'menu-party'], ['mic', 'mic'], ['people', 'people'], ['board', 'board'], ['count', 'count'], ['labels', 'labels']].map(([key, id]) => [key, document.getElementById(id)])),
@@ -338,6 +350,11 @@ async function run() {
     party.refresh();
   };
   dress(profile.captain);
+  repaint = () => {
+    paintBoat();
+    party.refresh();
+  };
+  paintBoat();
   canPack = () => !menu.open && !chooser.isOpen && !logbook.open && !chart?.isOpen && !pelican.isOpen && !party.isOpen;
   const intent = { throttle: 0, steer: 0, brake: false };
   rig.snap(boat);

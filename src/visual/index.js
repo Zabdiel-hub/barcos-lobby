@@ -128,7 +128,7 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
     setSharedDeck: panga.setShared,
     /** Barco de otro jugador: src/party/fleet.js. */
     copyBoat: panga.copy,
-    /** Ponerle una skin de src/skins (el juego aún no lo usa). */
+    /** Ponerle un aspecto de src/skins, o null. Lo usa src/skins/wardrobe.js. */
     wearSkin: panga.wear,
     /** El barco para un retrato: src/inventory/portraits.js. */
     boatModel: panga.model,

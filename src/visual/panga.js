@@ -8,6 +8,7 @@ import { LENGTH, hullHalf } from './hull.js';
 import { buildLamp, LAMP } from './lamp.js';
 import { KIND, createSolidMaterial } from './solidMaterial.js';
 import { PALETTE } from './settings.js';
+import { KEROSENE } from './shared.js';
 import { BENCH, POSTS as FEW, benchAt, wallAt } from '../together/deck.js';
 
 const BAND = 0.64; // altura relativa del casco donde el azul pasa a crema
@@ -247,73 +248,87 @@ function buildRudder(look = null) {
 /** Capa 0: cámara principal. Capa 1: reflejo y refracción, con la versión simplificada. */
 export function createPanga(shared, absorption) {
   const rotation = new THREE.Matrix3();
+  const plain = { suits: {}, texture: createDecalTexture(), light: KEROSENE }; // la panga de siempre
+  let deck = '';       // 'deck': con el reparto del bote compartido
+  let current = plain; // lo que lleva puesto
+  /** Una pieza del barco con un aspecto. Se construye la primera vez y se comparte. */
+  function piece(name, look = plain, where = '') {
+    const skin = look === plain ? null : look;
+    return (look.suits[name + where] ??= {
+      full: () => (where ? raise(buildGeometry(true, true, skin)) : buildGeometry(true, false, skin)),
+      simple: () => (where ? raise(buildGeometry(false, true, skin)) : buildGeometry(false, false, skin)),
+      rudder: () => buildRudder(skin),
+      lamp: () => buildLamp(skin?.lamp),
+    }[name]());
+  }
+  /** Pone un aspecto en las cuatro mallas de un barco y en su material. */
+  function suit([full, simple, rudder, lamp], uniforms, look, where) {
+    full.geometry = piece('full', look, where);
+    simple.geometry = piece('simple', look, where);
+    rudder.geometry = piece('rudder', look);
+    lamp.geometry = piece('lamp', look);
+    uniforms.uDecals.value = look.texture;
+    uniforms.uSkinned.value = Number(look !== plain);
+  }
   const material = createSolidMaterial(shared, {
     defines: { BOAT: '', SHADED: '' },
     uniforms: {
       uAbsorption: absorption,
-      uDecals: { value: createDecalTexture() },
+      uDecals: { value: plain.texture },
       uBoatRotation: { value: rotation },
+      uSkinned: { value: 0 },
     },
   });
   const group = new THREE.Group();
   group.rotation.order = 'YXZ';
 
-  const full = new THREE.Mesh(buildGeometry(true), material);
-  const simple = new THREE.Mesh(buildGeometry(false), material);
+  const full = new THREE.Mesh(piece('full'), material);
+  const simple = new THREE.Mesh(piece('simple'), material);
   simple.layers.set(1);
-  const rudder = new THREE.Mesh(buildRudder(), material);
+  const rudder = new THREE.Mesh(piece('rudder'), material);
   rudder.position.set(0, 0, LENGTH / 2);
-  const lamp = new THREE.Mesh(buildLamp(), material);
+  const lamp = new THREE.Mesh(piece('lamp'), material);
   lamp.position.set(...LAMP);
   lamp.layers.enable(1);
   group.add(full, simple, rudder, lamp);
 
-  let plain = null;   // lo de siempre, mientras lleva una skin
-  let layouts = null; // [completa, sencilla] de cada reparto; el segundo se crea la primera vez
+  const parts = [full, simple, rudder, lamp];
   return {
     group,
     full,
-    /** Le pone una skin de src/skins, o null para volver al de siempre. El juego aún no la usa. */
+    /** Le pone un aspecto de src/skins, o null para volver al de siempre. */
     wear(look) {
-      plain ??= { decals: material.uniforms.uDecals.value, lamp: shared.uLampColor.value.clone() };
-      for (const mesh of [full, simple, rudder, lamp]) mesh.geometry.dispose();
-      full.geometry = buildGeometry(true, false, look);
-      simple.geometry = buildGeometry(false, false, look);
-      rudder.geometry = buildRudder(look);
-      lamp.geometry = buildLamp(look?.lamp);
-      layouts = null;
-      material.uniforms.uDecals.value = look?.texture ?? plain.decals;
-      if (look) shared.uLampColor.value.set(...look.light); else shared.uLampColor.value.copy(plain.lamp);
-      if (look) material.defines.SKIN = ''; else delete material.defines.SKIN;
-      material.needsUpdate = true;
+      current = look ?? plain;
+      suit(parts, material.uniforms, current, deck);
+      shared.uTintA.value.set(...current.light);
     },
     /** Reparto de la cubierta: el de siempre, o el del bote compartido. */
     setShared(on) {
-      if (!on && !layouts) return;
-      layouts ??= [[full.geometry, simple.geometry], [raise(buildGeometry(true, true)), raise(buildGeometry(false, true))]];
-      [full.geometry, simple.geometry] = layouts[Number(on)];
+      deck = on ? 'deck' : '';
+      suit(parts, material.uniforms, current, deck);
       lamp.position.y = LAMP[1] + (on ? HEADROOM : 0);
     },
-    /** El barco de siempre con otro material: para su retrato del inventario. */
-    model(make) {
-      const own = make({ BOAT: '', SHADED: '' }, { uDecals: material.uniforms.uDecals, uBoatRotation: { value: new THREE.Matrix3() } });
+    /** El barco con otro material y el aspecto que se pida: para su retrato del inventario. */
+    model(make, look) {
+      const worn = look ?? plain;
+      const own = make({ BOAT: '', SHADED: '' }, { uDecals: { value: worn.texture }, uSkinned: { value: Number(worn !== plain) }, uBoatRotation: { value: new THREE.Matrix3() } });
       const still = new THREE.Group();
-      for (const part of [full, rudder, lamp]) {
-        const mesh = new THREE.Mesh(part === full && layouts ? layouts[0][0] : part.geometry, own);
-        mesh.position.copy(part.position);
+      for (const [name, at] of [['full', full], ['rudder', rudder], ['lamp', lamp]]) {
+        const mesh = new THREE.Mesh(piece(name, worn), own);
+        mesh.position.copy(at.position);
         still.add(mesh);
       }
       still.children[2].position.y = LAMP[1];
       return still;
     },
-    /** Otro barco igual con las mismas mallas: el de otro jugador. */
+    /** El barco de otro jugador, con su propio aspecto. */
     copy() {
       const turn = new THREE.Matrix3();
       const own = material.clone();
-      own.uniforms = { ...material.uniforms, uBoatRotation: { value: turn } };
+      own.uniforms = { ...material.uniforms, uBoatRotation: { value: turn }, uDecals: { value: plain.texture }, uSkinned: { value: 0 } };
       const twin = new THREE.Group();
       twin.rotation.order = 'YXZ';
-      const [near, far, helm, light] = [full, simple, rudder, lamp].map((m) => new THREE.Mesh(m.geometry, own));
+      const [near, far, helm, light] = ['full', 'simple', 'rudder', 'lamp'].map((name) => new THREE.Mesh(piece(name), own));
       far.layers.set(1);
       helm.position.copy(rudder.position);
       light.position.copy(lamp.position);
@@ -323,6 +338,11 @@ export function createPanga(shared, absorption) {
         group: twin,
         rudder: helm,
         lamp: light,
+        light: KEROSENE, // color de su farol
+        wear(look) {
+          suit([near, far, helm, light], own.uniforms, look ?? plain, '');
+          this.light = (look ?? plain).light;
+        },
         setDetailed(on) {
           near.visible = on && full.visible;
           if (near.visible) far.layers.disable(0); else far.layers.enable(0);

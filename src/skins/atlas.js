@@ -48,13 +48,17 @@ const at = {
   flag: (u, v) => [(2776 + u * 240) / W, 1 - (2060 + (1 - v) * 128) / H],
 };
 
-/** Pinta una skin de src/skins/designs y la deja lista para panga.wear(). */
-export function createLook(design) {
+/**
+ * Pinta una skin y la deja lista para panga.wear(). scale: tamaño del dibujo, 0..1.
+ * rest(): se espera entre una parte y otra, para que el juego no dé un tirón.
+ */
+export async function createLook(design, { scale = 1, rest = null } = {}) {
   const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = W * scale;
+  canvas.height = H * scale;
   const c = canvas.getContext('2d');
   c.lineCap = c.lineJoin = 'round';
+  c.scale(scale, scale);
   for (const [part, [px, py, w, h, k]] of Object.entries(PARTS)) {
     c.save();
     c.beginPath();
@@ -64,6 +68,7 @@ export function createLook(design) {
     c.scale(k, k);
     design.paint[part](c, w, h, HULL);
     c.restore();
+    if (rest) await rest();
   }
   const base = createDecalTexture();
   c.drawImage(base.image, DECAL.flag[0] * 512, 0, 128, 128, 2768, 2060, 256, 128);
@@ -71,5 +76,11 @@ export function createLook(design) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 16;
-  return { at, texture, colors: design.colors, lamp: design.lamp, light: design.light };
+  texture.onUpdate = () => { canvas.width = canvas.height = 1; }; // ya está en la gráfica: suelta la copia
+  const look = { at, texture, colors: design.colors, lamp: design.lamp, light: design.light, suits: {},
+    dispose() {
+      texture.dispose();
+      for (const geometry of Object.values(look.suits)) geometry.dispose();
+    } };
+  return look;
 }

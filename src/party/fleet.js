@@ -17,7 +17,7 @@ function buildPennant(color) {
   return build();
 }
 
-export function createFleet(view, birdMesh, labels) {
+export function createFleet(view, birdMesh, labels, wardrobe) {
   const pieces = createSolidMaterial(view.shared, { defines: { DRY: '' }, uniforms: { uAbsorption: view.absorption } });
   const ships = new Map();
   const point = new THREE.Vector3();
@@ -41,7 +41,7 @@ export function createFleet(view, birdMesh, labels) {
       mine = color ? pennant(color) : null;
       if (mine) view.boat.add(mine);
     },
-    add(id, name, color, captain) {
+    add(id, name, color, { captain, skin }) {
       this.remove(id);
       const copy = view.copyBoat();
       const bird = new THREE.Mesh(birdMesh.geometry, birdMesh.material);
@@ -62,17 +62,20 @@ export function createFleet(view, birdMesh, labels) {
       label.hidden = true;
       labels.append(label);
       ships.set(id, { copy, label, line, flag, text, name, color, captain: createCaptain(view, copy.group, copy.rudder, captain), track: createTrack(), move: createMotion(), pose: null, talking: false });
+      wardrobe.put(copy, skin);
     },
-    rename(id, name, captain) {
+    rename(id, name, { captain, skin }) {
       const s = ships.get(id);
       if (!s) return;
       s.name = s.text.textContent = name;
       s.captain.wear(captain);
+      wardrobe.put(s.copy, skin);
     },
     remove(id) {
       const s = ships.get(id);
       if (!s) return;
       view.scene.remove(s.copy.group);
+      wardrobe.drop(s.copy);
       s.copy.dispose();
       s.captain.dispose();
       s.line?.material.dispose();
@@ -129,6 +132,7 @@ export function createFleet(view, birdMesh, labels) {
       });
       [view.shared.uLampB, view.shared.uLampC].forEach((lamp, i) => {
         const s = near[i];
+        if (s) (i ? view.shared.uTintC : view.shared.uTintB).value.set(...s.copy.light);
         if (s && s.distance < 40) view.lampLight.hang(s.copy.lamp, s.tilt, lamp, 3 + i * 5); else lamp.value.w = 0;
       });
     },

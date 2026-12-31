@@ -235,18 +235,20 @@ index.js              Postura al timón: la mano sigue a la caña
 choose.js             Pantalla para elegir personaje, la misma en todos los modos
 
 Inventario (src/inventory/)
-gear.js               Artículos en uso
+gear.js               Skins a la venta y equipo en uso
 portraits.js          Dibujo de cada artículo
-index.js              La ventana
+index.js              La ventana: comprar y usar
 
 Tormenta (src/weather/)
 storm.js              Cuándo y dónde caen los rayos
 
-Skins del barco (src/skins/): propuestas, el juego todavía no las carga
+Skins del barco (src/skins/)
+list.js               Nombre y descripción de cada una
+wardrobe.js           Carga la skin de cada barco y libera las que nadie lleva
 atlas.js              Lienzo del barco en milímetros
 brush.js              Pinceles comunes
-girasoles.js, fuego.js, jaguar.js, medusas.js
-index.js              Lista de skins
+ballenas.js, girasoles.js, fuego.js, medusas.js
+index.js              Los dibujos
 
 Multijugador (src/party/)
 link.js               Conexiones entre jugadores y encuentro por código
@@ -320,9 +322,9 @@ En `src/fishing/settings.js`:
 - **Captura:** `LANDING` marca los segundos de cada parte; `hold` es el tiempo que se enseña el pez.
 - **Música:** tecla M o el icono de la nota. El volumen es `VOLUME` en `music.js`; las canciones están en `songs.js`.
 - **Voz:** a qué distancia se oye, en `HEAR`, en `src/party/voice.js`.
-- **Personajes:** uno nuevo es una entrada en `src/captain/looks.js` y su ropa en `body.js`.
+- **Personajes:** uno nuevo es una entrada en `src/captain/looks.js` y su cara y ropa en `body.js`. Las formas están en `head.js`, `limbs.js` y `clothes.js`.
 - **Rayos:** cada cuánto y a qué distancia caen, en `STORM`, en `src/weather/storm.js`. El oleaje con lluvia es `SWELL`, en `src/visual/settings.js`.
-- **Skins del barco:** `view.wearSkin(createLook(SKINS[0]))` viste el barco y `view.wearSkin(null)` lo deja como siempre.
+- **Skins del barco:** el precio es `SKIN_PRICE`, en `src/economy/prices.js`. Una nueva es un dibujo en `src/skins/` y su entrada en `list.js` e `index.js`. En el bote compartido, qué skin se ve lo decide `src/together/coat.js`.
 - **Mar y lluvia:** los volúmenes están en `SEA`, en `sea.js`.
 - **Suspenso:** el volumen es `SUSPENSE.volume`, en `suspense.js`.
 - **Animales:** las horas, probabilidades y noches están en `VISITS`, en `src/wildlife/schedule.js`.

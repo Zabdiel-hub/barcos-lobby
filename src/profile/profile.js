@@ -2,6 +2,7 @@
 import { captainId } from '../captain/looks.js';
 import { COLONES, TANK } from '../economy/prices.js';
 import { SPECIES } from '../fishing/species.js';
+import { skinId } from '../skins/list.js';
 
 const KEY = 'pesca.perfil';
 const UNIT = 'colones'; // sin esta marca, el dinero guardado está en las monedas de antes
@@ -9,7 +10,7 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 /** storage: como localStorage. Si no se puede usar, el perfil dura lo que la partida. */
 export function createProfile(storage) {
-  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0, unit: UNIT }, mission: {}, guest: {}, job: {}, wins: 0, captain: captainId() };
+  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0, unit: UNIT }, mission: {}, guest: {}, job: {}, wins: 0, captain: captainId(), skins: [], skin: null };
   try {
     const saved = JSON.parse(storage.getItem(KEY));
     // Se copia dato a dato: un guardado estropeado o antiguo no debe impedir jugar.
@@ -26,6 +27,8 @@ export function createProfile(storage) {
     }
     if (mission) data.mission = { index: Math.floor(count(mission.index)), step: String(mission.step), progress: count(mission.progress), rest: count(mission.rest) };
     data.captain = captainId(saved?.captain);
+    if (Array.isArray(saved?.skins)) data.skins = [...new Set(saved.skins.map(skinId).filter(Boolean))];
+    if (data.skins.includes(saved?.skin)) data.skin = saved.skin;
     data.wins = Math.floor(count(saved?.wins));
     if (saved?.job) data.job = { step: String(saved.job.step) };
     if (guest) data.guest = { step: String(guest.step), rest: count(guest.rest) };
@@ -42,13 +45,29 @@ export function createProfile(storage) {
     /** Ficha que ven los demás en una sala. */
     card() {
       const [best, top] = Object.entries(data.species).sort((a, b) => b[1].weight - a[1].weight)[0] ?? [];
-      return { species: this.caught, fish: this.fish, best: best ?? null, weight: top?.weight ?? 0, wins: data.wins, captain: data.captain };
+      return { species: this.caught, fish: this.fish, best: best ?? null, weight: top?.weight ?? 0, wins: data.wins, captain: data.captain, skin: data.skin };
     },
     /** Personaje elegido: src/captain/looks.js. */
     get captain() { return data.captain; },
     set captain(id) {
       data.captain = captainId(id);
       save();
+    },
+    /** Skin que lleva el barco, o null: la panga clásica. Solo se puede usar una comprada. */
+    get skin() { return data.skin; },
+    set skin(id) {
+      if (id !== null && !data.skins.includes(id)) return;
+      data.skin = id;
+      save();
+    },
+    owns: (id) => id === null || data.skins.includes(id),
+    /** Compra una skin. Devuelve false si no alcanza el dinero o ya la tenía. */
+    buySkin(id, price) {
+      if (!skinId(id) || data.skins.includes(id) || price > data.wallet.coins) return false;
+      data.wallet.coins -= price;
+      data.skins.push(id);
+      save();
+      return true;
     },
     /** Carrera ganada contra otros. */
     win() {

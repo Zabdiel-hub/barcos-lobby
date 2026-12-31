@@ -3,6 +3,7 @@ const SHAPES = {
   map: '<path d="M9 4 3.5 6.2v13.6L9 17.6l6 2.4 5.5-2.2V4.2L15 6.4 9 4Z"/><path d="M9 4v13.6M15 6.4V20"/>',
   awards: '<path d="M7.5 4h9v5.2a4.5 4.5 0 0 1-9 0V4Z"/><path d="M7.5 5.5H4.2c0 3 1.3 4.9 3.7 5.3M16.5 5.5h3.3c0 3-1.3 4.9-3.7 5.3M12 13.7V17M8.5 20h7M9.8 20c0-1.8.8-3 2.2-3s2.2 1.2 2.2 3"/>',
   bag: '<path d="M5 9.5h14l-.8 10.500H5.800L5 9.500Z"/><path d="M8.500 12V7.500a3.500 3.500 0 0 1 7 0V12"/>',
+  cart: '<path d="M2.500 4h2.700l2.500 11h10.100l2.200-8H6"/><circle cx="9" cy="19" r="1.500"/><circle cx="16.500" cy="19" r="1.500"/>',
   music: '<path d="M9 17.5V6.2l10-2v11.3"/><ellipse cx="6.6" cy="17.5" rx="2.4" ry="2"/><ellipse cx="16.6" cy="15.5" rx="2.4" ry="2"/>',
   musicOff: '<path d="M9 17.5V10M9 6.2l10-2v8.6"/><ellipse cx="6.6" cy="17.5" rx="2.4" ry="2"/><path d="m4 4 16 16"/>',
   quality: '<path d="M4 7h8M17 7h3M4 12h2M11 12h9M4 17h10M19 17h1"/><circle cx="14.5" cy="7" r="2.3"/><circle cx="8.5" cy="12" r="2.3"/><circle cx="16.5" cy="17" r="2.3"/>',

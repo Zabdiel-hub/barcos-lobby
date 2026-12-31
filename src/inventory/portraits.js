@@ -15,11 +15,12 @@ const SHOTS = {
     },
     from: [0.12, 0.2, 2.2], at: [0.1, 0.0, 0], fov: 12,
   },
-  boat: { make: (material, view) => view.boatModel(material), from: [3.6, 1.5, -3.2], at: [0, 0.36, 0], fov: 15.5 },
+  boat: { make: (material, view, look) => view.boatModel(material, look), from: [-3.95, 1.4, -1.5], at: [0, 0.4, -0.02], fov: 16.5 },
   lamp: { make: (material) => new THREE.Mesh(buildLamp(), material({ DRY: '', SHADED: '' })), from: [0.35, 0.02, 1.1], at: [0, -0.085, 0], fov: 14 },
 };
 
-export function drawPortrait(view, slot, canvas) {
+/** look: aspecto del barco, solo para su retrato. */
+export function drawPortrait(view, slot, canvas, look = null) {
   const { make, ...shot } = SHOTS[slot];
-  view.stage.portrait(canvas, (material) => make(material, view), shot);
+  view.stage.portrait(canvas, (material) => make(material, view, look), shot);
 }

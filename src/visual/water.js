@@ -188,10 +188,10 @@ bool aboard(vec2 p, vec4 pose) {
 }
 
 // Farol sobre el agua: un charco de luz y su reflejo roto por las olas.
-vec3 lampOnWater(vec3 n, vec3 v, vec4 lamp) {
+vec3 lampOnWater(vec3 n, vec3 v, vec4 lamp, vec3 tint) {
   if (lamp.w <= 0.0) return vec3(0.0);
   vec3 h = normalize(v + normalize(lamp.xyz - vWorld));
-  return lampLight(vWorld, n, lamp) * (vec3(0.03, 0.042, 0.034) + 1.1 * pow(max(dot(n, h), 0.0), 320.0));
+  return lampLight(vWorld, n, lamp, tint) * (vec3(0.03, 0.042, 0.034) + 1.1 * pow(max(dot(n, h), 0.0), 320.0));
 }
 
 void main() {
@@ -312,7 +312,7 @@ void main() {
   col = mix(col, vec3(0.62, 0.66, 0.66) * (0.3 * uWaterLight + light * SUN_COLOR * 0.42), foam * 0.92);
   col += ${color('waterScatter')} * uWaterLight * amount * 0.12; // burbujas bajo la superficie
 
-  col += lampOnWater(n, v, uLampA) + lampOnWater(n, v, uLampB) + lampOnWater(n, v, uLampC);
+  col += lampOnWater(n, v, uLampA, uTintA) + lampOnWater(n, v, uLampB, uTintB) + lampOnWater(n, v, uLampC, uTintC);
 
   col = signals(col, p + grad * 0.12, dist);
 
