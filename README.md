@@ -163,6 +163,10 @@ species.js            Las 18 especies: talla, peso, fuerza, saltos y frecuencia
 FishingMode.js        Une entrada, cámara, simulación, dibujo, sonido y HUD
 hud.js                Barra de tensión y avisos
 view/                 Manos, caña, sedal, pez y señuelo en primera persona
+view/manos-pescador.js  Modelo original de las manos: anatomía, agarres por contacto y malla
+view/grip.js          Medidas del mango y del pomo, y sitio de los codos
+view/bakeHands.js     Ajusta el modelo a la caña y lo empaqueta en assets/manos.bin
+view/hands.js         Carga las manos, mueve sus huesos y las tiñe
 view/fishLooks.js     Silueta, aletas y colores de cada especie
 
 Perfil (src/profile/)
@@ -224,6 +228,10 @@ room.js               Eco y volumen de efectos y música
 
 test/                 Tests de la física, la pesca, el cielo, el perfil y los animales
 ```
+
+## Las manos
+
+Las dos manos salen de `src/fishing/view/manos-pescador.js`. Generarlas tarda unos segundos, así que van ya hechas en `assets/manos.bin` (2.1 MB) y el juego solo las descarga durante la carga. Si cambias ese archivo o las medidas de `grip.js`, abre `http://localhost:5173/herramientas/manos.html`, pulsa **Generar** y guarda el resultado en `assets/manos.bin`. Con un detalle de 0.22 en vez de 0.17 pesan menos.
 
 ## El mapa
 

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>Generar las manos</title>
+<body style="font: 16px system-ui; margin: 2rem; max-width: 40rem">
+<h1>Generar las manos del pescador</h1>
+<p>Hace falta al cambiar <code>manos-pescador.js</code> o las medidas de la caña en <code>grip.js</code>. Guarda el resultado en <code>assets/manos.bin</code>.</p>
+<label>Detalle (cm): <input id="detail" type="number" value="0.17" step="0.01" min="0.12" max="0.3"></label>
+<button id="go">Generar</button>
+<p id="out"></p>
+<script type="module">
+  import { bakeHands, packHands } from '../src/fishing/view/bakeHands.js';
+  const out = document.getElementById('out');
+  document.getElementById('go').onclick = () => {
+    out.textContent = 'Generando…';
+    setTimeout(() => {
+      const { hands } = bakeHands({ detail: Number(document.getElementById('detail').value) });
+      const blob = packHands(hands);
+      const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'manos.bin' });
+      link.textContent = `Descargar manos.bin (${Math.round(blob.size / 1024)} kB, ${hands.map((h) => h.index.length / 3).join(' + ')} triángulos)`;
+      out.replaceChildren(link);
+    }, 50);
+  };
+</script>
+</body>
+</html>

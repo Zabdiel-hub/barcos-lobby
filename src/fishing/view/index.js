@@ -18,11 +18,12 @@ const BACK = { x: 0.23, y: -0.13, z: -0.34, lift: 2.05, yaw: -0.12 };
 const KEYS = Object.keys(IDLE);
 const WARM_UP = pickCatch(Math.random, SPECIES.filter((s) => s.id === 'dorado'));
 
-export function createFishingView({ scene, shared, absorption, rain }, lineNodes) {
+/** hands: las dos manos de loadHands(). */
+export function createFishingView({ scene, shared, absorption, rain }, lineNodes, hands) {
   const material = createSolidMaterial(shared, { defines: { DRY: '', SHADED: '' }, uniforms: { uAbsorption: absorption } });
   const rig = new THREE.Group();
   rig.scale.setScalar(ROD.scale);
-  const rod = createRod(material, (uniforms) => createSolidMaterial(shared, { defines: { DRY: '', ARM: '', LIVE: '0.7', SHADED: '' }, uniforms: { uAbsorption: absorption, ...uniforms } }));
+  const rod = createRod(material, createSolidMaterial(shared, { defines: { DRY: '', RIGGED: '', LIVE: '0.7', SHADED: '', INSET: '0.007' }, uniforms: { uAbsorption: absorption } }), hands);
   rig.add(rod.pivot);
   for (const mesh of rod.exposed) rain.addObject(mesh, mesh.geometry, 80, { tilts: true });
   rig.visible = false;
@@ -38,6 +39,7 @@ export function createFishingView({ scene, shared, absorption, rain }, lineNodes
   const swing = { pitch: 0, yaw: 0 };
   const mouth = new THREE.Vector3();
   let crank = 0;
+  let cranking = 0; // rad/s de la manivela
   let time = 0;
   let sink = 0;
   // Los primeros fotogramas dibujan todo ante la cámara, tapado aún por la pantalla de carga, y
@@ -129,10 +131,14 @@ export function createFishingView({ scene, shared, absorption, rain }, lineNodes
       rod.pivot.rotation.set(-Math.PI / 2 + pose.lift + breath, pose.yaw + drift, 0);
       rig.updateMatrixWorld();
 
-      if (system.reeling) crank -= dt * (system.phase === 'hooked' ? 13 * (1 - 0.6 * system.fish.pull) : system.phase === 'landed' ? 6 : 13);
+      // La manivela va al ritmo al que entra el sedal, con arranque y frenado suaves.
+      const pace = !system.reeling ? 0 : system.phase === 'hooked' ? 13 * (1 - 0.6 * system.fish.pull) : system.phase === 'landed' ? 6 : 13;
+      cranking += (pace - cranking) * (1 - Math.exp(-dt * 6));
+      if (!pace && cranking < 0.02) cranking = 0;
+      crank -= dt * cranking * (1 + 0.07 * Math.sin(crank)); // se empuja un poco más al bajar
       const force = system.phase === 'hooked' || system.phase === 'bite' ? 0.1 + 0.9 * system.tension
         : system.phase === 'landed' ? (system.landing.hooked ? 0.3 + 0.14 * system.landing.struggle : 0.03) : system.phase === 'wait' && system.reeling ? 0.09 : 0.025;
-      rod.update(dt, pull, force, swing, crank);
+      rod.update(dt, pull, force, swing, crank, Math.min(1, cranking / 5));
     },
 
     /** Dibuja sedal, señuelo y pez con el resultado de la simulación. */

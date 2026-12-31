@@ -20,18 +20,6 @@ export function limb(x, y, z, a, b) {
   return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - (a[3] + (b[3] - a[3]) * t);
 }
 
-/** Falange: como limb, pero más fina a media altura que en las articulaciones. */
-export function phalanx(x, y, z, a, b, pinch) {
-  const bx = b[0] - a[0];
-  const by = b[1] - a[1];
-  const bz = b[2] - a[2];
-  const px = x - a[0];
-  const py = y - a[1];
-  const pz = z - a[2];
-  const t = Math.min(1, Math.max(0, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz)));
-  return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - (a[3] + (b[3] - a[3]) * t - pinch * 4 * t * (1 - t));
-}
-
 /** Cadena de cápsulas fundidas. */
 export function chain(x, y, z, joints, k = 0.004) {
   let d = limb(x, y, z, joints[0], joints[1]);

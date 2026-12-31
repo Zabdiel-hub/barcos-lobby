@@ -47,10 +47,6 @@ varying float vSeed;
 #ifdef OUTLINE
   uniform vec4 uShadeTune;
 #endif
-#ifdef ARM
-  uniform mat3 uBend;  // giro del antebrazo respecto a la mano
-  uniform vec3 uWrist;
-#endif
 ${COMMON_GLSL}
 
 void main() {
@@ -96,9 +92,6 @@ void main() {
     mat3 frame = mat3(normalize(cross(up, forward)), up, forward);
     n = frame * n;
     p = frame * p * (0.34 + 0.1 * aFlight.z) + vec3(cos(t) * r, aFlight.y * (1.0 + 0.16 * sin(t * 0.61 + aFlight.z * 20.0)), sin(t) * r);
-  #elif defined(ARM)
-    p = mix(p, uBend * (p - uWrist) + uWrist, aSurface.w);
-    n = normalize(mix(n, uBend * n, aSurface.w));
   #else
   p.x += aSurface.w * sin(uTime * 5.0 + p.z * 22.0) * 0.022; // bandera
   #endif
@@ -115,7 +108,7 @@ void main() {
     world.y += w.x + dot(world.xz - instanceMatrix[3].xz, w.yz) * 2.0;
   #endif
   vWorld = world.xyz;
-  #if defined(ARM) || defined(BIRD) || defined(RIGGED) || defined(GULL)
+  #if defined(BIRD) || defined(RIGGED) || defined(GULL)
     vLocal = position; // la textura no resbala al doblar la muñeca
   #else
   vLocal = p;
@@ -133,6 +126,9 @@ void main() {
         * (1.0 - 1.4 * step(0.5, aSurface.w)) // el pelo, sin contorno: se lo comería
       #endif
     ;
+    #ifdef INSET
+      world.xyz -= normalize(eye) * INSET; // más atrás: en los pliegues poco hondos no asoma tinta suelta
+    #endif
   #endif
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;

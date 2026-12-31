@@ -4,6 +4,7 @@ import { createBoat, forwardSpeed, stepBoat } from './boat.js';
 import { CameraController } from './fishing/CameraController.js';
 import { SPECIES } from './fishing/species.js';
 import { createFishingMode } from './fishing/FishingMode.js';
+import { loadHands } from './fishing/view/hands.js';
 import { createInput } from './input.js';
 import { createSound } from './audio/sound.js';
 import { createChart } from './chart/chart.js';
@@ -135,6 +136,8 @@ function stage(text) {
 // Dentro de una función y no con await suelto en el módulo: Safari no avisa de los errores
 // que ocurren ahí (bugs.webkit.org 258662) y la carga parecía atascada.
 async function run() {
+  const loadingHands = loadHands();
+  loadingHands.catch(() => {}); // si falla, se avisa al llegar a la caña
   await stage('los gráficos');
   const { canvas, gl } = await openContext(document.getElementById('game'));
   const golfito = query.has('lobby') || practice ? null : await stage('el mapa de Golfito').then(loadGolfito);
@@ -178,6 +181,7 @@ async function run() {
   };
   let wildlife = null;
   await stage('la caña');
+  const hands = await loadingHands;
   fishing = createFishingMode({
     canvas,
     hud: {
@@ -189,6 +193,7 @@ async function run() {
     view,
     sound,
     waters,
+    hands,
     onCatch,
   });
   wildlife = createWildlife({ view, area, habitat: world?.habitat, memory: profile.wild, sound, announce: fishing.announce });
