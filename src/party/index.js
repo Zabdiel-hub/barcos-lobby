@@ -31,10 +31,11 @@ const names = Object.fromEntries(SPECIES.map((s) => [s.id, s.name]));
 const seconds = () => performance.now() / 1000;
 
 /**
+ * chooser: pantalla de elegir personaje, que se pasa antes de entrar a una sala.
  * makeTogether(room): el bote compartido (src/together), que usa la sala para hablar con los demás.
  * game: { place(índice), begin(), openAll(), relock(), time, setTime } — lo que la sala puede pedirle al juego.
  */
-export function createParty({ elements, view, camera, birdMesh, sound, storage, profile, announce, game, makeTogether }) {
+export function createParty({ chooser, elements, view, camera, birdMesh, sound, storage, profile, announce, game, makeTogether }) {
   const race = createRace();
   const voice = createVoice(sound);
   const fleet = createFleet(view, birdMesh, elements.labels);
@@ -56,11 +57,17 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
 
   const panel = createPanel({
     ...elements, storage, clean, kinds: KINDS,
-    onCreate(name, wanted) {
-      kind = kindOf(wanted);
-      enter(name, null);
+    onCreate(name, wanted) { // la sala no existe hasta confirmar el personaje
+      if (busy || links) return;
+      chooser.open({
+        action: 'Entrar a la sala', about: `Sala nueva · ${kindOf(wanted).name}`,
+        onConfirm() {
+          kind = kindOf(wanted);
+          enter(name, null);
+        },
+      });
     },
-    onJoin: (name, wanted) => enter(name, wanted),
+    onJoin: (name, wanted) => approach(name, wanted),
     onMode(id) { mode = id; links.send({ t: 'modo', mode }); show(); },
     onStart: launch,
     onLeave: () => leave(),
@@ -107,23 +114,111 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
     race.join(id);
     if (shared()) together.add(id);
     else if (id !== me) fleet.add(id, players.get(id).name, color(id), players.get(id).card.captain);
+    tellDoor();
     show();
   }
 
-  async function enter(name, wanted) {
+  async function connect() {
+    if (!window.RTCPeerConnection || !window.WebSocket) throw new Error('sin red');
+    links = createLinks(events);
+    me = links.me;
+    await links.connect();
+  }
+  function failed(error) {
+    busy = false;
+    quit();
+    panel.fail({
+      'no existe': 'No hay ninguna sala con ese código. Revísalo con quien la creó.',
+      llena: `La sala está llena: caben ${full} jugadores.`,
+      cerrada: 'La sala se cerró mientras elegías personaje. Pide otro código o crea una sala.',
+      'sin red': 'Este navegador no permite jugar en línea.',
+    }[error.message] ?? 'No se pudo conectar. Revisa tu internet y vuelve a intentarlo.');
+  }
+
+  // ---------- Ante la puerta: se elige personaje sin aparecer todavía en la sala ----------
+  /** Llama a la sala y espera a que diga si queda sitio. */
+  async function knock(at) {
+    host = await links.call(room(code));
+    await new Promise((resolve, reject) => {
+      at.answered = resolve;
+      links.send({ t: 'asoma' }, host);
+      setTimeout(() => reject(new Error('sin respuesta')), 8000);
+    });
+  }
+  async function approach(name, wanted) {
     if (busy || links) return;
     busy = true;
-    panel.wait(wanted ? 'Buscando la sala…' : 'Creando la sala…');
+    panel.wait('Buscando la sala…');
+    const at = (visit = { full: false, answered: null, lost: false });
+    try {
+      await connect();
+      code = wanted;
+      await knock(at);
+      if (at.full) throw new Error('llena');
+    } catch (error) {
+      if (visit === at) failed(error);
+      return;
+    }
+    if (visit !== at) return;
+    chooser.open({
+      action: 'Entrar a la sala',
+      onConfirm() {
+        visit = null;
+        enter(name, wanted);
+      },
+      onBack() { // el código sigue escrito
+        busy = false;
+        quit();
+        panel.lobby();
+      },
+    });
+    showDoor();
+  }
+  function showDoor() {
+    if (!visit || !chooser.isOpen) return;
+    chooser.describe(`Sala ${code} · ${visit.kind} · ${visit.players} de ${full}`);
+    chooser.block(visit.lost ? 'Quien dirigía la sala salió. Comprobando si sigue abierta…'
+      : visit.full ? `La sala se llenó mientras elegías: caben ${full} jugadores. Podrás entrar si alguien sale.` : '');
+  }
+  /** Se fue quien abría la puerta: puede que otro la vuelva a abrir con el mismo código. */
+  async function lostDoor() {
+    const at = visit;
+    if (at.lost || !chooser.isOpen) return; // aún llamando: ya falla por su lado
+    at.lost = true;
+    const closed = () => {
+      if (visit !== at || !at.lost) return;
+      chooser.close();
+      failed(new Error('cerrada'));
+    };
+    if (at.players < 2) { closed(); return; } // no queda nadie que la abra
+    showDoor();
+    setTimeout(closed, 16000);
+    while (visit === at && at.lost) {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      if (visit !== at) return;
+      try {
+        await knock(at);
+        if (visit !== at) return;
+        at.lost = false;
+        showDoor();
+        return;
+      } catch { /* todavía no */ }
+    }
+  }
+  /** Cuenta a quienes están eligiendo personaje cómo va la sala. */
+  function tellDoor(id) {
+    for (const to of id ? [id] : peeking) links?.send({ t: 'puerta', kind: kind.id, players: players.size, max: kind.max }, to);
+  }
+
+  /** Entra de verdad, con el personaje ya elegido. wanted: código, o null para crear la sala. */
+  async function enter(name, wanted) {
+    if (wanted ? !links : busy || links) return;
+    busy = true;
+    panel.wait(wanted ? 'Entrando a la sala…' : 'Creando la sala…');
     const mine = clean(name);
     try {
-      if (!window.RTCPeerConnection || !window.WebSocket) throw new Error('sin red');
-      links = createLinks(events);
-      me = links.me;
-      await links.connect();
       if (wanted) {
-        code = wanted;
         const joining = (pending = { name: mine, players: null });
-        host = await links.call(room(code));
         links.send({ t: 'hola', name: mine, card: profile.card() }, host);
         await new Promise((resolve, reject) => {
           pending.done = resolve;
@@ -135,6 +230,7 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
           .then(() => links.send({ t: 'soy', name: mine, card: profile.card(), seq: players.get(me).seq }, p.id))
           .catch(() => panel.warn(`No se pudo conectar con ${p.name}: no verás su barco.`))));
       } else {
+        await connect();
         for (let i = 0; ; i++) {
           code = randomId(5).toUpperCase();
           try { await links.openDoor(room(code)); break; } catch (error) { if (i > 2 || error.message !== 'ocupado') throw error; }
@@ -148,16 +244,10 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
       if (race.state === 'running') setOut(false);
       else if (boarding) board(-1, boarding);
       boarding = null;
-    } catch (error) {
-      busy = false;
-      quit();
-      panel.fail({
-        'no existe': 'No hay ninguna sala con ese código. Revísalo con quien la creó.',
-        llena: `La sala está llena: caben ${full} jugadores.`,
-        'sin red': 'Este navegador no permite jugar en línea.',
-      }[error.message] ?? 'No se pudo conectar. Revisa tu internet y vuelve a intentarlo.');
-    }
+    } catch (error) { failed(error); }
   }
+  let visit = null;          // la sala en cuya puerta estoy
+  const peeking = new Set(); // quienes están en la mía
   let pending = null;
   let boarding = null; // partida del bote compartido ya empezada
   let full = KINDS[0].max;
@@ -166,8 +256,25 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
     open() {},
     message(id, m) {
       const p = players.get(id);
-      if (m.t === 'hola' && isHost() && !p) {
+      if (visit) {
+        if (id !== host) return;
+        if (m.t === 'puerta') {
+          full = Number.isInteger(m.max) ? m.max : KINDS[0].max;
+          visit.players = Number(m.players) || 0;
+          visit.full = visit.players >= full;
+          visit.kind = kindOf(m.kind).name;
+          visit.answered();
+          showDoor();
+        } else if (m.t === 'adios') links.drop(id);
+        return;
+      }
+      if (m.t === 'asoma') {
+        if (!isHost() || p) return;
+        peeking.add(id);
+        tellDoor(id);
+      } else if (m.t === 'hola' && isHost() && !p) {
         if (players.size >= kind.max) { links.send({ t: 'llena', max: kind.max }, id); return; }
+        peeking.delete(id);
         const used = new Set([...players.values()].map((q) => q.seq));
         let seq = 0;
         while (used.has(seq)) seq++;
@@ -255,6 +362,9 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
     close(id) {
       voice.remove(id);
       voices.delete(id);
+      peeking.delete(id);
+      if (visit && id === host) { lostDoor(); return; }
+      if (pending && id === host) { pending.fail?.(new Error('cerrada')); return; }
       const p = players.get(id);
       if (!p) return;
       together.remove(id);
@@ -266,6 +376,7 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
       announce(`${p.name} salió de la sala`, 3);
       if (id === host) inherit();
       together.hosted();
+      tellDoor();
       show();
       if (together.running && players.size === 1) panel.open(); // se queda solo: puede esperar o salir
     },
@@ -368,6 +479,8 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
     const old = links;
     links = null;
     pending = null;
+    visit = null;
+    peeking.clear();
     setTimeout(() => old?.close(), 120); // que salga la despedida
     voice.close();
     voices.clear();
@@ -446,7 +559,7 @@ export function createParty({ elements, view, camera, birdMesh, sound, storage, 
     },
     /** pose: barco propio interpolado · boat: su estado · playing: sin menús encima. */
     update(dt, pose, boat, { playing, fishing, still = false }) {
-      if (!links) return;
+      if (!links || visit) return;
       const now = seconds();
       if (shared()) { shareUpdate(); return; }
       if ((sent += dt) >= SEND) {

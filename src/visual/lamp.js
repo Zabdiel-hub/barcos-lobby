@@ -7,12 +7,12 @@ import { KIND } from './solidMaterial.js';
 export const LAMP = [0.19, 0.715, 0.945];
 const FLAME = -0.135; // la llama, por debajo del gancho
 
-export function buildLamp() {
+export function buildLamp({ metal: paint = '#8f3a2c', glass = '#ffb765' } = {}) {
   const { add, build } = createBuilder();
   const turned = (profile, options) => add(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 28), options);
-  const metal = { color: '#8f3a2c', kind: KIND.gloss };
+  const metal = { color: paint, kind: KIND.gloss };
   turned([[0, -0.186], [0.034, -0.186], [0.037, -0.18], [0.036, -0.166], [0.026, -0.158], [0.017, -0.155]], metal); // depósito
-  turned([[0.017, -0.156], [0.0245, -0.145], [0.0265, -0.132], [0.0235, -0.116], [0.0165, -0.106]], { color: '#ffb765', kind: KIND.lamp }); // cristal
+  turned([[0.017, -0.156], [0.0245, -0.145], [0.0265, -0.132], [0.0235, -0.116], [0.0165, -0.106]], { color: glass, kind: KIND.lamp }); // cristal
   turned([[0.019, -0.107], [0.026, -0.103], [0.024, -0.096], [0.013, -0.088], [0.012, -0.078], [0.016, -0.075], [0, -0.069]], metal); // chimenea
   for (const side of [-1, 1]) add(rope([[side * 0.032, -0.17, 0], [side * 0.037, -0.14, 0], [side * 0.034, -0.11, 0], [side * 0.02, -0.095, 0]], 0.0028, 14, 6), metal);
   for (const angle of [0, Math.PI / 2]) add(new THREE.TorusGeometry(0.0272, 0.0011, 5, 28).scale(1, 0.72, 1).rotateY(angle).translate(0, -0.131, 0), { color: '#55504a', kind: KIND.metal });

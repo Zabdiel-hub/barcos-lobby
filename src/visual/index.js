@@ -1,6 +1,7 @@
 // Capa de presentación. Recibe el estado de la simulación en modo lectura y dibuja.
 import * as THREE from '../three.js';
 import { createBackdrop } from './backdrop.js';
+import { createBolt } from './bolt.js';
 import { createSoftShadow } from './living.js';
 import { createLampLight } from './lamp.js';
 import { createMirror } from './mirror.js';
@@ -16,8 +17,10 @@ import { AIR, WATER } from './settings.js';
 import { createSharedUniforms } from './shared.js';
 import { createSky } from './sky.js';
 import { createSpray } from './spray.js';
+import { createStage } from './stage.js';
 import { createWake } from './wake.js';
 import { createWater } from './water.js';
+import { setSwell } from './waves.js';
 
 const MENU_PIXELS = 3.2e6; // el fondo del inicio va a toda resolución, sea cual sea la calidad
 
@@ -35,7 +38,8 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
     window.gameFailed?.('efecto: ' + String(log).slice(0, 220));
   };
 
-  const shared = createSharedUniforms(createNoiseTexture(), lobby);
+  const noise = createNoiseTexture();
+  const shared = createSharedUniforms(noise, lobby);
   const sky = createSky(shared);
   const absorption = { value: WATER.absorption };
   const scene = new THREE.Scene();
@@ -54,8 +58,10 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
   const lampLight = createLampLight(shared);
   const rain = createRain(shared);
   const plume = createPlume(shared);
+  const bolt = createBolt(shared);
   rain.addObject(panga.group, panga.full.geometry, 230, { keep: panga.exposed });
   rain.addWorld(scene, perimeter.userData.instanced ?? []);
+  const stage = createStage(renderer, noise);
   scene.add(panga.group, perimeter, water.mesh, spray.points);
 
   let preset = null;
@@ -80,7 +86,17 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
     shared.uShadeTune.value.w = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
     rain.setSize(width, height, camera.fov);
     plume.setSize(width, height, camera.fov);
+    bolt.setSize(width, height);
     fov = camera.fov;
+  }
+
+  /** Toda la resolución de la pantalla, para el inicio. */
+  function fitMenu() {
+    const size = `${innerWidth}x${innerHeight}`;
+    if (menuSize === size) return;
+    menuSize = size;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2.5, Math.sqrt(MENU_PIXELS / (innerWidth * innerHeight))));
+    renderer.setSize(innerWidth, innerHeight, false);
   }
 
   const quality = createQualityControl(qualityPanel, {
@@ -112,6 +128,10 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
     setSharedDeck: panga.setShared,
     /** Barco de otro jugador: src/party/fleet.js. */
     copyBoat: panga.copy,
+    /** Ponerle una skin de src/skins (el juego aún no lo usa). */
+    wearSkin: panga.wear,
+    /** El barco para un retrato: src/inventory/portraits.js. */
+    boatModel: panga.model,
     rudder: panga.rudder,
     lampLight,
     /** Pone la hora del ciclo, para que toda la sala vea el mismo cielo. */
@@ -155,6 +175,7 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
         renderer.setRenderTarget(post.mixed);
         rain.compile(renderer, camera);
         plume.compile(renderer, camera);
+        bolt.compile(renderer, camera, post.mixed);
       });
       renderer.setRenderTarget(null);
       await stage('la primera imagen');
@@ -181,6 +202,12 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
       wake.drop(cx + (x - cx) * k, cz + (z - cz) * k, -0.12, 0.4);
       water.ring(x, z, 1);
     },
+    /** Cae un rayo en el mar. */
+    strike({ x, z, distance }) {
+      bolt.strike(x, z, distance);
+      spray.burst(x, z, 1);
+      water.ring(x, z, 1);
+    },
     /** Una gota que cae desde la altura y. */
     drip(x, y, z) {
       spray.drip(x, y, z);
@@ -193,14 +220,16 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
 
     /** Un fotograma de la pantalla de inicio. Mientras tanto se van preparando las mallas del mundo. */
     renderMenu(dt, pose) {
-      const size = `${innerWidth}x${innerHeight}`;
-      if (menuSize !== size) {
-        menuSize = size;
-        renderer.setPixelRatio(Math.min(devicePixelRatio, 2.5, Math.sqrt(MENU_PIXELS / (innerWidth * innerHeight))));
-        renderer.setSize(innerWidth, innerHeight, false);
-      }
+      fitMenu();
       world?.update(pose, true);
       backdrop.render(dt);
+    },
+    /** Personajes y retratos de objetos: src/visual/stage.js. */
+    stage,
+    /** Solo los personajes, a pantalla completa. windows: como en stage.render. */
+    renderStage(dt, windows) {
+      if (backdrop) fitMenu();
+      stage.render(dt, windows, true);
     },
     /** Se acabó el inicio: devuelve la resolución del juego. */
     leaveMenu() {
@@ -218,6 +247,8 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
       time += dt;
       shared.uTime.value = time;
       sky.update(dt);
+      setSwell(shared.uWeather.value.x);
+      bolt.update(dt);
       rain.update();
       shared.uBoat.value.set(pose.x, pose.z, Math.sin(pose.heading), Math.cos(pose.heading));
 
@@ -248,6 +279,7 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
       post.render(scene, camera, (depth) => {
         plume.draw(renderer, camera, depth);
         rain.draw(renderer, camera, depth);
+        bolt.draw(renderer, camera, depth);
       });
       quality.sample(elapsed);
     },

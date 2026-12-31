@@ -6,6 +6,15 @@ import { POST } from './settings.js';
 import { RAMP_GLSL } from './ramp.js';
 import { COMMON_GLSL, FOG_GLSL } from './shared.js';
 
+/** Curva de cine que pasa la luz a la pantalla. */
+export const ACES_GLSL = /* glsl */ `
+vec3 aces(vec3 x) { // ACES Filmic, ajuste RRT+ODT de Stephen Hill
+  x = mat3(0.59719, 0.076, 0.0284, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * x;
+  x = (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.432951) + 0.238081);
+  x = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * x;
+  return clamp(x, 0.0, 1.0);
+}`;
+
 const DEPTH_GLSL = /* glsl */ `
 uniform sampler2D uDepth;
 uniform mat4 uInverseProjection;
@@ -88,12 +97,7 @@ vec3 skyLights(vec3 d) {
   return c;
 }
 
-vec3 aces(vec3 x) { // ACES Filmic, ajuste RRT+ODT de Stephen Hill
-  x = mat3(0.59719, 0.076, 0.0284, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * x;
-  x = (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.432951) + 0.238081);
-  x = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * x;
-  return clamp(x, 0.0, 1.0);
-}
+${ACES_GLSL}
 
 void main() {
   float z = textureLod(uDepth, vUv, 0.0).r;

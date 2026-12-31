@@ -248,7 +248,11 @@ void main() {
   float rough = 0.85;
   float height = 0.0;
   float f0 = 0.04; // reflejo de frente
-  float wear = ${MATERIAL.wear.toFixed(3)};
+  #ifdef SKIN
+    float wear = 0.25; // pintura reciente: src/skins
+  #else
+    float wear = ${MATERIAL.wear.toFixed(3)};
+  #endif
 
   // Madera: veta, fibras y grietas. Es también lo que aparece bajo la pintura saltada.
   float crack = ramp(0.3, 0.16, fiber * 0.65 + grain * 0.35);
@@ -592,7 +596,11 @@ void main() {
 
   lit += albedo * ao * (lampLight(vWorld, n, uLampA) + lampLight(vWorld, n, uLampB) + lampLight(vWorld, n, uLampC));
   #ifdef BOAT
-    if (kind == ${KIND.lamp}) lit += vColor * uLampA.w * 5.0; // el cristal del farol: todos se encienden a la vez
+    #ifdef SKIN
+      if (kind == ${KIND.lamp}) lit = vColor * (0.12 + uLampA.w * 1.5); // luz de color: más fuerte se vería blanca
+    #else
+      if (kind == ${KIND.lamp}) lit += vColor * uLampA.w * 5.0; // el cristal del farol: todos se encienden a la vez
+    #endif
   #endif
 
   // Los ojos del cocodrilo devuelven la poca luz de la noche.

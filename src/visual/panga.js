@@ -7,7 +7,7 @@ import { box, createBuilder, rod, rope, surface } from './geometry.js';
 import { LENGTH, hullHalf } from './hull.js';
 import { buildLamp, LAMP } from './lamp.js';
 import { KIND, createSolidMaterial } from './solidMaterial.js';
-import { PALETTE as C } from './settings.js';
+import { PALETTE } from './settings.js';
 import { BENCH, POSTS as FEW, benchAt, wallAt } from '../together/deck.js';
 
 const BAND = 0.64; // altura relativa del casco donde el azul pasa a crema
@@ -22,7 +22,7 @@ const zAt = (s, t = 1) => LENGTH / 2 - LENGTH * s + 0.13 * (1 - t) * s ** 6; // 
 const sAt = (z) => 0.5 - z / LENGTH;
 
 /** Nido de ramas sobre una tarima atada al toldo: asiento del pelícano. */
-function addNest(add) {
+function addNest(add, C) {
   const [cx, cy, cz] = NEST;
   let seed = 7;
   const chance = () => { // azar fijo: el nido es siempre el mismo
@@ -63,9 +63,9 @@ function raise(geometry) {
   return geometry;
 }
 /** Una banca a cada lado, siguiendo la curva del casco, con frente de tablas. */
-function addSideBenches(add, parts) {
+function addSideBenches(add, parts, C, kind) {
   const { top, front, back } = BENCH;
-  const wood = { color: C.bench, ao: 0.75, kind: KIND.wood, grain: 2 };
+  const wood = { color: C.bench, ao: 0.75, kind, grain: 2 };
   const z = (v) => front + (back - front) * v;
   const faces = [ // [x interior o de la pared, y] de un borde y del otro
     [[1, top], [0, top]], [[0, top], [0, top - 0.02]], [[0, top - 0.02], [1, top - 0.02]],
@@ -93,8 +93,13 @@ function hullPoint(s, t, side, inset = 0) {
   return [side * Math.max(0, hullHalf(s) - inset) * flare(t), y, zAt(s, t)];
 }
 
-/** shared: el bote de «Jugar en el mismo bote», con bancas a los lados, pasillo y sin postes en medio. */
-function buildGeometry(detailed, shared = false) {
+/**
+ * shared: el bote de «Jugar en el mismo bote», con bancas a los lados, pasillo y sin postes en medio.
+ * look: una skin de src/skins (colores y dónde cae cada dibujo), o null para el barco de siempre. No cambia la forma.
+ */
+function buildGeometry(detailed, shared = false, look = null) {
+  const C = look ? { ...PALETTE, ...look.colors } : PALETTE;
+  const seat = look ? KIND.paint : KIND.wood;
   const { add, build } = createBuilder();
   const stations = detailed ? 32 : 14;
   const ribs = detailed ? 16 : 8;
@@ -103,12 +108,13 @@ function buildGeometry(detailed, shared = false) {
   // Casco exterior y espejo de popa: azul bajo la franja crema.
   const band = (v) => Math.abs(2 * v - 1) - BAND;
   add(surface(stations, ribs, (s, v) => hullPoint(s, Math.abs(2 * v - 1), Math.sign(2 * v - 1) || 1)), {
+    decal: look && ((s, v, x, y) => look.at.hull(s, Math.abs(2 * v - 1), y)),
     color: C.hullBlue, glow: 0.12, band: (x, y, z, u, v) => band(v), ao: (x, y) => (y < 0 ? 0.65 : 0.95),
   });
   add(surface(6, 6, (u, t) => {
     const [x, y, z] = hullPoint(0, t, 1);
     return [x * (2 * u - 1), y, z];
-  }), { color: C.hullBlue, band: (x, y, z, u, v) => v - BAND });
+  }), { color: C.hullBlue, band: (x, y, z, u, v) => v - BAND, decal: look && ((u, v, x, y) => look.at.transom(x, y)) });
 
   // Interior hueco: pared y fondo.
   add(surface(stations, ribs, (s, v) => {
@@ -128,15 +134,15 @@ function buildGeometry(detailed, shared = false) {
       add(surface(stations, 1, (s, v) => {
         const [dx, dy] = face[v];
         return [side * Math.max(0, hullHalf(s) + dx), sheerY(s) + dy, zAt(s)];
-      }), { color: C.gunwale, glow: 0.05 });
+      }), { color: C.gunwale, glow: 0.05, decal: look && ((s, v) => look.at.rail(s, v)) });
     });
   }
   add(box(hullHalf(0) * 2, 0.034, 0.045, 0, sheerY(0) + 0.004, 0.875), { color: C.gunwale });
 
   // Bancas transversales.
-  if (shared) addSideBenches(add, detailed ? 16 : 6);
+  if (shared) addSideBenches(add, detailed ? 16 : 6, C, seat);
   for (const z of shared ? [0.62] : [-0.36, -0.03, 0.3, 0.62]) {
-    add(box(hullHalf(sAt(z)) * 1.78, 0.02, 0.1, 0, sheerY(sAt(z)) - 0.055, z), { color: C.bench, ao: 0.7, kind: KIND.wood, grain: 0 });
+    add(box(hullHalf(sAt(z)) * 1.78, 0.02, 0.1, 0, sheerY(sAt(z)) - 0.055, z), { color: C.bench, ao: 0.7, kind: seat, grain: 0 });
   }
 
   // Tapa, capitel y poste de proa.
@@ -158,19 +164,25 @@ function buildGeometry(detailed, shared = false) {
   ];
   const nu = detailed ? 10 : 4;
   const nv = detailed ? 14 : 5;
-  add(surface(nu, nv, (u, v) => canopyAt(2 * u - 1, v)), { color: C.canopy, glow: 0.35, kind: KIND.cloth });
+  add(surface(nu, nv, (u, v) => canopyAt(2 * u - 1, v)), { color: C.canopy, glow: 0.35, kind: KIND.cloth, decal: look && ((u, v) => look.at.canopy(u, v)) });
   add(surface(nu, nv, (u, v) => canopyAt(2 * u - 1, v, 0.018)), { color: C.tarp, glow: 0.45, ao: 0.6, kind: KIND.cloth });
+  const edgeAt = (side, t) => [[2 * t - 1, 0], [1, t], [1 - 2 * t, 1], [-1, 1 - t]][side];
   const edge = (p) => {
     const side = Math.min(3, Math.floor(p * 4));
-    const t = p * 4 - side;
-    return [[2 * t - 1, 0], [1, t], [1 - 2 * t, 1], [-1, 1 - t]][side];
+    return edgeAt(side, p * 4 - side);
   };
   const around = detailed ? 128 : 16;
   add(surface(around, 1, (p, v) => canopyAt(...edge(p), v * 0.05 - 0.004, 0.005)), { color: C.valance, glow: 0.5, kind: KIND.cloth });
-  add(surface(around, 1, (p, v) => {
-    const scallop = 0.07 + 0.026 * Math.abs(Math.sin(p * Math.PI * 24));
-    return canopyAt(...edge(p), 0.03 + v * scallop, -0.008);
-  }), { color: C.tarp, glow: 0.6, ao: 0.8, kind: KIND.cloth });
+  const scallop = (p) => 0.07 + 0.026 * Math.abs(Math.sin(p * Math.PI * 24));
+  if (look) { // un paño por lado, para que el dibujo no se corte en las esquinas
+    for (let side = 0; side < 4; side++) {
+      add(surface(around / 4, 1, (t, v) => canopyAt(...edgeAt(side, t), 0.03 + v * scallop((side + t) / 4), -0.008)), {
+        color: C.tarp, glow: 0.6, ao: 0.8, kind: KIND.cloth, decal: (t, v) => look.at.valance(side, t, v * scallop((side + t) / 4)),
+      });
+    }
+  } else {
+    add(surface(around, 1, (p, v) => canopyAt(...edge(p), 0.03 + v * scallop(p), -0.008)), { color: C.tarp, glow: 0.6, ao: 0.8, kind: KIND.cloth });
+  }
 
   // 8 postes, 4 por banda.
   for (const z of shared ? FEW : POSTS) {
@@ -184,7 +196,7 @@ function buildGeometry(detailed, shared = false) {
       });
     }
   }
-  addNest(add);
+  addNest(add, C);
   add(rod([0.245, 0.66, 0.775], [LAMP[0], LAMP[1] + 0.022, LAMP[2] + 0.012], 0.0075, 6), { color: C.post, grain: 1 }); // brazo del farol
   if (!detailed) return build();
 
@@ -203,8 +215,9 @@ function buildGeometry(detailed, shared = false) {
   add(rod(mast, [mast[0], 0.98, mast[2]], 0.006, 5), { color: C.bench, kind: KIND.wood, grain: 1 });
   add(surface(8, 3, (u, v) => [mast[0], 0.86 + v * 0.11, mast[2] + u * 0.18]), {
     color: C.hullCream, glow: 0.7, kind: KIND.cloth, wave: (x, y, z, u) => u,
-    decal: (u, v) => [DECAL.flag[0] + 0.005 + u * 0.24, v],
+    decal: (u, v) => (look ? look.at.flag(u, v) : [DECAL.flag[0] + 0.005 + u * 0.24, v]),
   });
+  if (look) return build(); // sin rótulos: taparían el dibujo
 
   // Rótulos pegados a la curva del casco. En babor se invierte s para que se lean.
   const stick = (side, s0, s1, t0, t1, [u0, u1]) =>
@@ -222,9 +235,10 @@ function buildGeometry(detailed, shared = false) {
 
 /** Centro de la empuñadura del timón, en ejes de la pala. */
 export const TILLER = [0, 0.252, -0.225];
-function buildRudder() {
+function buildRudder(look = null) {
+  const C = look ? { ...PALETTE, ...look.colors } : PALETTE;
   const { add, build } = createBuilder();
-  add(box(0.03, 0.3, 0.1, 0, 0.05, 0.05), { color: C.bench, kind: KIND.wood, grain: 1 });
+  add(box(0.03, 0.3, 0.1, 0, 0.05, 0.05), { color: C.bench, kind: look ? KIND.paint : KIND.wood, grain: 1 });
   add(rod([0, 0.2, 0.03], [0, 0.236, -0.15], 0.012), { color: C.bench, kind: KIND.wood, grain: 1 });
   add(rod([0, 0.236, -0.14], [0, TILLER[1] + 0.003, TILLER[2] - 0.035], 0.0058, 10), { color: C.bench, kind: KIND.wood, grain: 1 }); // empuñadura
   return build();
@@ -254,16 +268,43 @@ export function createPanga(shared, absorption) {
   lamp.layers.enable(1);
   group.add(full, simple, rudder, lamp);
 
+  let plain = null;   // lo de siempre, mientras lleva una skin
   let layouts = null; // [completa, sencilla] de cada reparto; el segundo se crea la primera vez
   return {
     group,
     full,
+    /** Le pone una skin de src/skins, o null para volver al de siempre. El juego aún no la usa. */
+    wear(look) {
+      plain ??= { decals: material.uniforms.uDecals.value, lamp: shared.uLampColor.value.clone() };
+      for (const mesh of [full, simple, rudder, lamp]) mesh.geometry.dispose();
+      full.geometry = buildGeometry(true, false, look);
+      simple.geometry = buildGeometry(false, false, look);
+      rudder.geometry = buildRudder(look);
+      lamp.geometry = buildLamp(look?.lamp);
+      layouts = null;
+      material.uniforms.uDecals.value = look?.texture ?? plain.decals;
+      if (look) shared.uLampColor.value.set(...look.light); else shared.uLampColor.value.copy(plain.lamp);
+      if (look) material.defines.SKIN = ''; else delete material.defines.SKIN;
+      material.needsUpdate = true;
+    },
     /** Reparto de la cubierta: el de siempre, o el del bote compartido. */
     setShared(on) {
       if (!on && !layouts) return;
       layouts ??= [[full.geometry, simple.geometry], [raise(buildGeometry(true, true)), raise(buildGeometry(false, true))]];
       [full.geometry, simple.geometry] = layouts[Number(on)];
       lamp.position.y = LAMP[1] + (on ? HEADROOM : 0);
+    },
+    /** El barco de siempre con otro material: para su retrato del inventario. */
+    model(make) {
+      const own = make({ BOAT: '', SHADED: '' }, { uDecals: material.uniforms.uDecals, uBoatRotation: { value: new THREE.Matrix3() } });
+      const still = new THREE.Group();
+      for (const part of [full, rudder, lamp]) {
+        const mesh = new THREE.Mesh(part === full && layouts ? layouts[0][0] : part.geometry, own);
+        mesh.position.copy(part.position);
+        still.add(mesh);
+      }
+      still.children[2].position.y = LAMP[1];
+      return still;
     },
     /** Otro barco igual con las mismas mallas: el de otro jugador. */
     copy() {

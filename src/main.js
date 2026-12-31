@@ -10,9 +10,11 @@ import { createSound } from './audio/sound.js';
 import { createChart } from './chart/chart.js';
 import { kilometres } from './chart/plane.js';
 import { setIcon } from './icons.js';
+import { createInventory } from './inventory/index.js';
 import { bindLook } from './look.js';
 import { createMenu } from './menu.js';
 import { coinsFor } from './economy/prices.js';
+import { createChooser } from './captain/choose.js';
 import { createCaptain } from './captain/index.js';
 import { CAPTAINS } from './captain/looks.js';
 import { createParty } from './party/index.js';
@@ -33,6 +35,7 @@ import { OPEN_WATER, createLobbyArea } from './world/area.js';
 import { propRegistry } from './world/golfito_props.js';
 import { buildGolfitoWorld, loadGolfito } from './world/golfito_world.js';
 import { createWildlife } from './wildlife/index.js';
+import { STORM, createStorm, pickSpot } from './weather/storm.js';
 
 const EASY = SPECIES.filter((s) => ['pompano', 'lookdown', 'corvina'].includes(s.id)); // las del tutorial, mansas
 const MAX_FRAME = 0.1; // s: tras una pausa larga no intenta recuperar todo el tiempo
@@ -58,6 +61,21 @@ const logbook = createLogbook({
   openers: [document.getElementById('awards'), document.getElementById('menu-awards')],
   profile,
 });
+
+const chooser = createChooser({
+  panel: document.getElementById('choose'),
+  last: () => profile.captain,
+  onPick: (id) => dress(id),
+});
+let dress = () => {}; // viste al personaje elegido
+const inventory = createInventory({
+  panel: document.getElementById('inventory'),
+  opener: document.getElementById('bag'),
+  profile,
+  view: () => view,
+  canOpen: () => window.gameReady && canPack(),
+});
+let canPack = () => false; // hasta que la partida está lista
 
 let pelican = null;
 let party = null; // multijugador
@@ -107,6 +125,7 @@ const start = { x: 0, z: 0 };
 const menu = createMenu({
   panel: document.getElementById('menu'),
   play: document.getElementById('play'),
+  onChoose: () => chooser.open({ action: 'Jugar', about: 'Un jugador', onConfirm: () => menu.start() }),
   onPlay() {
     view.leaveMenu();
     rig.leaveMenu();
@@ -199,6 +218,18 @@ async function run() {
     onCatch,
   });
   wildlife = createWildlife({ view, area, habitat: world?.habitat, memory: profile.wild, sound, announce: fishing.announce });
+  const storm = createStorm({
+    always: query.has('rayos'), // ?lluvia&rayos: para verlos sin esperar
+    prepare: () => sound.thunder(),
+    spot() {
+      const e = rig.camera.matrixWorld.elements;
+      return pickSpot({ x: boat.x, z: boat.z, heading: Math.atan2(e[8], e[10]), clearance: area.clearance });
+    },
+    strike(at) {
+      view.strike(at);
+      sound.thunder(at.distance / STORM.soundSpeed, 1 - (at.distance - STORM.near) / (STORM.far - STORM.near));
+    },
+  });
   const touch = createTouchControls(document.getElementById('touch'), {
     onFish: fishing.toggle,
     onActive: fishing.useTouchHelp,
@@ -251,6 +282,7 @@ async function run() {
     });
   }
   party = createParty({
+    chooser,
     makeTogether: (room) => createTogether({
       view, rig, fishing, boat, previous, room, announce: fishing.announce, touch: () => touch.active,
       setDeck(on) {
@@ -299,20 +331,14 @@ async function run() {
     },
   });
   const captain = createCaptain(view, view.boat, view.rudder, profile.captain);
-  const choices = Object.entries(CAPTAINS).map(([id, { name }]) => {
-    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
-    button.addEventListener('click', () => choose(id));
-    document.querySelector('#menu .captains').append(button);
-    return { id, button };
-  });
-  function choose(id) {
+  dress = (id) => {
     if (profile.captain !== id) profile.captain = id;
-    for (const c of choices) c.button.setAttribute('aria-pressed', String(c.id === id));
     captain.wear(id);
     fishing.dress(CAPTAINS[id]);
     party.refresh();
-  }
-  choose(profile.captain);
+  };
+  dress(profile.captain);
+  canPack = () => !menu.open && !chooser.isOpen && !logbook.open && !chart?.isOpen && !pelican.isOpen && !party.isOpen;
   const intent = { throttle: 0, steer: 0, brake: false };
   rig.snap(boat);
   await view.prepare(stage);
@@ -399,11 +425,21 @@ async function run() {
     const dt = Math.min(elapsed, MAX_FRAME);
     last = now;
 
-    if (chart?.isOpen) { // con el mapa abierto la partida espera
-      chart.frame();
+    if (chooser.isOpen && window.gameReady) { // eligiendo personaje: la partida espera
+      view.renderStage(dt, chooser.windows());
+      accumulator = 0;
+      pose.speed = 0;
+      party.update(dt, pose, boat, { playing: false, fishing: false, still: true });
+      sound.update(dt, 0, 0);
+      window.gameFrames++;
+      requestAnimationFrame(frame);
+      return;
+    }
+    if (chart?.isOpen || inventory.isOpen) { // con el mapa o el inventario abiertos la partida espera
+      if (inventory.isOpen) view.renderStage(dt, inventory.windows()); else chart.frame();
       tutorial?.update(dt);
       pose.speed = 0;
-      if (party.together.running) { // el bote es de todos: no se para por mirar el mapa
+      if (party.together.running) { // el bote es de todos: no se para por mirar el mapa o el inventario
         party.together.before(dt, null, false);
         sail(IDLE, dt);
       } else accumulator = 0;
@@ -416,7 +452,7 @@ async function run() {
     }
     if (menu.open) {
       if (window.gameReady) { // las primeras imágenes son del juego, para comprobar que se ve
-        chart?.prepare(3); // se va dibujando mientras se mira el menú
+        if (!view.stage.warm()) chart?.prepare(3); // se va preparando mientras se mira el menú
         view.renderMenu(dt, boat);
         party.update(dt, pose, boat, { playing: false, fishing: false, still: true });
         window.gameFrames++;
@@ -446,6 +482,7 @@ async function run() {
     pose.heading = previous.heading + (boat.heading - previous.heading) * t;
     pose.speed = forwardSpeed(boat);
 
+    if (!menu.open && !practice) storm.update(dt, view.raining);
     wildlife.update(dt, { time: view.time, playing: !menu.open && !practice, raining: view.raining, boat: pose, camera: rig.camera });
     view.render(pose, boat, control, dt, elapsed, (hull) => {
       if (together.running) together.aim(pose);

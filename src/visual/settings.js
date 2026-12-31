@@ -99,6 +99,9 @@ export const WAVES = [
   { angle: 2.8, length: 2.1, amplitude: 0.006, speed: 2.1 },
 ];
 
+/** Cuánto crecen con la lluvia más fuerte: 0.4 = un 40 % más altas. */
+export const SWELL = 0.4;
+
 export const FOG = { inside: 0.012, outside: 0.2, height: 1.1, variation: 0.75 };
 
 /** Calima del mapa abierto, por unidad: azulea los cerros lejanos. */

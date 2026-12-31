@@ -221,7 +221,7 @@ void main() {
   vec3 fine = ripples(p + wakeGrad * 0.25, t);
   // Rachas: zonas algo más rizadas y otras más lisas.
   float gust = 0.65 + 0.7 * texture(uNoise, p * 0.03 + t * 0.004).r;
-  vec2 grad = waves(p).yz + wakeGrad + rings(p) + fine.xy * uTune.x * gust;
+  vec2 grad = waves(p).yz + wakeGrad + rings(p) + fine.xy * uTune.x * gust * (1.0 + 0.3 * uWeather.x);
   if (uWeather.x > 0.01) {
     vec2 rain = drops(p, 0.17, 1.7) + drops(p + 3.37, 0.12, 2.1) + drops(p * 0.98 + 7.91, 0.23, 1.4);
     grad += rain * 0.55 * ramp(9.0, 2.0, dist);

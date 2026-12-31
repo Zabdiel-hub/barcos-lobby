@@ -149,7 +149,8 @@ function build(id, open) {
       return [r - 0.004, r + 0.002];
     }, 26, 36), { kind: shiny, tint: drill }, leg(s));
     put(loft(flip([[0.101, 0.375, -0.008], [0.102, 0.3, -0.013], [0.104, 0.16, -0.014], [0.104, 0.06, -0.008]], s), (v) => {
-      const r = 0.071 - 0.014 * smooth(0.05, 0.8, v) + 0.003 * (bump(v, 0, 0.03) + 0.4 * Math.sin(v * 24) * smooth(0.4, 0.8, v));
+      const r = 0.071 - 0.014 * smooth(0.05, 0.8, v) - 0.011 * smooth(0.27, 0.17, v) + // por dentro del pantalón, más ceñida
+         0.003 * (bump(v, 0, 0.03) + 0.4 * Math.sin(v * 24) * smooth(0.4, 0.8, v));
       return [r - 0.004, r + 0.003];
     }, 24, 24), { color: L.boot, kind: KIND.plastic }, leg(s));
     addShoe((geometry, options, follow) => { // la caña de la bota pide un pie más ancho

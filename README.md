@@ -34,6 +34,7 @@ El juego empieza en la pantalla principal: pulsa **Jugar** (o Intro) cuando term
 | R | Volver al centro |
 | F o E | Pescar / volver a manejar |
 | T | Hablar con Don Pelícano |
+| I | Inventario: personaje y artículos en uso |
 | V | Abrir o cerrar el micrófono (multijugador) |
 | 1 / 2 / 3 | Calidad baja / media / alta |
 
@@ -76,9 +77,11 @@ Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fue
 
 El timón necesita que el agua fluya: parado no gira, y marcha atrás el giro se invierte, como en un barco real.
 
-**Personaje:** Emma o Santiago, a elegir en la pantalla principal. Se ve al timón, con la mano en la caña, y sus brazos salen en la pesca.
+**Personaje:** Emma o Santiago. Se elige siempre justo antes de entrar a jugar: al pulsar Jugar, y al crear o unirse a una sala. Se ve al timón, con la mano en la caña, y sus brazos salen en la pesca.
 
 **Farol:** cuelga en la popa y se enciende solo al anochecer.
+
+**Tormenta:** una de cada dos lluvias trae unos pocos rayos, que caen en el mar. Cuando llueve, el agua se mueve un poco más.
 
 ## Multijugador
 
@@ -162,6 +165,8 @@ rig.js                Esqueleto: columna que ondula y extremidades con dos artic
 bake.js               Oclusión ambiental calculada una vez al construir cada malla
 sky.js                Hora del día: sol, luna, colores del cielo y si llueve
 plume.js              Soplido y cortinas de agua de la ballena
+stage.js              Escenario de los personajes (selección e inventario)
+bolt.js               Dibujo del rayo y su destello
 rain.js               Lluvia, gotas que rebotan e impactos
 solidMaterial.js      Madera, pintura gastada, lona, cabo y plástico
 mirror.js             Reflejo y refracción a baja resolución
@@ -227,6 +232,21 @@ Personajes (src/captain/)
 looks.js              Emma y Santiago: nombre, altura y colores
 body.js               Su malla y su ropa
 index.js              Postura al timón: la mano sigue a la caña
+choose.js             Pantalla para elegir personaje, la misma en todos los modos
+
+Inventario (src/inventory/)
+gear.js               Artículos en uso
+portraits.js          Dibujo de cada artículo
+index.js              La ventana
+
+Tormenta (src/weather/)
+storm.js              Cuándo y dónde caen los rayos
+
+Skins del barco (src/skins/): propuestas, el juego todavía no las carga
+atlas.js              Lienzo del barco en milímetros
+brush.js              Pinceles comunes
+girasoles.js, fuego.js, jaguar.js, medusas.js
+index.js              Lista de skins
 
 Multijugador (src/party/)
 link.js               Conexiones entre jugadores y encuentro por código
@@ -241,6 +261,7 @@ sound.js              Agua, coletazos, carrete y botón de música; todo sinteti
 music.js, songs.js    Cuatro canciones de guitarra y marimba, generadas al vuelo
 suspense.js           Zumbido y latido cuando ronda un depredador
 sea.js                Mar envolvente, casco y lluvia
+thunder.js            Truenos
 room.js               Eco y volumen de efectos y música
 
 test/                 Tests de la física, la pesca, el cielo, el perfil y los animales
@@ -300,6 +321,8 @@ En `src/fishing/settings.js`:
 - **Música:** tecla M o el icono de la nota. El volumen es `VOLUME` en `music.js`; las canciones están en `songs.js`.
 - **Voz:** a qué distancia se oye, en `HEAR`, en `src/party/voice.js`.
 - **Personajes:** uno nuevo es una entrada en `src/captain/looks.js` y su ropa en `body.js`.
+- **Rayos:** cada cuánto y a qué distancia caen, en `STORM`, en `src/weather/storm.js`. El oleaje con lluvia es `SWELL`, en `src/visual/settings.js`.
+- **Skins del barco:** `view.wearSkin(createLook(SKINS[0]))` viste el barco y `view.wearSkin(null)` lo deja como siempre.
 - **Mar y lluvia:** los volúmenes están en `SEA`, en `sea.js`.
 - **Suspenso:** el volumen es `SUSPENSE.volume`, en `suspense.js`.
 - **Animales:** las horas, probabilidades y noches están en `VISITS`, en `src/wildlife/schedule.js`.
@@ -320,7 +343,7 @@ En `src/buoys/job.js`: `MEETING` y `BUOY` (puntos del mapa, en km), `HAUL` (colo
 
 En `src/visual/settings.js`. Recarga la página para ver los cambios. El fondo de la pantalla principal está en `src/visual/backdrop.js`: el mar con la ballena, el cielo con el pelícano y el agua turquesa con el pez vela se turnan cada `STAY` segundos, con un fundido de `FADE`. Las burbujas, el sitio de los tres animales y los colores del texto (`.aloft` y `.shallows`) están en `style.css` (`#whale`).
 
-Para ver una hora concreta sin esperar, abre el juego con `?hora=0.55` (0 a 1; el atardecer está entre 0.5 y 0.62). Con `?lluvia` llueve todas las tardes y la partida empieza justo antes. Con `?animal=ballena`, `?animal=cocodrilo` o `?animal=tiburon` ese animal aparece a los pocos segundos de pulsar Jugar.
+Para ver una hora concreta sin esperar, abre el juego con `?hora=0.55` (0 a 1; el atardecer está entre 0.5 y 0.62). Con `?lluvia` llueve todas las tardes y la partida empieza justo antes; con `?lluvia&rayos` hay tormenta siempre. Con `?animal=ballena`, `?animal=cocodrilo` o `?animal=tiburon` ese animal aparece a los pocos segundos de pulsar Jugar.
 
 | Parámetro | Qué hace |
 | --- | --- |

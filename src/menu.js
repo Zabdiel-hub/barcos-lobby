@@ -2,7 +2,8 @@
 // Mientras está abierta se dibuja el fondo con la ballena (src/visual/backdrop.js) y el juego espera.
 const FADE = 700; // ms, igual que en style.css
 
-export function createMenu({ panel, play, onPlay }) {
+/** onChoose(): se pulsó «Jugar»; quien lo recibe pregunta el personaje y llama a start(). */
+export function createMenu({ panel, play, onChoose, onPlay }) {
   let open = true;
   let ready = false;
 
@@ -15,7 +16,7 @@ export function createMenu({ panel, play, onPlay }) {
     setTimeout(() => { panel.hidden = true; }, FADE);
     onPlay();
   }
-  play.addEventListener('click', start);
+  play.addEventListener('click', () => { if (ready && open) onChoose(); });
   document.getElementById('menu-tutorial').addEventListener('click', () => location.assign('?tutorial'));
 
   return {

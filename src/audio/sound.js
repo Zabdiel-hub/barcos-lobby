@@ -5,6 +5,7 @@ import { createMusic } from './music.js';
 import { createRoom } from './room.js';
 import { createSea } from './sea.js';
 import { createSuspense } from './suspense.js';
+import { createThunder } from './thunder.js';
 
 const MUTE_KEY = 'pesca.musica';
 const between = (a, b) => a + Math.random() * (b - a);
@@ -167,6 +168,7 @@ export function createSound(button) {
   let room = null;
   let sea = null;
   let suspense = null;
+  let thunder = null;
   let song = '';
   let click = 0;
   let playing = false;
@@ -236,6 +238,12 @@ export function createSound(button) {
     whaleBlow: (strength) => effects?.whaleBlow(strength),
     whaleBreach: (strength) => effects?.whaleBreach(strength),
     predator: (croc) => effects?.predator(croc),
+    /** Trueno. seconds: lo que tarda en llegar · near: 0 lejos .. 1 cerca. Sin argumentos, solo lo prepara. */
+    thunder(seconds, near) {
+      if (!playing || !audio || audio.state !== 'running') return;
+      thunder ??= createThunder(audio, room.effects);
+      if (seconds === undefined) thunder.prepare(); else thunder.play(seconds, near);
+    },
     /** Mar, lluvia y suspenso. speed: m/s del barco · rain y menace: 0..1. Se llama en cada fotograma. */
     ambience(speed, rain, menace) {
       if (!playing || !audio || audio.state !== 'running') return;
