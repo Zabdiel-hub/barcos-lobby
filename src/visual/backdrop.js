@@ -7,6 +7,7 @@ import * as THREE from '../three.js';
 import { compilePass, createPass, runPass } from './pass.js';
 
 const STAY = 16; // s que se queda cada escena
+const SWAP = 1;   // s en los que se retira la imagen de la carga (style.css)
 const FADE = 3;   // s que tarda en pasar a la otra
 
 const shader = /* glsl */ `
@@ -288,6 +289,8 @@ export function createBackdrop(renderer, images) {
   });
   const pass = createPass(shader, uniforms);
   let clock = 0;
+  let drawn = 0; // fotogramas con la ballena ya puesta
+  let waited = 0; // s esperando su imagen
   let now = 0; // escena que toca
 
   /** Sube la imagen de una escena en cuanto llega, y entonces pide la siguiente: así no retrasan la carga. */
@@ -298,7 +301,6 @@ export function createBackdrop(renderer, images) {
     if (!image.complete || !image.naturalWidth) return;
     map.value = load(image);
     renderer.initTexture(map.value);
-    if (i === 0) document.body.classList.add('swims');
     const next = scenes[i + 1]?.image;
     if (next) next.src = next.dataset.src;
   }
@@ -315,17 +317,22 @@ export function createBackdrop(renderer, images) {
 
   return {
     compile: () => compilePass(renderer, pass, null),
+    /** Devuelve true cuando el fondo ya se puede enseñar. */
     render(dt) {
       prepare();
+      if (scenes[0].map.value) drawn++; else waited += dt;
+      const shown = drawn > 2 || waited > 4; // si la imagen no llega, se abre sin ella
       clock += dt;
       if (clock > STAY) turn();
       const gone = Math.min(1, clock / FADE);
       uniforms.uMix.value = uniforms.uFrom.value === uniforms.uTo.value ? 1 : gone * gone * (3 - 2 * gone);
       uniforms.uTime.value += dt;
       uniforms.uAspect.value = innerWidth / innerHeight;
-      if (scenes[0].map.value) uniforms.uWhaleOn.value = Math.min(1, uniforms.uWhaleOn.value + Math.max(dt, 0.001) / 3);
+      // Quieta mientras se retira la imagen de la carga, que está encima; luego empieza a nadar poco a poco.
+      if (scenes[0].map.value) uniforms.uWhaleOn.value = clock < SWAP && now === 0 && uniforms.uWhaleOn.value < 0.01 ? 0.001 : Math.min(1, uniforms.uWhaleOn.value + dt / 3);
       for (const { rect, image } of scenes) place(rect.value, image);
       runPass(renderer, pass, null);
+      return shown;
     },
     /** Al empezar a jugar ya no hace falta: libera las imágenes de la memoria gráfica. */
     dispose() {

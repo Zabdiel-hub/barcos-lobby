@@ -427,6 +427,8 @@ async function run() {
   }
 
   let last = performance.now();
+  let seen = false; // ha llegado imagen a la pantalla
+  let shownAt = 0;  // cuándo se descubrió la portada
   let accumulator = 0;
 
   /** Física a paso fijo: se comporta igual a 30, 60 o 144 Hz. Devuelve lo recorrido, ya con choques. */
@@ -480,9 +482,14 @@ async function run() {
       return;
     }
     if (menu.open) {
-      if (window.gameReady) { // las primeras imágenes son del juego, para comprobar que se ve
-        if (!view.stage.warm()) chart?.prepare(3); // se va preparando mientras se mira el menú
-        view.renderMenu(dt, boat);
+      if (seen) { // las primeras imágenes son del juego, para comprobar que se ve; quedan tapadas
+        if (shownAt && now - shownAt > 1800 && !view.stage.warm()) chart?.prepare(3); // se va preparando mientras se mira el menú
+        // La portada no se descubre hasta que su fondo está dibujado: antes asomaba el barco detrás de la ballena.
+        if (view.renderMenu(dt, boat) && !shownAt) {
+          shownAt = now;
+          window.gameReady = true;
+          menu.ready();
+        }
         party.update(dt, pose, boat, { playing: false, fishing: false, still: true });
         window.gameFrames++;
         requestAnimationFrame(frame);
@@ -530,9 +537,12 @@ async function run() {
     // iOS puede parar la gráfica sin avisar: se seguiría «dibujando» sobre una pantalla vacía.
     if (window.gameFrames === 5) {
       if (view.visible()) {
-        window.gameReady = true;
-        menu.ready();
-        if (practice) menu.start();
+        seen = true;
+        if (practice) {
+          window.gameReady = true;
+          menu.ready();
+          menu.start();
+        }
       } else window.gameFailed?.('gráficos cortados sin aviso');
     }
     updateStats(elapsed);

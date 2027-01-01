@@ -46,7 +46,19 @@
     <p class="map">Golfito, Costa Rica</p>
     <div class="start">
       <button id="play" type="button" disabled>Jugar</button>
-      <div id="loading"><i id="bar"></i><p role="status">Cargando…</p></div>
+      <div id="loading">
+        <i id="bar"></i>
+        <div id="ship"><svg viewBox="0 0 132 74" aria-hidden="true">
+          <path d="M12 46H98Q113 44 126 34Q124 52 108 64Q105 66 100 66H24Q17 66 14 58Z"/>
+          <path d="M3 41H13V52H10L9 68H6L5 52H3Z"/>
+          <path d="M23 21Q60 11 99 19L101 25Q61 20 22 27Z"/>
+          <path d="M27 24H30V47H27ZM50 21H52.5V47H50ZM73 21H75.5V47H73ZM94 22H97V46H94Z"/>
+          <path d="M32 47Q31 38 37 36.5Q34.5 34 35 31.5L32.5 31.5L36 29.5Q39 26.5 42 29.5L45.5 31.5L43 31.5Q43.5 34.5 41 36.5Q45 38 46 41L54 43.5L53 46L45 45V47Z"/>
+          <path d="M52 17.5Q53 10.5 61 10Q66 10 67 7.5Q66 3.5 69.5 2.5Q73 2 73.5 5L86 11.5Q79 12.5 73 8.5Q73 13 69 16.5Q61 19 52 17.5Z"/>
+          <path d="M18 46L15.5 24L17 23.8L20 46ZM15.5 24L4 26.5L5 34L16.5 31.5Z"/>
+        </svg></div>
+        <p role="status">Cargando…</p>
+      </div>
     </div>
     <button id="menu-tutorial" type="button">Tutorial</button>
     <button id="menu-party" type="button">Multijugador</button>
@@ -84,12 +96,22 @@
         try { return localStorage.getItem('barcos.paso') || ''; } catch (e) { return ''; }
       }
       var stageAt = 0;
+      function sail(k) { // la lancha va en la punta de la línea
+        document.getElementById('bar').style.transform = 'scaleX(' + k + ')';
+        document.getElementById('ship').style.transform = 'translateX(' + k * 100 + '%)';
+      }
+      // La portada ya se ve (src/menu.js): la lancha llega al final y se retira (style.css).
+      window.gameLoaded = function () {
+        clearInterval(timer);
+        sail(1);
+        setTimeout(function () { document.getElementById('loading').hidden = true; }, 1000);
+      };
       function tick() {
         var box = document.getElementById('loading');
-        if (window.gameReady) { box.hidden = true; clearInterval(timer); return; }
+        if (window.gameReady) return;
         if (document.hidden) stageAt = performance.now(); // en segundo plano la carga se detiene
         if (performance.now() - stageAt > 30000) window.gameFailed('atascado');
-        document.getElementById('bar').style.transform = 'scaleX(' + Math.min(1, (steps + 0.4) / (STEPS + 1)) + ')';
+        sail(Math.min(1, (steps + 0.4) / (STEPS + 1)));
         box.lastElementChild.textContent = 'Cargando ' + stage + ' · ' + Math.round(performance.now() / 1000) + ' s';
       }
       var timer = setInterval(tick, 500);
@@ -102,7 +124,7 @@
           ? /básico no/.test(reason)
             ? 'Este navegador tiene bloqueados todos los gráficos 3D, no solo los del juego. Reinicia el teléfono y vuelve a abrir el enlace. Si sigue igual, actualiza el sistema en Ajustes > General > Actualización de software.'
             : 'El navegador ha cortado los gráficos 3D. Cierra del todo Safari (desliza la app hacia arriba) y vuelve a abrir el juego.'
-          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v43 · ' + system);
+          : 'El juego no ha podido arrancar. Haz una captura de este mensaje.', reason + ' · ' + stage + (firstCut() ? ' · último corte: ' + firstCut() : '') + ' · v44 · ' + system);
       };
       if (location.protocol === 'file:') {
         handled = true;

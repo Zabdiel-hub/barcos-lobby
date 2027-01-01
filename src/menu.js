@@ -25,6 +25,7 @@ export function createMenu({ panel, play, onChoose, onPlay }) {
     /** La escena ya se ve: descubre el fondo y permite jugar. */
     ready() {
       ready = true;
+      window.gameLoaded?.();
       document.body.classList.add('ready');
       play.disabled = false;
       play.focus({ preventScroll: true }); // Intro empieza la partida

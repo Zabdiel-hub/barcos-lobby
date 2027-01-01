@@ -17,7 +17,7 @@ test('baja la resolución si no llega a 60 FPS y no pasa del mínimo', () => {
   play(s, 20, 0.004, 0.02);
   assert.ok(s.scale < 0.9 && s.scale >= MIN_SCALE);
   s.reset(1);
-  play(s, 20, 0.05, 0.02);
+  play(s, 20, 0.02, 0.03);
   assert.equal(s.scale, MIN_SCALE);
 });
 
@@ -35,4 +35,13 @@ test('si no puede subir, no insiste cada poco', () => {
   play(s, 300, 0.004, 0.0195);
   assert.ok(changes <= 12, `${changes} cambios`);
   assert.ok(s.scale > 0.7 && s.scale < 0.9);
+});
+
+test('si bajar no da fluidez, conserva la nitidez', () => {
+  let changes = 0;
+  const s = createScaler(() => { changes++; });
+  s.reset(1);
+  play(s, 300, 0.03, 0.001);
+  assert.equal(s.scale, 1);
+  assert.ok(changes <= 6, `${changes} cambios`);
 });

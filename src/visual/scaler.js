@@ -1,8 +1,10 @@
 // Resolución adaptativa: baja si el equipo no llega a 60 FPS y vuelve a subir en cuanto puede.
+// Si bajar no da fluidez (el límite no son los píxeles), la devuelve: no se pierde nitidez a cambio de nada.
 const SLOW = 1 / 54;   // s por fotograma a partir de los que se baja
 const SMOOTH = 1 / 55; // s por fotograma con los que se prueba a subir (hay pantallas que van a 56 Hz)
 const WINDOW = 0.6;    // s de medición antes de decidir
 const STEP = 1.1;      // cuánto sube cada intento
+const WORTH = 0.92;    // el fotograma tiene que durar menos de esta parte para que bajar compense
 const TRIAL = 3;       // s en los que se ve si el intento aguanta
 export const MIN_SCALE = 0.55;
 
@@ -15,6 +17,9 @@ export function createScaler(apply) {
   let calm = 0;     // s seguidos con fluidez
   let patience = 4; // s de fluidez antes de probar a subir; crece con cada intento fallido
   let before = 0;   // escala anterior a un intento en curso
+  let lowered = null; // bajada por juzgar: { scale, average } de antes
+  let rest = 0;     // s sin volver a bajar, tras una bajada que no sirvió
+  let pause = 60;   // lo que durará ese descanso la próxima vez
   let grace = 2;    // s ignorados tras un cambio: compilar shaders da tirones
 
   function change(next) {
@@ -29,6 +34,9 @@ export function createScaler(apply) {
       scale = Math.min(1, Math.max(MIN_SCALE, Number(to) || 1));
       time = frames = slow = calm = before = 0;
       patience = 4;
+      lowered = null;
+      rest = 0;
+      pause = 60;
       grace = 2;
     },
     sample(elapsed) {
@@ -44,14 +52,26 @@ export function createScaler(apply) {
       // Dos ventanas lentas seguidas: un tirón suelto (carga, otra app) no cuenta.
       slow = average > SLOW ? slow + 1 : 0;
       calm = average < SMOOTH ? calm + time : 0;
+      rest = Math.max(0, rest - time);
       time = frames = 0;
-      if (slow >= 2 && scale > MIN_SCALE) {
+      if (lowered && (slow >= 2 || calm > 0)) {
+        const { scale: old, average: was } = lowered;
+        lowered = null;
+        if (slow && average > was * WORTH) {
+          rest = pause;
+          pause = Math.min(960, pause * 4);
+          change(old);
+          return;
+        }
+      }
+      if (slow >= 2 && scale > MIN_SCALE && !(rest > 0 && !before)) {
         if (before) { // el intento no aguantó: se vuelve atrás y se tarda más en repetirlo
           patience = Math.min(240, patience * 3);
           change(before);
           before = 0;
           return;
         }
+        lowered = { scale, average };
         // El coste va con el área: la raíz lleva casi directo al tamaño correcto.
         change(Math.max(MIN_SCALE, scale * Math.min(0.93, Math.max(0.7, Math.sqrt(1 / 60 / average)))));
       } else if (before && calm > TRIAL) {

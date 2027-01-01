@@ -71,6 +71,8 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
   let time = 0;
   let fov = 0;
   let backdrop = createBackdrop(renderer, cover);
+  let started = false; // ya se dibuja
+  let stale = false;   // hay que cambiar de tamaño en el próximo fotograma
   let menuSize = ''; // tamaño con el que se preparó el fondo del inicio
 
   function resize() {
@@ -92,6 +94,14 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
     fov = camera.fov;
   }
 
+  /**
+   * Cambiar el tamaño del lienzo lo borra. Si se hiciera después de dibujar, ese fotograma saldría en blanco:
+   * un destello cada vez que se ajusta la resolución. Por eso se hace justo antes de dibujar el siguiente.
+   */
+  function refit() {
+    if (started) stale = true; else resize();
+  }
+
   /** Toda la resolución de la pantalla, para el inicio. */
   function fitMenu() {
     const size = `${innerWidth}x${innerHeight}`;
@@ -104,7 +114,7 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
   const quality = createQualityControl(qualityPanel, {
     onScale(next) {
       scale = next;
-      resize();
+      refit();
     },
     onQuality(next) {
       preset = next;
@@ -116,10 +126,10 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
       spray.setLimit(next.spray);
       rain.setLimit(next.rain);
       panga.setDetailed(next.detailedBoat);
-      resize();
+      refit();
     },
   });
-  addEventListener('resize', resize);
+  addEventListener('resize', refit);
 
   return {
     /** Lo que necesita otra capa visual para añadir objetos a la escena. */
@@ -220,11 +230,11 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
       wake.drop(x, z, 0.014 * strength, strength > 0.35 ? strength * 0.95 : 0);
     },
 
-    /** Un fotograma de la pantalla de inicio. Mientras tanto se van preparando las mallas del mundo. */
+    /** Un fotograma de la pantalla de inicio; true si ya se puede enseñar. Mientras tanto se van preparando las mallas del mundo. */
     renderMenu(dt, pose) {
       fitMenu();
       world?.update(pose, true);
-      backdrop.render(dt);
+      return backdrop.render(dt);
     },
     /** Personajes y retratos de objetos: src/visual/stage.js. */
     stage,
@@ -237,7 +247,7 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
     leaveMenu() {
       backdrop.dispose();
       backdrop = null;
-      resize();
+      refit();
     },
 
     /**
@@ -246,6 +256,11 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
      * idle: en el menú, hay tiempo para preparar mallas.
      */
     render(pose, boat, input, dt, elapsed, placeCamera, idle = false) {
+      started = true;
+      if (stale) {
+        stale = false;
+        resize();
+      }
       time += dt;
       shared.uTime.value = time;
       sky.update(dt);

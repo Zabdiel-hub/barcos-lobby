@@ -18,7 +18,7 @@ function load() {
 export function createQualityControl(panel, { onQuality, onScale }) {
   const saved = load();
   let name = NAMES.includes(saved.quality) ? saved.quality : isTouchDevice() ? TOUCH_QUALITY : DEFAULT_QUALITY;
-  const scales = { ...saved.scales }; // resolución que este equipo ya demostró aguantar
+  const scales = { ...saved.sizes }; // resolución que este equipo ya demostró aguantar
   let ready = false;
   const scaler = createScaler((scale) => {
     scales[name] = Number(scale.toFixed(3));
@@ -40,7 +40,7 @@ export function createQualityControl(panel, { onQuality, onScale }) {
   function refresh() {
     buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === name)));
     try {
-      localStorage.setItem(KEY, JSON.stringify({ quality: name, scales }));
+      localStorage.setItem(KEY, JSON.stringify({ quality: name, sizes: scales }));
     } catch { /* almacenamiento bloqueado: solo no se recuerda */ }
   }
   function setQuality(next) {

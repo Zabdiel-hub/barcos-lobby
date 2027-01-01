@@ -177,7 +177,7 @@ mirror.js             Reflejo y refracción a baja resolución
 post.js, pass.js      Oclusión, niebla, ACES, FXAA y viñeta
 noise.js, shared.js   Ruido horneado y GLSL común
 quality.js            Selector de calidad
-scaler.js             Resolución adaptativa: baja si faltan FPS y vuelve a subir cuando sobran
+scaler.js             Resolución según el equipo: baja si faltan FPS y con eso mejora; si no, conserva la nitidez
 
 Pesca (src/fishing/)
 settings.js           Lance, picada, tensión, pez, cámara y caña
