@@ -54,15 +54,15 @@ export function castsShadow(mesh, cell = 0) {
 }
 
 /** Mapa de sombra pequeño que sigue a lo que se está mirando: el barco, las manos o la ballena. */
-export function createSoftShadow(renderer, shared) {
+export function createSoftShadow(renderer, shared, size = LIVING.shadowSize) {
   const target = createTarget({ depth: true });
-  target.setSize(LIVING.shadowSize, LIVING.shadowSize);
-  target.depthTexture = new THREE.DepthTexture(LIVING.shadowSize, LIVING.shadowSize, THREE.UnsignedIntType);
+  target.setSize(size, size);
+  target.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
   const light = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 4);
   light.layers.set(CASTERS);
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   blank.needsUpdate = true;
-  shared.uShadeTune.value.set(LIVING.shadowSize, 0);
+  shared.uShadeTune.value.set(size, 0);
   const at = new THREE.Vector3();
   let special = null;
   return {

@@ -169,7 +169,7 @@ rig.js                Esqueleto: columna que ondula y extremidades con dos artic
 bake.js               Oclusión ambiental calculada una vez al construir cada malla
 sky.js                Hora del día: sol, luna, colores del cielo y si llueve
 plume.js              Soplido y cortinas de agua de la ballena
-stage.js              Escenario de los personajes (selección e inventario)
+stage.js              Escenario de los personajes (selección, inventario y diálogos)
 bolt.js               Dibujo del rayo y su destello
 rain.js               Lluvia, gotas que rebotan e impactos
 solidMaterial.js      Madera, pintura gastada, lona, cabo y plástico
@@ -207,7 +207,6 @@ missions.js           Retos
 
 Don Pelícano (src/pelican/)
 bird.js               El ave realista del techo: respira, parpadea y mira
-puppet.js             El dibujo de la conversación (assets/), animado
 dialog.js             Ventana de conversación
 index.js              Lo que dice, la venta y los retos
 
@@ -220,6 +219,12 @@ Las boyas (src/buoys/)
 job.js                Primera misión: puntos, precios, cuenta y pasos
 battery.js            La batería, que pasa de una mano a otra
 index.js              El equipo del muelle, las escenas y el cobro
+
+Los que hablan de cerca (src/talk/)
+index.js              Los esculpe en otro hilo (worker.js) mientras se mira el inicio
+pelican.js, martin.js Cuerpo y ropa de cada uno (clothes.js, rig.js)
+actor.js              Respira, parpadea, gesticula y mueve la boca con el texto
+pack.js               Malla compacta para la gráfica
 
 El biólogo (src/biologist/)
 body.js               Su malla con huesos: ropa de turista y traje de buceo

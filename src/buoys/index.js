@@ -75,7 +75,7 @@ export function createBuoyCrew({ view, camera, map, world, boat, previous, profi
   const skipper = createActor(view, { outfits: Object.fromEntries(Object.keys(CAPTAINS).map((id) => [id, () => captainBody(id)])), first: '', lazy: true });
   skipper.visible = false;
   const { dialog } = pelican;
-  dialog.cast.keeper = { name: 'Encargado de las boyas', puppet: null, voice: 'human' };
+  dialog.cast.keeper = { name: 'Encargado de las boyas', voice: 'human' };
 
   // ---------- La boya: un suelo que flota con ella ----------
   const buoy = new THREE.Group();

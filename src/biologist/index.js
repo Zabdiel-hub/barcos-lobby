@@ -6,7 +6,6 @@ import { colones, pair } from '../format.js';
 import { sheerY } from '../visual/panga.js';
 import { hullHalf } from '../visual/hull.js';
 import { createActor } from './actor.js';
-import { BIOLOGIST, createPuppet } from '../pelican/puppet.js';
 import { DIVE, DIVE_AT, DOCK, PAY, createTrip } from './trip.js';
 
 const PIER = 'bote_jimenez';  // muelle del Pueblo Civil en golfito_map.json
@@ -43,10 +42,8 @@ export function createBiologist({ view, camera, map, world, profile, sound, peli
 
   const trip = createTrip({ state: profile.guest, save: profile.save });
   const actor = createActor(view);
-  const puppet = createPuppet(BIOLOGIST);
-  puppet.prepare().catch((error) => console.warn('Sin el dibujo del biólogo; se puede hablar igual.', error));
   const { dialog } = pelican;
-  dialog.cast.biologist = { name: 'Martín, biólogo marino', puppet, voice: 'human' };
+  dialog.cast.biologist = { name: 'Martín, biólogo marino', actor: 'martin', voice: 'human' };
 
   const fade = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'fade' }));
   const head = new THREE.Vector3();

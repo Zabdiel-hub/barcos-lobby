@@ -30,17 +30,16 @@ export function thin(geometry, cell) {
     const [a, b, c] = [same[from[i]], same[from[i + 1]], same[from[i + 2]]];
     if (a !== b && b !== c && a !== c) index.push(a, b, c);
   }
-  const lean = new THREE.BufferGeometry();
-  for (const [name, attribute] of Object.entries(geometry.attributes)) lean.setAttribute(name, attribute);
-  const list = new (position.count > 65535 ? Uint32Array : Uint16Array)(index);
-  lean.setIndex(new THREE.BufferAttribute(reorder(list, position.count), 1));
-  return lean;
+  return share(geometry, reorder(new (position.count > 65535 ? Uint32Array : Uint16Array)(index), position.count));
 }
 
 const made = new WeakMap(); // geometría -> { celda: ligera }
-/** La ligera de una geometría, hecha una sola vez. */
-export function leanOf(geometry, cell) {
-  if (!geometry.index || !geometry.attributes.normal) return geometry;
+const share = (geometry, index) => {
+  const lean = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(geometry.attributes)) lean.setAttribute(name, attribute);
+  return lean.setIndex(new THREE.BufferAttribute(index, 1));
+};
+function listOf(geometry) {
   let list = made.get(geometry);
   if (!list) {
     made.set(geometry, (list = {}));
@@ -49,8 +48,16 @@ export function leanOf(geometry, cell) {
       for (const one of Object.values(list)) one.dispose();
     });
   }
+  return list;
+}
+/** La ligera de una geometría, hecha una sola vez. */
+export function leanOf(geometry, cell) {
+  if (!geometry.index || !geometry.attributes.normal) return geometry;
+  const list = listOf(geometry);
   return (list[cell] ??= thin(geometry, cell));
 }
+/** Ya calculada en otro sitio: solo sus triángulos. */
+export function giveLean(geometry, cell, index) { listOf(geometry)[cell] = share(geometry, index); }
 
 /** Hace que `copy` dibuje siempre la versión ligera de lo que lleve `mesh`, aunque cambie. */
 export function follow(copy, mesh, cell) {

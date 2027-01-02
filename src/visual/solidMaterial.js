@@ -81,7 +81,11 @@ void main() {
       }
     #endif
     #include <skinbase_vertex>
+    #ifdef SUPPLE // caras que hablan: hasta cuatro huesos por punto
+      mat4 bones = bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY + skinWeight.z * boneMatZ + skinWeight.w * boneMatW) * bindMatrix;
+    #else
     mat4 bones = bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY) * bindMatrix;
+    #endif
     p = (bones * vec4(p, 1.0)).xyz;
     n = mat3(bones) * n;
   #elif defined(GULL)
@@ -204,6 +208,41 @@ vec3 bump(vec3 n, float height) {
 }
 
 #ifdef SHADED
+#ifdef TALKER
+// Sombra de estudio: nítida donde toca y más difusa cuanto más lejos está lo que la da. turn cambia en cada píxel.
+float softShadow(vec3 p, vec3 n) {
+  vec3 q = (uShadeMatrix * vec4(p, 1.0)).xyz * 0.5 + 0.5;
+  if (min(q.x, q.y) < 0.03 || max(q.x, q.y) > 0.97 || q.z > 1.0) return 1.0;
+  // Inclinación de la propia superficie vista desde la luz: así no se da sombra a sí misma.
+  mat3 m = mat3(uShadeMatrix);
+  vec3 size2 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
+  vec3 f = (m * n) / size2;
+  vec2 slope = clamp(-f.xy / (abs(f.z) < 1e-3 ? 1e-3 : f.z), -1.6, 1.6);
+  float texel = 1.0 / uShadeTune.x;
+  float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832;
+  vec2 d = vec2(cos(turn), sin(turn));
+  const mat2 GOLDEN = mat2(-0.73737, 0.67549, -0.67549, -0.73737);
+  float near = 0.0;
+  float hits = 0.0;
+  vec2 e = d;
+  for (int i = 0; i < 6; i++) {
+    vec2 o = e * sqrt((float(i) + 0.5) / 6.0) * 13.0 * texel;
+    float z = textureLod(uShade, q.xy + o, 0.0).r;
+    float ref = q.z + dot(slope, o) - 0.0012;
+    if (z < ref) { near += ref - z; hits += 1.0; }
+    e = GOLDEN * e;
+  }
+  if (hits < 0.5) return 1.0;
+  float wide = clamp(near / hits * 190.0, 1.6, 15.0) * texel;
+  float sum = 0.0;
+  for (int i = 0; i < 14; i++) {
+    vec2 o = d * sqrt((float(i) + 0.5) / 14.0) * wide;
+    sum += clamp((textureLod(uShade, q.xy + o, 0.0).r - (q.z + dot(slope, o) - 0.0014)) * 1600.0 + 1.0, 0.0, 1.0);
+    d = GOLDEN * d;
+  }
+  return mix(1.0, sum / 14.0, uShadeTune.y);
+}
+#else
 // Sombra suave de los seres vivos: media de 16 lecturas con pesos, sin escalones.
 float softShadow(vec3 p) {
   vec3 q = (uShadeMatrix * vec4(p, 1.0)).xyz * 0.5 + 0.5;
@@ -218,6 +257,7 @@ float softShadow(vec3 p) {
   }
   return mix(1.0, sum / 9.0, uShadeTune.y);
 }
+#endif
 #endif
 
 void main() {
@@ -332,6 +372,12 @@ void main() {
       albedo *= 1.0 - 0.14 * freckle;
       height = (pore * 0.00022 - crease * 0.00022) * ramp(0.0009, 0.0003, pixel) + vein * 0.0002;
       rough = 0.6 + 0.16 * patches.g;
+      #ifdef TALKER // de cerca: poro más marcado, zonas grasas y rojeces
+        vec4 blush = texture(uNoise, q.xy * 4.3 + q.z * 2.1);
+        albedo *= mix(vec3(1.0), vec3(1.05, 0.95, 0.92), blush.r);
+        height += (pore * 0.00022 + blush.a * 0.00016) * ramp(0.0016, 0.0005, pixel);
+        rough = 0.43 + 0.2 * patches.g + 0.12 * (1.0 - pore);
+      #endif
     }
   } else if (kind == ${KIND.shirt}) {
     // Camisa de algodón: trama fina, descolorida por el sol.
@@ -351,6 +397,12 @@ void main() {
         albedo = vColor * (0.9 + 0.16 * worn.r) * (0.92 + 0.16 * thread) * (1.0 + 0.05 * weave * ramp(0.0006, 0.0002, pixel));
         if (vDecal.x > 0.5) albedo *= mix(vec3(1.0), vec3(0.42, 0.17, 0.13), ramp(0.62, 0.8, 0.5 + 0.5 * cos(vDecal.x * 6.2832)) * 0.85);
         height = texture(uNoise, q.yx * 2.4 + q.z * 1.3).r * 0.0045 + thread * 0.0005 * ramp(0.002, 0.0006, pixel);
+        #ifdef TALKER // algodón lavado: arrugas finas, hilo irregular y tono gastado en lo que sobresale
+          float crumple = texture(uNoise, vec2(q.x * 5.2 + q.z * 3.0, q.y * 2.6)).r * 0.6 + texture(uNoise, vec2(q.x * 3.0 - q.z * 5.0, q.y * 7.3) + 0.4).g * 0.4;
+          float slub = texture(uNoise, vec2((q.x + q.z) * 2.2, q.y * 34.0)).a * 0.5 + texture(uNoise, vec2((q.x - q.z) * 34.0, q.y * 2.2) + 0.6).a * 0.5;
+          albedo *= (0.9 + 0.2 * crumple) * (0.88 + 0.24 * slub);
+          height += crumple * 0.0026 + slub * 0.00035 * ramp(0.0022, 0.0007, pixel);
+        #endif
       }
     #endif
   } else if (kind == ${KIND.cork}) {
@@ -421,7 +473,7 @@ void main() {
       f0 = mix(0.05, 0.05 + 0.55 * uFish.x * (0.4 + 0.6 * bright), body);
       rough = mix(0.34, 0.26 + 0.12 * (glint - 0.5) * fine, body);
     #endif
-  #if defined(BIRD) || defined(GULL)
+  #if defined(BIRD) || defined(GULL) || defined(PLUMED)
   } else if (kind == ${KIND.feather}) {
     if (vDecal.x < -2.5) {
       // Ojo pálido con pupila; el párpado baja desde arriba.
@@ -440,6 +492,9 @@ void main() {
       albedo *= 0.75 + 0.4 * line + 0.2 * (mid.r - 0.5);
       height = line * 0.0006;
       rough = 0.4;
+      #ifdef TALKER
+        rough = 0.27 + 0.14 * line;
+      #endif
     } else if (vDecal.x < -0.5) {
       // Plumón: hebras finas que bajan por el cuello.
       float down = texture(uNoise, vec2(q.x * 7.0 + q.z * 5.0, q.y * 1.6)).a;
@@ -454,6 +509,24 @@ void main() {
       vec2 cell = vec2(fract(s.x) - 0.5, fract(s.y));
       float own = fract(sin(dot(vec2(floor(s.x), row), vec2(12.99, 78.23))) * 437.58);
       float clear = ramp(0.5, 0.12, max(fwidth(vDecal.x), fwidth(vDecal.y)));
+      #ifdef PLUMED
+      // Pluma suelta: lámina plana, raquis claro con su surco y barbas finas en diagonal.
+      float k = abs(cell.x) * 2.0;
+      float slant = cell.y * 7.0 - k * 0.9;
+      float strand = texture(uNoise, vec2(slant * 0.55 + own * 3.0, k * 0.04 + own)).a;
+      float quill = ramp(0.075, 0.03, k) * ramp(1.0, 0.8, cell.y);
+      float groove = ramp(0.26, 0.07, k) * (1.0 - quill);
+      float comb = sin(slant * 34.0);
+      albedo *= mix(1.0, (0.74 + 0.5 * strand) * (0.82 + 0.34 * own) * (1.0 + 0.09 * comb) * (1.0 - 0.3 * groove) * (1.0 + 0.95 * quill), clear);
+      height = (strand * 0.0005 + comb * 0.00012 + quill * 0.0006) * clear;
+      rough = 0.78;
+      #ifdef TALKER // satinadas: el raquis y las barbas cogen luz
+        rough = 0.5 + 0.16 * strand - 0.1 * quill * clear;
+        f0 = 0.05;
+        height += strand * 0.0003 * clear;
+      #endif
+      #else
+
       float edge = ramp(0.5, 0.95, length(vec2(cell.x * 1.5, cell.y * 0.95)));
       float shaft = ramp(0.07, 0.0, abs(cell.x)) * (1.0 - cell.y);
       float barb = sin((cell.y * 2.0 + abs(cell.x) * 3.0) * 26.0);
@@ -461,6 +534,7 @@ void main() {
       albedo *= 0.88 + 0.24 * broad.r;
       height = (edge * -0.0022 + cell.y * 0.0028) * clear;
       rough = 0.82;
+      #endif
     }
   #endif
   #ifdef TOWN
@@ -573,7 +647,12 @@ void main() {
   #endif
 
   #ifdef SHADED
-    shade *= softShadow(vWorld + normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0) * uShadeTune.z);
+    #ifdef TALKER
+      vec3 flatN = normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0);
+      shade *= softShadow(vWorld + flatN * 0.0035, flatN);
+    #else
+      shade *= softShadow(vWorld + normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0) * uShadeTune.z);
+    #endif
   #endif
 
   vec3 v = normalize(cameraPosition - vWorld);
@@ -593,6 +672,14 @@ void main() {
   float ripple = texture(uNoise, cuv + uTime * vec2(0.05, 0.035)).b - texture(uNoise, cuv * 1.13 - uTime * vec2(0.045, 0.03)).b;
   float caustic = pow(max(1.0 - abs(ripple) * 4.5, 0.0), 3.0);
   lit += albedo * SUN_COLOR * caustic * max(0.35 - n.y, 0.0) * ramp(0.8, 0.0, vWorld.y) * ao * 0.19;
+  #endif
+
+  #ifdef TALKER
+    // Relleno frío desde la derecha, y la luz que se cuela por la piel en el borde de las sombras.
+    const vec3 FILL = vec3(0.77, 0.12, 0.63);
+    lit += albedo * vec3(0.30, 0.40, 0.52) * 0.62 * clamp((dot(n, FILL) + 0.25) / 1.25, 0.0, 1.0) * ao;
+    if (kind == ${KIND.skin}) lit += albedo * vec3(0.55, 0.13, 0.06) * SUN_COLOR * (shade * (1.0 - shade) * 0.9 * ramp(-0.1, 0.35, ndl) + 0.16 * ramp(-0.35, 0.05, ndl) * ramp(0.4, 0.05, ndl)) * ao;
+    if (kind == ${KIND.shirt}) lit += albedo * (SUN_COLOR * 0.16 * shade + uAmbient * 0.2) * pow(1.0 - max(dot(n, v), 0.0), 3.0) * ao; // pelusa del algodón
   #endif
 
   // Luz que atraviesa la lona.
@@ -616,6 +703,13 @@ void main() {
   vec3 around = mix(${color('waterDeep')} * uWaterLight, skyColor(vec3(r.x, max(r.y, 0.0), r.z)), ramp(-0.12, 0.12, r.y));
   #if defined(TACKLE) && defined(STUDIO)
     around = vec3(0.86, 0.95, 1.0) * mix(0.05, 0.95, ramp(-0.15, 0.55, r.y + 0.25 * r.x)); // paredes oscuras, techo claro
+  #endif
+  #ifdef TALKER
+    // Dos ventanas de luz reflejadas: nítidas en cristal y cuero, difusas en lo mate.
+    float blur = 0.03 + rough * 0.3;
+    float panel = 1.7 * ramp(0.9 - blur, 0.9 + blur * 0.35, dot(r, normalize(vec3(-0.5, 0.6, 0.62)))) + 0.75 * ramp(0.93 - blur, 0.93 + blur * 0.3, dot(r, normalize(vec3(0.86, 0.25, 0.45))));
+    float smoothness = (1.0 - rough) * (1.0 - rough);
+    lit += sheen * vec3(1.0, 0.96, 0.9) * panel * (f0 * 1.2 + (1.0 - f0) * pow(1.0 - nv, 5.0)) * smoothness * ao * mix(0.35, 1.0, shade);
   #endif
   lit += sheen * fresnel * ao * around;
   #ifdef TACKLE

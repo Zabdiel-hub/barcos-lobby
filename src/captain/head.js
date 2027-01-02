@@ -23,8 +23,8 @@ const lid = (f) => ({
 /** Altura de la ceja. t: 0 junto a la nariz, 1 en la sien. */
 const browAt = (t, f) => 0.0262 + 0.0016 * f + (0.0048 + 0.0022 * f) * Math.sin(t * 2.35) - 0.0022 * t;
 
-/** f: 0 hombre, 1 mujer · smile: cuánto suben las comisuras. */
-function faceField(f, smile) {
+/** f: 0 hombre, 1 mujer · smile: cuánto suben las comisuras · slit: medio hueco entre los labios, para las caras que hablan · age: arrugas, 0..1. */
+export function faceField(f, smile, slit = 0, age = 0) {
   const eyelid = lid(f);
   const corner = [0.0256 + 0.0016 * smile - 0.0012 * f, -0.0634 + 0.0042 * smile];
   const lips = {
@@ -64,26 +64,45 @@ function faceField(f, smile) {
     // Labios de carne, con el arco de arriba y la línea de la boca.
     d = blend(d, chain(x, y, z, lips.up, 0.004), 0.0035);
     d = blend(d, chain(x, y, z, lips.low, 0.004), 0.004);
-    d = carve(d, chain(x, y, z, lips.line, 0.002), 0.0022);
+    if (slit) { // boca abierta, con hueco por dentro para los dientes
+      const k = x / (corner[0] - 0.0015);
+      const line = mouthLine(corner, x);
+      d = carve(d, Math.max(Math.abs(y - line) - slit * Math.sqrt(Math.max(0, 1 - k * k)), (k - 1) * 0.02, 0.058 - z), 0.0014);
+      d = carve(d, egg(x, y, z, [0, line - 0.0005, 0.0625], [0.0225, 0.0092, 0.0185]), 0.002);
+    } else d = carve(d, chain(x, y, z, lips.line, 0.002), 0.0022);
+    if (age && z > 0.02) {
+      const wavy = y - 0.05 * x * x * 20 + 0.0012 * Math.sin(x0 * 120);
+      const brow = smooth(0.056, 0.04, x);
+      let lines = 0.0009 * brow * (bump(wavy, 0.0445, 0.0016) + bump(wavy, 0.0535, 0.0016) + bump(wavy, 0.0625, 0.0016)); // frente
+      lines += 0.0011 * bump(x, 0.0055 + 0.1 * (y - 0.03), 0.0013) * bump(y, 0.031, 0.007);                                   // entrecejo
+      const a = Math.atan2(y - 0.0075, x - 0.041);
+      lines += 0.0006 * smooth(0.4, 0.95, Math.cos(a * 11)) * bump(Math.hypot(x - 0.041, y - 0.0075), 0.0155, 0.0052) * smooth(0.75, 0.5, Math.abs(a)); // patas de gallo
+      lines += 0.0012 * bump(y, -0.0075 - 0.16 * Math.abs(x - 0.031), 0.0016) * smooth(0.017, 0.01, Math.abs(x - 0.031));      // ojeras
+      d += age * lines;
+      d = carve(d, limb(x, y, z, [0.02, -0.0265, 0.097, 0.0014], [0.0375, -0.058, 0.079, 0.0012]), 0.0115 * age);
+    }
     return d + 0.0009 * bump(x, 0, 0.018) * bump(y, -0.0805, 0.004) * smooth(0.05, 0.07, z);
   };
-  return { field, lips, eyelid };
+  return { field, lips, eyelid, corner };
 }
+/** Altura a la que se juntan los labios. */
+export const mouthLine = (corner, x) => -0.0641 + (corner[1] + 0.0641) * Math.min(1.3, Math.abs(x) / corner[0]) ** 2;
 /** Punto de la cara visto de frente en (x, y). */
-function onto(field, x, y, out = 0) {
+export function onto(field, x, y, out = 0) {
   let z = 0.15;
   for (let i = 0; i < 44; i++) z -= field(x, y, z) * 0.75;
   return [x, y, z + out];
 }
 
-function addFace(put, look, f, coarse) {
-  const follow = only('head');
+/** live: cara que habla, { slit, skin(x, y, z), eye(lado) }: hueco de la boca y a qué huesos siguen la piel y los ojos. */
+export function addFace(put, look, f, coarse, live = null) {
+  const follow = live?.skin ?? only('head');
   const { SKIN, TAN, HAIR, STUBBLE } = look;
-  const { field, lips, eyelid } = faceField(f, look.grin);
+  const { field, lips, eyelid } = faceField(f, look.grin, live?.slit, live?.age);
   const lip = tone(look.lip);
   const browTone = tone(look.brows[0]);
   const grit = (x, y, z) => 0.5 + 0.5 * Math.sin(x * 1500 + 5 * Math.sin(y * 760)) * Math.sin(y * 1350 + 4 * Math.sin(z * 900));
-  const shell = moldFace(field, [-0.088, -0.126, -0.112], [0.088, 0.128, 0.124], 0.0029 * coarse, [0, -0.018], 0.62).translate(0, CY, CZ);
+  const shell = moldFace(field, [-0.088, -0.126, -0.112], [0.088, 0.128, 0.124], 0.0029 * coarse, [0, live ? -0.03 : -0.018], live ? 0.5 : 0.62).translate(0, CY, CZ);
   put(shell, {
     kind: KIND.skin, decal: plain, ao: 1.15,
     band: (x, y, z) => (z - CZ > 0.04 ? 0.3 * bump(Math.abs(x), 0.043, 0.02) * bump(y - CY, -0.022, 0.017) + 0.4 * bump(x, 0, 0.012) * bump(y - CY, -0.024, 0.011) + 0.25 * bump(y - CY, -0.1, 0.012) * bump(x, 0, 0.02) : 0),
@@ -104,7 +123,8 @@ function addFace(put, look, f, coarse) {
         // Labios.
         const flesh = Math.min(chain(x, y, z, lips.up, 0.004), chain(x, y, z, lips.low, 0.004));
         c = mix(c, lip, (0.66 + 0.24 * f) * smooth(0.0016, 0.0002, flesh));
-        c = mix(c, [0.09, 0.03, 0.022], 0.7 * smooth(0.0013, 0.0001, chain(x, y, z, lips.line, 0.002)) );
+        if (!live) c = mix(c, [0.09, 0.03, 0.022], 0.7 * smooth(0.0013, 0.0001, chain(x, y, z, lips.line, 0.002)) );
+        else if (x < 0.027 && Math.abs(y + 0.061) < 0.013) c = mix(c, [0.07, 0.016, 0.013], smooth(0.0835 - 14 * x * x, 0.0795 - 14 * x * x, z)); // dentro de la boca
         if (y < -0.03 && Math.hypot(x - 0.0063, y + 0.0355) < 0.0032 && z > 0.092) c = mix(c, [0.06, 0.02, 0.015], 0.8);
         // Base de la ceja; los pelos van encima.
         const t = (x - 0.0125) / 0.0375;
@@ -128,7 +148,7 @@ function addFace(put, look, f, coarse) {
         const white = mix([0.6, 0.55, 0.5], [0.5, 0.27, 0.22], 0.55 * smooth(0.6, 1, Math.abs(x - ex) / R));
         return mix(iris, white, smooth(0.46, 0.52, r));
       },
-    }, follow);
+    }, live ? live.eye(s) : follow);
     // Pestañas.
     const lash = (out) => Array.from({ length: 13 }, (_, i) => {
       const v = (i / 12) * 1.96 - 0.98;
@@ -179,7 +199,7 @@ function addEar(put, s, look, follow, coarse) {
 }
 
 /** Pelo corto por detrás y a los lados. */
-function addShortHair(put, look) {
+export function addShortHair(put, look) {
   put(surface(150, 24, (u, v) => {
     const a = Math.PI + (u - 0.5) * 3.7;
     const b = 0.08 + v * (1.92 + 0.05 * Math.sin(a * 31) + 0.04 * Math.sin(a * 47));

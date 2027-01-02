@@ -1,4 +1,4 @@
-// Don Pelícano: va sentado en su nido, sobre el toldo de la panga (bird.js). Al hablar con él sale su dibujo (puppet.js).
+// Don Pelícano: va sentado en su nido, sobre el toldo de la panga (bird.js). Al hablar con él sale de cerca (src/talk).
 // vende gasolina, propone retos y da pistas.
 import { colones, number } from '../format.js';
 import { amounts, haggle } from '../economy/deal.js';
@@ -7,7 +7,7 @@ import { LOW, PRICE, ROWING, TANK, burned, typicalPrice } from '../economy/price
 import { SPECIES } from '../fishing/species.js';
 import { createBird } from './bird.js';
 import { createDialog } from './dialog.js';
-import { createPuppet } from './puppet.js';
+import { createTalkers } from '../talk/index.js';
 
 const SAVE_EVERY = 5; // s: la gasolina se guarda a ratos
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -20,18 +20,21 @@ const litres = (n) => `${number(n, 1)} ${n === 1 ? 'litro' : 'litros'}`;
 export function createPelican({ elements, view, camera, profile, world, places, sound, canOpen, announce }) {
   const { button, bubble, purse } = elements;
   const { wallet } = profile;
-  const puppet = createPuppet();
+  const talkers = createTalkers(view.stage, {
+    onReady(id) {
+      if (id !== 'pelican') return;
+      const portrait = Object.assign(document.createElement('canvas'), { width: 112, height: 112 });
+      portrait.setAttribute('aria-hidden', 'true');
+      talkers.portrait(id, portrait, { from: [0.09, 1.76, 4.5], at: [0.09, 1.76, 0], fov: 5.4 });
+      button.append(portrait);
+    },
+  });
   const bird = createBird(view);
-  const dialog = createDialog({ panel: elements.panel, cast: { pelican: { name: 'Don Pelícano', puppet, mirrored: true } }, sound });
+  const dialog = createDialog({ panel: elements.panel, cast: { pelican: { name: 'Don Pelícano', actor: 'pelican' } }, sound, talkers });
   const missions = createMissions({
     state: profile.mission, save: profile.save, places,
     names: Object.fromEntries(SPECIES.map((s) => [s.id, s.name])),
   });
-  puppet.prepare().then(() => {
-    const portrait = puppet.face(112);
-    portrait.setAttribute('aria-hidden', 'true');
-    elements.button.append(portrait);
-  }).catch((error) => console.warn('Sin dibujos del pelícano; se puede hablar igual.', error));
 
   // ---------- Bolsillo: dinero, gasolina y reto ----------
   const money = purse.querySelector('.coins');

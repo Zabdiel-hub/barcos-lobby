@@ -72,6 +72,8 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
   let fov = 0;
   let backdrop = createBackdrop(renderer, cover);
   let started = false; // ya se dibuja
+  let calm = false;    // hablando: barco y cámara quietos
+  let beat = 0;
   let stale = false;   // hay que cambiar de tamaño en el próximo fotograma
   let menuSize = ''; // tamaño con el que se preparó el fondo del inicio
 
@@ -134,6 +136,8 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
   return {
     /** Lo que necesita otra capa visual para añadir objetos a la escena. */
     scene, shared, absorption, rain, plume, world,
+    /** Mientras se habla, sombra y reflejo se turnan: con todo quieto no se nota y queda tiempo para el personaje. */
+    set calm(on) { calm = on; },
     /** El barco, para montar cosas en él. */
     boat: panga.group,
     /** Bancas a los lados y pasillo, para «Jugar en el mismo bote». */
@@ -295,8 +299,9 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
       world?.foliage.aim(camera);
       scene.updateMatrixWorld();
       updateLiving(camera, 1 / shared.uShadeTune.value.w);
-      shadow.render(scene, camera, panga.group);
-      mirror.render(scene, camera);
+      beat ^= 1;
+      if (!calm || beat) shadow.render(scene, camera, panga.group);
+      if (!calm || !beat) mirror.render(scene, camera);
       post.render(scene, camera, (depth) => {
         plume.draw(renderer, camera, depth);
         rain.draw(renderer, camera, depth);

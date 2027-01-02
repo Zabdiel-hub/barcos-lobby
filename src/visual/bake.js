@@ -1,9 +1,8 @@
 // Oclusión ambiental calculada una vez, al construir la malla: cuánto cielo ve cada punto del cuerpo.
 // Se mira la malla desde muchas direcciones y se anota qué queda tapado por otra parte de ella.
-const GRID = 72;
 
 /** Oscurece aSurface.x (la oclusión del material) en pliegues, axilas y uniones. */
-export function bakeOcclusion(geometry, { views = 24, strength = 0.75 } = {}) {
+export function bakeOcclusion(geometry, { views = 24, strength = 0.75, grid: GRID = 72 } = {}) {
   const p = geometry.attributes.position.array;
   const n = geometry.attributes.normal.array;
   const { array: surface } = geometry.attributes.aSurface;

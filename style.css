@@ -212,7 +212,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1a24; ove
 /* Don Pelícano */
 #talk { background: #8fb7cf; }
 #talk canvas { width: 100%; height: 100%; border-radius: 50%; }
-body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
+body:has(#talkbox:not([hidden])) :is(#help, #touch) { visibility: hidden; }
 #talk:hover { background-color: #a9cbe0; }
 #talk.calling { animation: calling 1.3s ease-in-out infinite alternate; box-shadow: 0 0 0 3px #ffd45e, 0 0 16px 5px rgb(255 205 80 / .85); }
 #talk.calling::after {
@@ -266,8 +266,8 @@ body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
   background: linear-gradient(rgb(8 18 25 / 0) 25%, rgb(8 18 25 / .72)); font-family: Georgia, 'Times New Roman', serif;
 }
 #talkbox[hidden] { display: none; }
-#talkbox .actor { flex: none; height: min(74vh, 620px); margin: 0 -14px min(-6.5vh, -30px) 0; pointer-events: none; }
-#talkbox .actor.mirrored { transform: scaleX(-1); }
+#talkbox.drawn:not(.scene) { background: none; } /* lo oscurece el juego, detrás del personaje (src/visual/stage.js) */
+#talkbox .actor { flex: none; height: min(82vh, 700px); aspect-ratio: .86; margin: 0 -10px -2.2vh 0; pointer-events: none; }
 #talkbox .side { flex: 0 1 430px; min-width: 0; padding: 0 16px max(9vh, 40px) 0; }
 #talkbox .cloud { position: relative; padding: 14px 22px 17px; border-radius: 34px 30px 36px 28px; cursor: pointer; }
 #talkbox .cloud::before, #talkbox .cloud::after { content: ''; position: absolute; border: 2.5px solid #1a1613; border-radius: 50%; background: #fdf8ea; }
@@ -290,7 +290,7 @@ body:has(#talkbox:not([hidden])) #help { visibility: hidden; }
   .touch #tools { gap: 3px; }
   .touch #help { top: calc(158px + env(safe-area-inset-top)); }
   #talkbox { flex-direction: column-reverse; align-items: center; justify-content: flex-start; }
-  #talkbox .actor { height: 46vh; margin: 0 0 -4vh; }
+  #talkbox .actor { flex: 0 1 min(52vh, 116vw); height: auto; min-height: 0; margin: 0 0 -1.5vh; } /* cede sitio si hay muchas respuestas */
   #talkbox .side { flex: none; box-sizing: border-box; width: min(100%, 480px); padding: 0 16px 14px; }
   #talkbox .cloud::before { left: 50%; top: auto; bottom: -19px; }
   #talkbox .cloud::after { display: none; }

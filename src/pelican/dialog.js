@@ -1,22 +1,20 @@
 // Conversación con el pelícano o el biólogo: el que habla en grande, su nube de texto y las respuestas del jugador.
 // Teclas: 1 a 4 eligen, Escape cierra. Un toque en la nube la completa de golpe.
-import { SIZE } from './puppet.js';
 
 const PACE = 42; // letras por segundo
 const TICK = 0.095; // s entre sílabas
 
-/** cast: quién puede hablar, { id: { name, puppet, voice, mirrored } }. Sin puppet, el que habla se ve en la escena y no hay dibujo. Se pueden añadir más después. */
-export function createDialog({ panel, cast, sound }) {
+/** cast: quién puede hablar, { id: { name, actor, voice } }. actor: su personaje de src/talk; sin él, el que habla se ve en la escena. Se pueden añadir más después.
+ * talkers: de src/talk/index.js. */
+export function createDialog({ panel, cast, sound, talkers }) {
   const make = (tag, className, parent) => {
     const node = document.createElement(tag);
     node.className = className;
     parent.append(node);
     return node;
   };
-  const canvas = make('canvas', 'actor', panel);
-  [canvas.width, canvas.height] = SIZE;
-  canvas.setAttribute('aria-hidden', 'true');
-  const c = canvas.getContext('2d');
+  const place = make('div', 'actor', panel); // hueco del personaje: lo dibuja el juego, debajo de la página
+  place.setAttribute('aria-hidden', 'true');
   const side = make('div', 'side', panel);
   const cloud = make('div', 'cloud', side);
   const name = make('strong', '', cloud);
@@ -59,6 +57,9 @@ export function createDialog({ panel, cast, sound }) {
   let tick = 0;
   let options = [];
   let speaking = Object.keys(cast)[0];
+  let mood = 'talk';
+  let greeted = false; // saluda con la mano al abrir
+  const actorNow = () => cast[speaking].actor && talkers.get(cast[speaking].actor);
 
   function finish() {
     at = text.length;
@@ -66,14 +67,14 @@ export function createDialog({ panel, cast, sound }) {
     rest.textContent = '';
   }
   /** options: [{ label, act }]. mood: 'talk' o 'wow' · ask: respuesta escrita, ver field(). */
-  function say(message, choices, mood = 'talk', ask = null) {
+  function say(message, choices, feeling = 'talk', ask = null) {
+    mood = feeling;
     text = message;
     at = 0;
     shown.textContent = '';
     rest.textContent = message;
     spoken.textContent = message;
     options = choices;
-    cast[speaking].puppet?.setPose(mood);
     answers.replaceChildren(...choices.map(({ label, act }) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -93,8 +94,8 @@ export function createDialog({ panel, cast, sound }) {
   function close() {
     if (panel.hidden) return;
     panel.hidden = true;
-    cast[speaking].puppet?.setTalking(false);
-    cast[speaking].puppet?.setPose('talk');
+    actorNow()?.setTalking(false);
+    mood = 'talk';
     document.activeElement?.blur(); // que Espacio siga siendo el freno
   }
   addEventListener('keydown', (e) => {
@@ -120,15 +121,15 @@ export function createDialog({ panel, cast, sound }) {
     open(who) {
       speaking = who;
       name.textContent = cast[who].name;
-      panel.classList.toggle('scene', !cast[who].puppet);
-      canvas.classList.toggle('mirrored', Boolean(cast[who].mirrored));
+      panel.classList.toggle('scene', !cast[who].actor);
+      greeted = false;
       panel.hidden = false;
     },
     update(dt) {
       if (panel.hidden) return;
-      const { puppet, voice } = cast[speaking];
+      const { voice } = cast[speaking];
+      const actor = actorNow();
       const talking = at < text.length;
-      puppet?.setTalking(talking);
       if (talking) {
         at = Math.min(text.length, at + PACE * dt);
         shown.textContent = text.slice(0, at);
@@ -138,11 +139,14 @@ export function createDialog({ panel, cast, sound }) {
           if (/\p{L}/u.test(text[Math.floor(at)] ?? '')) sound.voice(voice);
         }
       }
-      if (!puppet) return;
-      puppet.update(dt);
-      puppet.draw();
-      c.clearRect(0, 0, ...SIZE);
-      c.drawImage(puppet.canvas, 0, 0);
+      panel.classList.toggle('drawn', Boolean(actor));
+      if (!actor) return; // aún se está esculpiendo: se puede hablar igual
+      if (!greeted) actor.greet();
+      greeted = true;
+      actor.setPose(mood);
+      actor.setTalking(talking);
+      if (talking) actor.speak(text.slice(0, at));
+      talkers.draw(dt, cast[speaking].actor, place);
     },
   };
 }

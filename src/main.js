@@ -520,6 +520,7 @@ async function run() {
 
     if (!menu.open && !practice) storm.update(dt, view.raining);
     wildlife.update(dt, { time: view.time, playing: !menu.open && !practice, raining: view.raining, boat: pose, camera: rig.camera });
+    view.calm = pelican.isOpen;
     view.render(pose, boat, control, dt, elapsed, (hull) => {
       if (together.running) together.aim(pose);
       fishing.update(hull, pose, dt);

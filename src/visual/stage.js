@@ -9,7 +9,7 @@ import { addOutline, castsShadow, createSoftShadow } from './living.js';
 import { createPass, createTarget, runPass } from './pass.js';
 import { ACES_GLSL } from './post.js';
 import { createSharedUniforms } from './shared.js';
-import { KIND, createSolidMaterial } from './solidMaterial.js';
+import { KIND, createSolidMaterial, passMode } from './solidMaterial.js';
 
 const TALL = 1.98;     // m que se ven de alto con un personaje de pie
 const SHARP = 1.5;     // se dibuja más grande y se reduce: bordes limpios sin depender de la gráfica
@@ -50,7 +50,7 @@ export function createStage(renderer, noise) {
   target.texture.minFilter = target.texture.magFilter = THREE.LinearFilter;
   const camera = new THREE.PerspectiveCamera(20, 1, 0.5, 30);
   const scene = new THREE.Scene();
-  const shadow = createSoftShadow(renderer, shared);
+  const shadow = createSoftShadow(renderer, shared, 1024);
   const place = new THREE.Group(); // centro de la sombra
   const dais = new THREE.Mesh(buildDais(), createSolidMaterial(shared, { defines: { DRY: '', SHADED: '' }, uniforms: { uAbsorption: absorption } }));
   scene.add(place, dais);
@@ -136,20 +136,147 @@ export function createStage(renderer, noise) {
     set('head', 0.01 + 0.012 * breath, 0.26 * look * (1 - f.picked) - 0.05 * f.picked, 0.02 * Math.sin(t * 0.44));
   }
 
-  function draw(width, height) {
+  /** Solo profundidad: después, cada píxel se pinta una vez aunque haya diez plumas una encima de otra. */
+  function carveDepth(mesh) {
+    const clear = renderer.autoClear;
+    mesh.material.colorWrite = false;
+    for (const c of mesh.children) c.visible = false;
+    passMode.value = 3;
+    renderer.render(scene, camera);
+    passMode.value = 0;
+    for (const c of mesh.children) c.visible = true;
+    mesh.material.colorWrite = true;
+    renderer.autoClear = false;
+    renderer.render(scene, camera);
+    renderer.autoClear = clear;
+  }
+
+  function draw(width, height, layered = null, shade = true) {
     target.setSize(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
     shared.uShadeTune.value.w = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     scene.updateMatrixWorld();
-    shadow.render(scene, camera, place);
+    if (shade) shadow.render(scene, camera, place);
     renderer.setRenderTarget(target);
-    renderer.render(scene, camera);
+    if (layered) carveDepth(layered);
+    else renderer.render(scene, camera);
   }
 
+  /** Pasa lo dibujado a su ventana, sobre lo que ya haya en pantalla. */
+  function paste(box, ratio) {
+    const canvas = renderer.domElement;
+    const k = ratio / renderer.getPixelRatio();
+    renderer.setRenderTarget(null);
+    renderer.setViewport(box.left * k, (innerHeight - box.bottom) * k, box.width * k, box.height * k);
+    runPass(renderer, show, null);
+    renderer.setViewport(0, 0, canvas.width / renderer.getPixelRatio(), canvas.height / renderer.getPixelRatio());
+  }
+
+  // Oscurece la escena hacia abajo, detrás del que habla. Debe coincidir con #talkbox en style.css.
+  const veil = createPass(/* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      float a = 0.72 * clamp((0.75 - vUv.y) / 0.75, 0.0, 1.0);
+      gl_FragColor = vec4(vec3(8.0, 18.0, 25.0) / 255.0 * a, a);
+    }`, {});
+  veil.transparent = true;
+  veil.blending = THREE.CustomBlending;
+  veil.blendSrc = THREE.OneFactor;
+  veil.blendDst = THREE.OneMinusSrcAlphaFactor;
+
+  /** Lo dibujado, reducido a un lienzo 2D. */
+  function readInto(canvas) {
+    const { width, height } = canvas;
+    const small = createTarget();
+    small.setSize(width, height);
+    renderer.setRenderTarget(small);
+    renderer.clear();
+    runPass(renderer, show, small);
+    const pixels = new Uint8Array(width * height * 4);
+    renderer.readRenderTargetPixels(small, 0, 0, width, height, pixels);
+    const context = canvas.getContext('2d');
+    const image = context.createImageData(width, height);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const o = ((height - 1 - y) * width + x) * 4;
+      const i = (y * width + x) * 4;
+      const a = pixels[o + 3] / 255 || 1;
+      for (let k = 0; k < 3; k++) image.data[i + k] = pixels[o + k] / a;
+      image.data[i + 3] = pixels[o + 3];
+    }
+    context.putImageData(image, 0, 0);
+    small.dispose();
+    renderer.setRenderTarget(null);
+  }
+
+  const actors = new Set();
+  let shaded = null; // de quién es la sombra calculada
+  let turnOf = 0;
+  /** Coloca cámara y luz para un personaje y deja solo a él en escena. */
+  function face(actor, { from, at, fov }) {
+    for (const f of figures.values()) f.root.visible = false;
+    for (const a of actors) a.root.visible = a === actor;
+    dais.visible = extra.visible = false;
+    camera.fov = fov;
+    camera.position.set(...from);
+    camera.lookAt(...at);
+    shadow.focus({ x: 0, y: 1.42, z: 0.05, radius: 0.62 });
+  }
   let time = 0;
   return {
+    /** Personaje de los diálogos (src/talk/actor.js): make(material(defines, uniforms)) -> actor. */
+    addActor(make) {
+      const actor = make((defines, uniforms) => createSolidMaterial(shared, { defines, uniforms: { uAbsorption: absorption, ...uniforms } }));
+      actor.root.visible = false;
+      scene.add(actor.root);
+      actors.add(actor);
+      // Los efectos se compilan ya: la primera frase no espera.
+      actor.root.visible = true;
+      renderer.setRenderTarget(target);
+      renderer.compile(actor.root, camera, scene);
+      renderer.setRenderTarget(null);
+      actor.root.visible = false;
+      return actor;
+
+    },
+    /** Lo dibuja en su ventana, encima de la escena. dim: oscurece antes la escena. */
+    renderActor(dt, actor, element, dim = false) {
+      const box = element.getBoundingClientRect();
+      if (box.width < 2 || box.height < 2) return;
+      time += dt;
+      shared.uTime.value = time;
+      const clear = renderer.autoClear;
+      const ratio = renderer.domElement.width / innerWidth;
+      actor.update(dt);
+      const before = camera.fov;
+      face(actor, actor.shot);
+      const scale = Math.min(ratio * SHARP, MAX_SIDE / Math.max(box.width, box.height));
+      // La sombra se rehace un fotograma sí y otro no: se mueve despacio y no se nota.
+      turnOf ^= 1;
+      draw(box.width * scale, box.height * scale, actor.mesh, shaded !== actor || turnOf === 1);
+      shaded = actor;
+      renderer.autoClear = false;
+      if (dim) {
+        renderer.setRenderTarget(null);
+        runPass(renderer, veil, null);
+      }
+      paste(box, ratio);
+      renderer.autoClear = clear;
+      actor.root.visible = false;
+      camera.fov = before;
+    },
+    /** Retrato de un personaje en un lienzo 2D. shot: { from, at, fov }. */
+    actorPortrait(canvas, actor, shot) {
+      const before = camera.fov;
+      actor.update(0);
+      face(actor, shot);
+      draw(canvas.width * 2, canvas.height * 2, actor.mesh);
+      readInto(canvas);
+      actor.root.visible = false;
+      shaded = null;
+      camera.fov = before;
+    },
     /** Crea los cuerpos antes de que hagan falta. Devuelve false cuando ya no queda nada. */
     warm() {
       const next = Object.keys(CAPTAINS).find((id) => !figures.has(id));
@@ -161,10 +288,10 @@ export function createStage(renderer, noise) {
      * fill: pinta también el fondo a pantalla completa.
      */
     render(dt, windows, fill) {
+      shaded = null;
       time += dt;
       shared.uTime.value = time;
-      const canvas = renderer.domElement;
-      const ratio = canvas.width / innerWidth;
+      const ratio = renderer.domElement.width / innerWidth;
       const clear = renderer.autoClear;
       if (fill) {
         backdrop.uniforms.uAspect.value = innerWidth / innerHeight;
@@ -188,10 +315,7 @@ export function createStage(renderer, noise) {
         const scale = Math.min(ratio * SHARP, MAX_SIDE / Math.max(box.width, box.height));
         draw(box.width * scale, box.height * scale);
         renderer.autoClear = false;
-        renderer.setRenderTarget(null);
-        renderer.setViewport(box.left * ratio / renderer.getPixelRatio(), (innerHeight - box.bottom) * ratio / renderer.getPixelRatio(), box.width * ratio / renderer.getPixelRatio(), box.height * ratio / renderer.getPixelRatio());
-        runPass(renderer, show, null);
-        renderer.setViewport(0, 0, canvas.width / renderer.getPixelRatio(), canvas.height / renderer.getPixelRatio());
+        paste(box, ratio);
         renderer.autoClear = clear;
       }
     },
@@ -200,6 +324,7 @@ export function createStage(renderer, noise) {
      * view: { from: [x, y, z], at: [x, y, z], fov, radius: m que abarca la sombra, lamps: luz cálida de relleno en el centro }
      */
     portrait(canvas, make, { from, at, fov = 20, radius = 1.3, lamps = true }) {
+      shaded = null;
       for (const lamp of [shared.uLampA, shared.uLampB, shared.uLampC]) lamp.value.w = lamps ? 1 : 0;
       const object = make((defines, uniforms) => createSolidMaterial(shared, { defines, uniforms: { uAbsorption: absorption, ...uniforms } }));
       for (const f of figures.values()) f.root.visible = false;
@@ -213,25 +338,7 @@ export function createStage(renderer, noise) {
       shadow.focus({ x: at[0], y: at[1], z: at[2], radius });
       const { width, height } = canvas;
       draw(width * 2, height * 2);
-      const small = createTarget();
-      small.setSize(width, height);
-      renderer.setRenderTarget(small);
-      renderer.clear();
-      runPass(renderer, show, small);
-      const pixels = new Uint8Array(width * height * 4);
-      renderer.readRenderTargetPixels(small, 0, 0, width, height, pixels);
-      const context = canvas.getContext('2d');
-      const image = context.createImageData(width, height);
-      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-        const o = ((height - 1 - y) * width + x) * 4;
-        const i = (y * width + x) * 4;
-        const a = pixels[o + 3] / 255 || 1;
-        for (let k = 0; k < 3; k++) image.data[i + k] = pixels[o + k] / a;
-        image.data[i + 3] = pixels[o + 3];
-      }
-      context.putImageData(image, 0, 0);
-      small.dispose();
-      renderer.setRenderTarget(null);
+      readInto(canvas);
       extra.remove(object);
       for (const lamp of [shared.uLampA, shared.uLampB, shared.uLampC]) lamp.value.w = 1;
       camera.fov = before;
