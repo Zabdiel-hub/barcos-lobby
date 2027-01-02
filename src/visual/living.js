@@ -66,10 +66,13 @@ export function createSoftShadow(renderer, shared, size = LIVING.shadowSize) {
   const at = new THREE.Vector3();
   let special = null;
   return {
-    /** Algo que se mira en lugar del barco: { x, y, z, radius }, o null. */
+    /** Algo que se mira en lugar del barco: { x, y, z, radius, size }, o null. size: px del mapa, si se mira de cerca. */
     focus(spot) { special = spot; },
     render(scene, camera, boat) {
       const sun = shared.uSun.value;
+      const px = special?.size ?? size;
+      if (px !== target.width) target.setSize(px, px);
+      shared.uShadeTune.value.x = px;
       const near = camera.position.distanceTo(boat.position) < 1.3; // primera persona
       let radius = near ? 0.95 : 1.6;
       if (special) {

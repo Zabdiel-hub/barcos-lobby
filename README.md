@@ -135,6 +135,9 @@ src/world/            Bahía de Golfito
   golfito_props.js    Catálogo de objetos (propRegistry)
   relief.js, area.js  Forma del terreno; zona navegable y choques
   terrain.js, foliage.js, forest.js, mist.js, canopy.js, birds.js   Dibujo
+  pelican_wild.js, colony.js   Los pelícanos pardos de la isla: cuerpo y plumaje, y cómo se mueven
+  rocks.js, garden.js          Las rocas de su repisa y las plantas de alrededor, hoja por hoja
+  rehearse.js                  Prepara los shaders de la isla durante la carga
   models.js           Lector de .glb y .gltf
 src/rods/             Cañas de la tienda: datos, atributos (effects.js), colores, pintura y modelos. Sus fotos salen de `herramientas/canas.html`
 src/input.js          Teclado
@@ -297,7 +300,7 @@ Las dos manos salen de `src/fishing/view/manos-pescador.js`. Generarlas tarda un
 La costa, los cerros, los muelles, los manglares y la Ruta 14 salen de datos reales, reducidos para que cruzar la bahía lleve cerca de un minuto. Las casas, los barcos y la posición exacta de las boyas y los bancos son inventados.
 
 - **Tierra añadida:** a los datos de OpenStreetMap les faltaba el manglar de la punta de arena y dos islotes. `land_extra` los suma con polígonos en metros reales, sacados de un mapa de la zona; `mangrove` los llena de mangle.
-- **Isla Pelícano:** `groves` cubre un islote con una cúpula de árboles (`rise` es su altura) y deja libre la repisa de roca (`clearing`).
+- **Isla Pelícano:** `groves` cubre un islote con una cúpula de árboles (`rise` es su altura) y deja libre la repisa de roca (`clearing`). De cerca, cada árbol lleva sus hojas modeladas (`CLOSE` y `FINE` en `foliage.js`), y las aves, las hojas y el jardín se esculpen en otro hilo al acercarse.
 - **Orillas:** al pie de los cerros hay roca y selva hasta el agua; en `beaches` se deja playa. `labels` son nombres que solo salen en el mapa.
 - **Selva de los cerros:** `src/world/forest.js` planta miles de árboles; `SPACING` es la separación y `LEVELS` cuántos se ven según la distancia. En `src/visual/settings.js`, `worldReach.forest` acorta o alarga ese alcance por calidad.
 - **Neblina de las cimas:** `MIST` en `src/world/mist.js`: `low` y `high` son las alturas entre las que se cierra; `amount: 0` la quita.

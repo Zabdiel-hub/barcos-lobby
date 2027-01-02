@@ -154,6 +154,8 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
     setTime: sky.setTime,
     /** Enfoca la sombra suave en otro ser vivo: { x, y, z, radius }, o null para el barco. */
     focusShadow: shadow.focus,
+    /** Desenfoque de objetivo: distancia enfocada o null. */
+    focusLens: post.setFocus,
     /** Hora del ciclo de día, 0..1. */
     get time() { return sky.time; },
     /** Lluvia, 0..1: para el sonido. */
@@ -296,7 +298,7 @@ export function createPresentation({ cover, canvas, gl, qualityPanel, lobby, cam
       spray.update(pose, motion, dt);
       plume.update(dt);
       camera.updateMatrixWorld();
-      world?.foliage.aim(camera);
+      world?.aim(camera);
       scene.updateMatrixWorld();
       updateLiving(camera, 1 / shared.uShadeTune.value.w);
       beat ^= 1;

@@ -1,7 +1,6 @@
 // Gaviotas reidoras (Leucophaeus atricilla) que dan vueltas sobre los bancos de pesca y la isla: señalan
-// desde lejos dónde hay peces. Y los pelícanos posados en la repisa de roca.
+// desde lejos dónde hay peces.
 import * as THREE from '../three.js';
-import { buildBird } from '../pelican/bird.js';
 import { bakeOcclusion } from '../visual/bake.js';
 import { createBuilder, surface } from '../visual/geometry.js';
 import { addOutline } from '../visual/living.js';
@@ -58,8 +57,8 @@ function buildGull() {
   return bakeOcclusion(build(), { strength: 0.6 });
 }
 
-/** flocks: bandadas · perches: pelícanos posados, { x, y, z, yaw, size, expansion }. */
-export function createBirds(shared, absorption, flocks, perches = []) {
+/** flocks: bandadas, { x, z, radius, height, count, expansion }. */
+export function createBirds(shared, absorption, flocks) {
   const group = new THREE.Group();
   const shape = buildGull();
   const living = (defines, uniforms = {}) => createSolidMaterial(shared, { defines: { DRY: '', LIVE: '1.0', ...defines }, uniforms: { uAbsorption: absorption, ...uniforms } });
@@ -88,24 +87,6 @@ export function createBirds(shared, absorption, flocks, perches = []) {
     return mesh;
   });
 
-  // Pelícanos posados: la misma ave que Don Pelícano, cada uno mirando a su lado.
-  const uHead = { value: new THREE.Vector4() };
-  const uBreath = { value: 0 };
-  for (const expansion of new Set(perches.map((p) => p.expansion))) {
-    const here = perches.filter((p) => p.expansion === expansion);
-    const mesh = new THREE.InstancedMesh(buildBird(), living({ BIRD: '' }, { uHead, uBreath }), here.length);
-    const turn = new THREE.Quaternion();
-    here.forEach((p, i) => mesh.setMatrixAt(i, matrix.compose(new THREE.Vector3(p.x, p.y, p.z), turn.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw), new THREE.Vector3().setScalar(p.size))));
-    mesh.userData = { expansion, x: here[0].x, z: here[0].z, reach: 45 };
-    addOutline(mesh, 0.004);
-    mesh.onBeforeRender = () => {
-      const t = shared.uTime.value;
-      uHead.value.set(0.7 * Math.sin(t * 0.31) * smooth(-0.2, 0.5, Math.sin(t * 0.13)), 0.04 * Math.sin(t * 0.8), 0, smooth(0.985, 1, Math.sin(t * 1.3)));
-      uBreath.value = 0.5 + 0.5 * Math.sin(t * 1.7);
-    };
-    group.add(mesh);
-    meshes.push(mesh);
-  }
   let open = () => true;
   return {
     group,

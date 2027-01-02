@@ -6,6 +6,7 @@ import * as THREE from '../three.js';
 import { box, createBuilder, rod, rope, surface } from '../visual/geometry.js';
 import { KIND } from '../visual/solidMaterial.js';
 import { hash, noise } from './noise.js';
+import { buildRocks, standOn } from './rocks.js';
 
 const WALLS = [0x7f9a94, 0xb5a988, 0x9c6a52, 0x8a9b72, 0xb39a5e, 0x7d8fa0, 0xa8a69a, 0xa07a6c];
 const ROOFS = [0x8c8f8e, 0x7a4a3a, 0x8c8f8e, 0x4f6a5c, 0x99948a];
@@ -283,36 +284,9 @@ function bird_island_cluster(p, { toWorld, M, relief }) {
   });
   return {
     obstacles: rocks.map((r) => capsule(r.x, r.z, r.x, r.z, r.r * 1.05)),
-    perches: rocks.slice(0, 4).map((r) => ({ x: r.x, y: r.r * 0.29 - 0.03, z: r.z, yaw: 0.8 + 1.1 * Math.sin(r.seed * 2.1), size: 1.35 * M })),
-    pieces: [{
-      x, z,
-      build(near) {
-        const b = createBuilder();
-        for (const rock of rocks) {
-          const g = new THREE.SphereGeometry(1, near ? 36 : 14, near ? 24 : 9);
-          const v = g.attributes.position;
-          for (let i = 0; i < v.count; i++) {
-            const [px, py, pz] = [v.getX(i), v.getY(i), v.getZ(i)];
-            const q = rock.seed * 9;
-            // Estratos y grietas: el radio cambia a escalones.
-            const layer = Math.round((py + 0.25 * noise(px * 2 + q, pz * 2)) * 5) / 5;
-            const k = 0.72 + 0.34 * noise(px * 1.7 + q + 9, pz * 1.7 + layer * 2.1 + 9) + 0.14 * noise(px * 6 + q, pz * 6 + py * 5) - 0.1 * Math.abs(py - layer) * 5;
-            v.setXYZ(i, rock.x + px * k * rock.r * 1.15, py * k * rock.r * 0.5 - 0.02, rock.z + pz * k * rock.r * 1.15);
-          }
-          g.computeVertexNormals();
-          const base = new THREE.Color(0x4b463d);
-          const guano = new THREE.Color(0xa9a596);
-          b.add(g, {
-            tint(px, py, pz) {
-              const c = base.clone().lerp(guano, Math.max(0, Math.min(1, (py / rock.r - 0.35) * 2.2 + noise(px * 5, pz * 5) - 0.6)));
-              return [c.r, c.g, c.b];
-            },
-            kind: KIND.concrete, ao: (px, py) => 0.55 + 0.45 * Math.min(1, Math.max(0, py / (rock.r * 0.5))),
-          });
-        }
-        return b.build();
-      },
-    }],
+    rocks,
+    perches: rocks.slice(0, 4).map((r) => ({ x: r.x, y: standOn(r), z: r.z, yaw: 0.8 + 1.1 * Math.sin(r.seed * 2.1), size: 1.35 * M })),
+    pieces: [{ x, z, shaded: true, build: (near) => buildRocks(rocks, near) }],
   };
 }
 

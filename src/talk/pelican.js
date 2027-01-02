@@ -15,11 +15,13 @@ const EYE = [0.0475, 0.006, 0.041];
 const R = 0.0198;
 const HINGE = [HY - 0.022, HZ + 0.03];
 const BEAK = { from: [HY - 0.014, HZ + 0.066], way: unit([-0.3, 1]), long: 0.37 };
-const C = {
+export const HEAD_AT = [HY, HZ];
+const PAINT = {
   crown: tone('#e6c14f'), white: tone('#f1ecdd'), straw: tone('#e3cf95'), brown: tone('#63513f'), nape: tone('#5a2f1c'), face: tone('#5d4f63'), ring: tone('#b5615a'),
-  bill: tone('#b8a083'), rose: tone('#c07a58'), hook: tone('#dcb64c'), pouch: tone('#7d3a2a'), deep: tone('#47241d'), rim: tone('#b99a6c'),
+  bill: tone('#b8a083'), rose: tone('#c07a58'), hook: tone('#dcb64c'), pouch: tone('#7d3a2a'), blush: tone('#a8553a'), deep: tone('#47241d'), rim: tone('#b99a6c'),
   flight: tone('#30261f'), vane: tone('#6d5a4a'), covert: tone('#85705c'), edge: tone('#b39d86'), dark: [0.0035, 0.002, 0.002],
 };
+const C = PAINT;
 const DOWN = () => [-1, 0];
 const SKIN = () => [-2, 0];
 
@@ -46,7 +48,9 @@ const nape = (x, y) => {
 /** Punto del pico: d a lo largo, off por encima del eje. */
 const along = (d, off) => [BEAK.from[0] + BEAK.way[0] * d * BEAK.long + BEAK.way[1] * off, BEAK.from[1] + BEAK.way[1] * d * BEAK.long - BEAK.way[0] * off];
 
-function addHead(put) {
+/** tones: otros colores, para los parientes silvestres (src/world/pelican_wild.js). */
+export function addHead(put, tones) {
+  const C = { ...PAINT, ...tones };
   const field = (x0, y0, z0) => {
     const [x, y, z] = [Math.abs(x0), y0 - HY, z0 - HZ];
     let d = blend(egg(x, y, z, [0, 0.016, -0.006], [0.058, 0.056, 0.07]), egg(x, y, z, [0, -0.012, 0.036], [0.043, 0.038, 0.052]), 0.035);
@@ -57,18 +61,19 @@ function addHead(put) {
     return -blend(-d, Math.hypot(x - EYE[0] - 0.0125, y - EYE[1], z - EYE[2] - 0.0115) - 0.0185, 0.0022); // el ojo asoma entero
   };
   const near = (x, y, z) => Math.hypot(Math.abs(x) - EYE[0], y - HY - EYE[1], z - HZ - EYE[2]);
+  const paint = (x, y, z) => {
+    const [h, f] = [y - HY, z - HZ];
+    const grit = 0.5 + 0.5 * Math.sin(x * 310 + 3 * Math.sin(y * 170)) * Math.sin(z * 260 + y * 190);
+    let c = mix(C.white, C.crown, clamp(smooth(-0.03, 0.02, h + 0.014 * grit) * smooth(-0.085, -0.02, f) + 0.6 * bump(h, -0.03, 0.03) * smooth(0.0, 0.03, f), 0, 1));
+    c = mix(c, C.nape, 0.95 * smooth(-0.02, -0.055, f - 0.35 * Math.min(0, h + 0.02) + 0.008 * grit)); // nuca castaña
+    c = mix(c, C.face, 0.95 * smooth(0.05, 0.064, f + 0.1 * Math.max(0, -h) - 0.3 * Math.max(0, h - 0.02)));
+    c = mix(c, C.face, 0.8 * smooth(0.04, 0.032, near(x, y, z)));
+    return mix(c, C.ring, 0.92 * smooth(0.032, 0.029, near(x, y, z)) * (0.75 + 0.25 * grit));
+  };
   put(mold(field, [-0.085, HY - 0.15, HZ - 0.105], [0.085, HY + 0.09, HZ + 0.115], 0.0036), {
     kind: KIND.feather, ao: 1.12,
     decal: (u, v, x, y, z) => (near(x, y, z) < 0.031 || z - HZ > 0.062 - 0.35 * Math.max(0, y - HY) ? [-2, 0] : [-1, 0]),
-    tint(x, y, z) {
-      const [h, f] = [y - HY, z - HZ];
-      const grit = 0.5 + 0.5 * Math.sin(x * 310 + 3 * Math.sin(y * 170)) * Math.sin(z * 260 + y * 190);
-      let c = mix(C.white, C.crown, clamp(smooth(-0.03, 0.02, h + 0.014 * grit) * smooth(-0.085, -0.02, f) + 0.6 * bump(h, -0.03, 0.03) * smooth(0.0, 0.03, f), 0, 1));
-      c = mix(c, C.nape, 0.95 * smooth(-0.02, -0.055, f - 0.35 * Math.min(0, h + 0.02) + 0.008 * grit)); // nuca castaña
-      c = mix(c, C.face, 0.95 * smooth(0.05, 0.064, f + 0.1 * Math.max(0, -h) - 0.3 * Math.max(0, h - 0.02)));
-      c = mix(c, C.face, 0.8 * smooth(0.04, 0.032, near(x, y, z)));
-      return mix(c, C.ring, 0.92 * smooth(0.032, 0.029, near(x, y, z)) * (0.75 + 0.25 * grit));
-    },
+    tint: paint,
   }, (x, y) => nape(x, y));
 
   for (const s of [-1, 1]) {
@@ -81,9 +86,9 @@ function addHead(put) {
         const d = [(x - ex) / R, (y - ey) / R, (z - ez) / R];
         const a = Math.acos(clamp(d[0] * look[0] + d[1] * look[1] + d[2] * look[2], -1, 1));
         const fleck = 1 + 0.12 * Math.sin(Math.atan2(d[1], d[2] * look[0] - d[0] * look[2]) * 23);
-        if (a < 0.3) return [0.004, 0.004, 0.005];
+        if (a < (C.pupil ?? 0.3)) return [0.004, 0.004, 0.005];
         const iris = mix([0.72, 0.56, 0.2], [0.86, 0.8, 0.55], smooth(0.3, 0.62, a)).map((c) => c * fleck);
-        return mix(iris, [0.25, 0.1, 0.08], smooth(0.84, 0.98, a));
+        return mix(iris, C.around ?? [0.25, 0.1, 0.08], C.around ? smooth(0.7, 0.8, a) : smooth(0.84, 0.98, a));
       },
     }, `eye${k}`);
     // Anillo de piel rosada con pliegues.
@@ -103,9 +108,12 @@ function addHead(put) {
       return [ex, ey, ez].map((o, j) => o + A[j] * a + up[j] * b + look[j] * c);
     }), { kind: KIND.feather, decal: SKIN, ao: 1.1, tint: (x, y, z, u, v) => mix(tone('#c98a7c'), tone('#4a2c2c'), smooth(0.08, 0.01, v)) }, `lid${k}`);
   }
+  // Para cubrirla de plumón: su campo, su color y si ahí hay piel.
+  return { field, paint, bare: (x, y, z) => near(x, y, z) < 0.034 || z - HZ > 0.056 - 0.35 * Math.max(0, y - HY) };
 }
 
-function addBeak(put) {
+export function addBeak(put, tones) {
+  const C = { ...PAINT, ...tones };
   const kind = KIND.feather;
   // Parte de arriba: lomo, flancos y el gancho de la punta.
   put(surface(40, 80, (u, v) => {
@@ -159,7 +167,7 @@ function addBeak(put) {
     tint(x, y, z, u, v) {
       const side = Math.abs(u - 0.5) * 2;
       const vein = smooth(0.72, 0.98, Math.sin(u * 62 + 2.2 * Math.sin(v * 13)) * 0.5 + 0.5);
-      let t = mix(mix(C.pouch, tone('#a8553a'), 0.55 * smooth(0.25, 0.9, v)), C.deep, 0.42 * vein + 0.25 * smooth(0.5, 0.0, side) * smooth(0.5, 0.1, v));
+      let t = mix(mix(C.pouch, C.blush, 0.55 * smooth(0.25, 0.9, v)), C.deep, 0.42 * vein + 0.25 * smooth(0.5, 0.0, side) * smooth(0.5, 0.1, v));
       t = mix(t, C.face, 0.7 * smooth(0.12, 0, v));
       return mix(t, C.rim, 0.75 * smooth(0.84, 0.98, side));
     },

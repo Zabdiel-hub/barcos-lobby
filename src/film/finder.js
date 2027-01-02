@@ -1,6 +1,6 @@
 // El visor de las cámaras sobre la pantalla: marco, piloto de grabación, tiempo que queda y las fotos que van saliendo.
-const KEPT = 4;    // fotos que se ven a la vez
-const SIZE = [336, 224];
+const KEPT = 3;    // fotos que se ven a la vez
+const SIZE = [720, 480];
 
 export function createFinder(source) {
   const make = (className, parent) => {
@@ -48,10 +48,12 @@ export function createFinder(source) {
     /** Hace la foto: copia lo que se acaba de dibujar. Llamar justo después de dibujar. */
     snap() {
       const print = Object.assign(document.createElement('canvas'), { width: SIZE[0], height: SIZE[1] });
+      const ink = print.getContext('2d');
+      ink.imageSmoothingQuality = 'high';
       const ratio = SIZE[0] / SIZE[1];
       const w = Math.min(source.width * 0.7, source.height * 0.7 * ratio);
       const h = w / ratio;
-      print.getContext('2d').drawImage(source, (source.width - w) / 2, (source.height - h) / 2, w, h, 0, 0, ...SIZE);
+      ink.drawImage(source, (source.width - w) / 2, (source.height - h) / 2, w, h, 0, 0, ...SIZE);
       prints.append(print);
       if (prints.children.length > KEPT) prints.firstChild.remove();
       flash.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 170 });

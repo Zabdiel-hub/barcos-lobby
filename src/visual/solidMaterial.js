@@ -7,7 +7,7 @@ import { COMMON_GLSL, color } from './shared.js';
 
 export const KIND = { paint: 0, wood: 1, cloth: 2, rope: 3, plastic: 4, skin: 5, shirt: 6, cork: 7, gloss: 8, fish: 9, metal: 10, hide: 11,
   // Solo con TOWN: los objetos del mapa.
-  zinc: 12, window: 13, concrete: 14, asphalt: 15, lamp: 16, model: 17, board: 18,
+  zinc: 12, window: 13, concrete: 14, asphalt: 15, lamp: 16, model: 17, board: 18, rock: 20, // la roca lleva en aDecal: guano, musgo
   feather: 19 }; // solo con BIRD: el pelícano
 
 /** Qué dibuja la pasada actual: 0 = todo, 1 = reflejo (sobre el agua), 2 = parte sumergida. */
@@ -567,7 +567,33 @@ void main() {
     albedo = mix(albedo, albedo * vec3(0.5, 0.44, 0.36), ramp(0.5, 0.8, drip) * 0.6);
     height = mid.b * 0.003 * detail;
     rough = 0.9;
+  } else if (kind == ${KIND.rock}) {
+    // Roca de la costa: capas, grietas, líquenes, musgo arriba, guano que chorrea y percebes junto al agua.
+    vec2 side = vec2(q.x + q.z * 0.6, q.y * 2.2 + q.z * 0.5);
+    vec4 big = texture(uNoise, side * 1.1);
+    vec4 fine = texture(uNoise, side * 4.3 + 0.37);
+    vec4 dust = texture(uNoise, vec2(q.x - q.z * 0.7, q.z + q.y * 1.7) * 9.0);
+    float cleft = ramp(0.035, 0.0, abs(big.r - 0.5)) * 0.8 + ramp(0.05, 0.0, abs(fine.g - 0.47)) * 0.6;
+    albedo *= (0.55 + 0.6 * big.b + 0.35 * fine.r) * (0.78 + 0.44 * dust.b);
+    albedo = mix(albedo, albedo * vec3(1.25, 0.98, 0.72), ramp(0.5, 0.7, fine.b) * 0.5); // óxido
+    float lichen = ramp(0.6, 0.66, texture(uNoise, q.xz * 3.1 + q.y * 2.0).b * 0.7 + dust.g * 0.3);
+    albedo = mix(albedo, vec3(0.3, 0.32, 0.22) * (0.7 + 0.5 * dust.r), lichen * 0.6);
+    float moss = ramp(0.45, 0.62, vDecal.y * 0.75 + (fine.g - 0.5) * 0.9 + (dust.b - 0.5) * 0.3);
+    albedo = mix(albedo, mix(vec3(0.045, 0.065, 0.018), vec3(0.12, 0.15, 0.04), dust.g), moss);
+    float drip = texture(uNoise, vec2((q.x + q.z) * 3.3, q.y * 0.5)).a * 0.6 + fine.r * 0.25 + dust.r * 0.15;
+    float guano = ramp(0.36, 0.5, vDecal.x * 0.62 + (drip - 0.5) * 0.75) * (1.0 - 0.6 * moss);
+    albedo = mix(albedo, vec3(0.56, 0.54, 0.47) * (0.72 + 0.4 * dust.b), guano * 0.85);
+    vec2 cellAt = vec2(q.x + q.z, q.y * 1.5 + q.x * 0.3) * 62.0 + (fine.rg - 0.5) * 2.0;
+    vec2 shell = fract(cellAt) - 0.5;
+    float own = fract(sin(dot(floor(cellAt), vec2(12.99, 78.23))) * 437.58);
+    float barnacle = ramp(0.42, 0.3, length(shell)) * step(0.45, own) * ramp(0.075, 0.03, vWorld.y + 0.03 * (fine.b - 0.5)) * ramp(0.006, 0.002, pixel);
+    albedo = mix(albedo, vec3(0.36, 0.34, 0.29) * (0.55 + 1.1 * ramp(0.05, 0.16, length(shell))), barnacle * 0.85);
+    cleft *= 1.0 - 0.7 * max(guano, moss);
+    albedo *= 1.0 - 0.6 * min(cleft, 1.0);
+    height = (big.b * 0.02 + fine.r * 0.007 - min(cleft, 1.0) * 0.006 + guano * 0.0012 + barnacle * 0.002) + (dust.b * 0.0016 + moss * dust.g * 0.003) * ramp(0.006, 0.0015, pixel);
+    rough = mix(0.82 + 0.1 * dust.r, 0.62, guano);
   } else if (kind == ${KIND.asphalt}) {
+
     albedo *= 0.75 + 0.35 * broad.r + 0.3 * (mid.b - 0.5);
     float worn = 0.35 + 0.65 * ramp(0.3, 0.5, broad.g);
     float across = abs(vDecal.x);
@@ -674,7 +700,7 @@ void main() {
   lit += albedo * SUN_COLOR * caustic * max(0.35 - n.y, 0.0) * ramp(0.8, 0.0, vWorld.y) * ao * 0.19;
   #endif
 
-  #ifdef TALKER
+  #if defined(TALKER) && !defined(OUTDOOR)
     // Relleno frío desde la derecha, y la luz que se cuela por la piel en el borde de las sombras.
     const vec3 FILL = vec3(0.77, 0.12, 0.63);
     lit += albedo * vec3(0.30, 0.40, 0.52) * 0.62 * clamp((dot(n, FILL) + 0.25) / 1.25, 0.0, 1.0) * ao;
@@ -704,7 +730,7 @@ void main() {
   #if defined(TACKLE) && defined(STUDIO)
     around = vec3(0.86, 0.95, 1.0) * mix(0.05, 0.95, ramp(-0.15, 0.55, r.y + 0.25 * r.x)); // paredes oscuras, techo claro
   #endif
-  #ifdef TALKER
+  #if defined(TALKER) && !defined(OUTDOOR)
     // Dos ventanas de luz reflejadas: nítidas en cristal y cuero, difusas en lo mate.
     float blur = 0.03 + rough * 0.3;
     float panel = 1.7 * ramp(0.9 - blur, 0.9 + blur * 0.35, dot(r, normalize(vec3(-0.5, 0.6, 0.62)))) + 0.75 * ramp(0.93 - blur, 0.93 + blur * 0.3, dot(r, normalize(vec3(0.86, 0.25, 0.45))));

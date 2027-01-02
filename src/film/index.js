@@ -341,15 +341,15 @@ export function createFilmCrew({ view, camera, canvas, map, world, boat, previou
       const c = Math.cos(swing);
       const n = Math.sin(swing);
       const back = [-dir[0] * c + dir[1] * n, -dir[1] * c - dir[0] * n];
-      return [[p.x + back[0] * far, p.y + y, p.z + back[1] * far], [p.x, p.y + 0.2, p.z]];
+      return { eye: [p.x + back[0] * far, p.y + y, p.z + back[1] * far], at: [p.x, p.y + 0.24, p.z], bird: i };
     };
     return [
       { from: 0, shot: () => [at(-1.9, 0.9, 0.95), at(0.6, 0.15, 0.4)] },                     // los dos se colocan
       { from: 9, shot: () => [at(0.95, 1.25, 0.62), at(0, 0.68, 0.6)] },                       // Óscar graba en la proa
-      { from: 15, look: 'video', shot: bird(0, 1.5, 0.34, 0.25) },                             // lo que ve la cámara de video
+      { from: 15, look: 'video', shot: bird(0, 0.95, 0.36, -0.45), act: 'look' }, // lo que ve la cámara de video
       { from: 22, shot: () => [at(1.0, -0.42, 0.44), at(0, -0.12, 0.38)] },                    // Lucía, desde fuera de la borda
-      { from: 27, look: 'photo', shot: bird(3, 1.05, 0.28, 0.8) },                             // y sus fotos
-      { from: 33, look: 'photo', shot: bird(2, 1.3, 0.36, 0.35) },
+      { from: 27, look: 'photo', shot: bird(3, 0.82, 0.3, 0.8), act: 'preen' }, // y sus fotos
+      { from: 33, look: 'photo', shot: bird(2, 0.88, 0.34, 0.35), act: 'stretch' },
       { from: 39, shot: () => [at(-1.25, 1.25, 0.78), at(1.5, 0.05, 0.42)] },                   // por encima del hombro, con la isla al fondo
       { from: 45, look: 'video', shot: () => [[island[0] - dir[0] * 3.1, 0.85, island[1] - dir[1] * 3.1], [island[0], 0.3, island[1]]] },
       { from: 51, shot: () => [at(0.85, 0.5, 0.6), at(0, 0.3, 0.46)], then: () => { // miran cómo quedaron y se sientan
@@ -409,7 +409,17 @@ export function createFilmCrew({ view, camera, canvas, map, world, boat, previou
     const t = SHOOT - left;
     if (shots.length && t >= shots[0].from) {
       seen = shots.shift();
-      const [eye, at] = seen.shot();
+      const shot = seen.shot();
+      const [eye, at] = shot.eye ? [shot.eye, shot.at] : shot;
+      if (shot.eye) {
+        // Retrato: sombra fina alrededor del ave y el fondo suave, como con un teleobjetivo.
+        world.askBird(shot.bird, seen.act, 4);
+        view.focusShadow({ x: at[0], y: at[1], z: at[2], radius: 0.6, size: 1024 });
+        view.focusLens(Math.hypot(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]));
+      } else {
+        view.focusShadow(seen.look ? { x: island[0], y: 0.35, z: island[1], radius: 1.1, size: 1024 } : null);
+        view.focusLens(null);
+      }
       rig.frame(eye, at, t > 0.5); // el primer plano llega suave; los demás, de corte
       finder.look(seen.look);
       click = seen.look === 'photo' ? 1.1 : 1.6;
@@ -425,6 +435,8 @@ export function createFilmCrew({ view, camera, canvas, map, world, boat, previou
     finder.time(left);
     if (left > 0) return;
     finder.close();
+    view.focusShadow(null);
+    view.focusLens(null);
     trip.shot();
     sound.award();
     finish();

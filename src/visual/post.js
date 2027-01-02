@@ -135,7 +135,37 @@ void main() {
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
 }`;
 
+// El objetivo de las cámaras: nítido a la distancia de enfoque y cada vez más suave delante y detrás.
+const lensShader = /* glsl */ `
+varying vec2 vUv;
+uniform sampler2D uImage;
+uniform vec2 uTexel;
+uniform vec3 uLens; // distancia enfocada, apertura y radio máximo en px
+${DEPTH_GLSL}
+float blur(float d) { return min(max(abs(1.0 - uLens.x / d) - 0.12, 0.0) * uLens.y, 1.0) * uLens.z; }
+void main() {
+  float here = viewDepth(textureLod(uDepth, vUv, 0.0).r);
+  float own = blur(here);
+  vec3 c = textureLod(uImage, vUv, 0.0).rgb;
+  vec3 sum = c * c;
+  float total = 1.0;
+  for (int i = 0; i < 36; i++) {
+    float r = sqrt((float(i) + 0.5) / 36.0) * uLens.z;
+    float a = float(i) * 2.399963;
+    vec2 uv = vUv + vec2(cos(a), sin(a)) * r * uTexel;
+    float d = viewDepth(textureLod(uDepth, uv, 0.0).r);
+    float size = blur(d);
+    if (d > here) size = min(size, own); // lo de atrás no mancha lo que está enfocado
+    float w = clamp(size - r + 1.0, 0.0, 1.0);
+    vec3 s = textureLod(uImage, uv, 0.0).rgb;
+    sum += s * s * w;
+    total += w;
+  }
+  gl_FragColor = vec4(sqrt(sum / total), 1.0);
+}`;
+
 const finishShader = /* glsl */ `
+
 ${RAMP_GLSL}
 varying vec2 vUv;
 uniform sampler2D uImage;
@@ -192,9 +222,17 @@ export function createPost(renderer, shared) {
   const finish = createPass(finishShader, {
     uImage: { value: mixedTarget.texture }, uTexel: { value: new THREE.Vector2() },
   });
+  const lensTarget = createTarget();
+  const lens = createPass(lensShader, { ...depthUniforms, uImage: { value: mixedTarget.texture }, uTexel: finish.uniforms.uTexel, uLens: { value: new THREE.Vector3() } });
+  let focus = null;
   let quality = null;
 
   return {
+    /** Enfoca a una distancia, o null para verlo todo nítido. */
+    setFocus(distance) {
+      focus = distance;
+      if (!focus) lensTarget.setSize(1, 1);
+    },
     setQuality(q) {
       quality = q;
       sceneTarget?.depthTexture.dispose();
@@ -232,6 +270,7 @@ export function createPost(renderer, shared) {
     compile() {
       if (quality.aoSamples) compilePass(renderer, atmosphere, airTarget);
       compilePass(renderer, combine, mixedTarget);
+      compilePass(renderer, lens, lensTarget);
       compilePass(renderer, finish, null);
     },
 
@@ -246,7 +285,15 @@ export function createPost(renderer, shared) {
       if (quality.aoSamples) runPass(renderer, atmosphere, airTarget);
       runPass(renderer, combine, mixedTarget);
       overlay(sceneTarget.depthTexture);
+      if (focus) {
+        const { width, height } = mixedTarget;
+        lensTarget.setSize(width, height);
+        lens.uniforms.uLens.value.set(focus, 1.5, height * 0.011);
+        runPass(renderer, lens, lensTarget);
+      }
+      finish.uniforms.uImage.value = (focus ? lensTarget : mixedTarget).texture;
       runPass(renderer, finish, null);
+
     },
   };
 }

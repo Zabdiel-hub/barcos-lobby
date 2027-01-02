@@ -243,7 +243,7 @@ body:has(#talkbox:not([hidden])) :is(#help, #touch) { visibility: hidden; }
 @keyframes rec { to { opacity: .15; } }
 #finder .flash { position: absolute; inset: 0; background: #05090c; opacity: 0; }
 #finder .prints { position: absolute; right: calc(18px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; }
-#finder .prints canvas { width: min(168px, 27vw); margin-left: -34px; border: 6px solid #fbf8ef; border-bottom-width: 18px; box-shadow: 0 4px 14px rgb(0 0 0 / .45); animation: print .5s ease-out; }
+#finder .prints canvas { width: min(200px, 27vw, 34vh); margin-left: -34px; border: 6px solid #fbf8ef; border-bottom-width: 18px; box-shadow: 0 4px 14px rgb(0 0 0 / .45); animation: print .5s ease-out; }
 #finder .prints canvas:nth-child(odd) { rotate: -4deg; }
 #finder .prints canvas:nth-child(even) { rotate: 3deg; }
 @keyframes print { from { opacity: 0; transform: translateY(-60px) scale(1.5); } }

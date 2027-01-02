@@ -9,8 +9,12 @@ import { BUOY } from '../buoys/job.js';
 import { createPlane } from '../chart/plane.js';
 import { createArea } from './area.js';
 import { createBirds } from './birds.js';
+import { createColony } from './colony.js';
 import { createCanopyTexture } from './canopy.js';
 import { createFoliage, plantTrees } from './foliage.js';
+import { createGarden } from './garden.js';
+import { rehearse } from './rehearse.js';
+import { buildRocks } from './rocks.js';
 import { createForest } from './forest.js';
 import { propRegistry as catalogue } from './golfito_props.js';
 import { createHabitat } from './habitat.js';
@@ -141,7 +145,9 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
     ...rules.props.filter((p) => p.type.startsWith('pier')).flatMap((p) => p.path.map((q) => [...relief.toWorld(q), 1.6])),
   ];
   const keep = (x, z) => clear.every(([cx, cz, r]) => Math.hypot(x - cx, z - cz) > r);
-  const trees = plantTrees(relief, keep);
+  const perches = rules.props.flatMap((p) => p.perches ?? []);
+  const trees = plantTrees(relief, keep) // las matas no se meten entre los pelícanos
+    .filter((t) => !t.landmark || t.kind === 'broad' || perches.every((p) => Math.hypot(t.x - p.x, t.z - p.z) > 0.25 + 0.5 * t.size));
   // ¿A qué lado de la barrera queda cada árbol?
   for (const exp of map.expansions) {
     if (!exp.gate) continue;
@@ -152,17 +158,22 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
   }
   const foliage = createFoliage(trees, shared, canopy);
   root.add(foliage.group);
+  const garden = createGarden(relief, shared, canopy, rules.props.filter((p) => p.rocks && relief.groves.length).map((p) => ({ grove: relief.groves[0], rocks: p.rocks, expansion: p.expansion })));
+  root.add(garden.group);
   const forest = createForest(relief, shared, terrain.tiles, (x, z) => clear.every(([cx, cz]) => Math.hypot(x - cx, z - cz) > 1.25));
   root.add(forest.group, createMist(relief, shared));
 
   const uniforms = { uAbsorption: absorption };
   const fixed = createSolidMaterial(shared, { defines: { TOWN: '' }, uniforms: { ...uniforms, uMap: { value: null } } });
+  const shaded = createSolidMaterial(shared, { defines: { TOWN: '', SHADED: '', TALKER: '', OUTDOOR: '' }, uniforms: { ...uniforms, uMap: { value: null } } }); // recibe la sombra de los animales
   const floating = createSolidMaterial(shared, { defines: { TOWN: '', FLOATING: '' }, uniforms: { ...uniforms, uMap: { value: null } } });
+  const ledge = rules.props.find((p) => p.rocks);
+  if (ledge) root.add(rehearse(new THREE.Mesh(buildRocks(ledge.rocks.slice(0, 1), false), shaded)));
   const pieces = [];
   const matrix = new THREE.Matrix4();
   for (const prop of rules.props) {
     for (const piece of prop.pieces) {
-      const material = prop.floating ? floating : fixed;
+      const material = prop.floating ? floating : piece.shaded ? shaded : fixed;
       const mesh = prop.floating ? new THREE.InstancedMesh(new THREE.BufferGeometry(), material, 1) : new THREE.Mesh(new THREE.BufferGeometry(), material);
       if (prop.floating) {
         const { x, z, turn } = prop.floating;
@@ -237,12 +248,15 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
       return { x, z, radius: 6, height: 5, count: 9, expansion: p.expansion };
     }),
     { x: 0, z: -8, radius: 9, height: 6.5, count: 6, expansion: map.expansions[0].id },
-  ], rules.props.flatMap((p) => (p.perches ?? []).map((b) => ({ ...b, expansion: p.expansion }))));
-  root.add(birds.group);
+  ]);
+  const colony = createColony(shared, absorption, rules.props.flatMap((p) => (p.perches ?? []).map((b) => ({ ...b, expansion: p.expansion }))));
+  root.add(birds.group, colony.group);
 
   function refresh() {
     for (const f of fences) f.group.visible = !f.id || !rules.isOpen(f.id);
     birds.show(rules.isOpen);
+    colony.show(rules.isOpen);
+    garden.show(rules.isOpen);
     dirty = true;
   }
   let dirty = true;
@@ -254,6 +268,7 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
   function detail(x, z, all) {
     terrain.update(x, z, reach.terrain, all);
     birds.update(x, z);
+    colony.near(x, z);
     forest.update(x, z, reach.forest, all);
     foliage.update(x, z, reach.trees, seen, dirty);
     let built = false;
@@ -287,8 +302,9 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
   // Nada de esto cambia de sitio (las olas y el vuelo van en los shaders): no hace falta recalcularlo.
   root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
 
+
   return {
-    ...rules, root, relief, terrain, foliage, bay: createBayTexture(relief),
+    ...rules, root, relief, terrain, foliage, colony, bay: createBayTexture(relief),
     setQuality({ worldReach }) {
       reach = worldReach;
       dirty = true;
@@ -298,6 +314,13 @@ export function buildGolfitoWorld(scene, map, propRegistry = catalogue, options 
       refresh();
     },
     detail,
+    /** Un gesto de un pelícano de la isla: ask(cuál, gesto, s). */
+    askBird: colony.ask,
+    /** Con la cámara ya colocada: qué árboles y plantas se ven, y con cuánto detalle. */
+    aim(camera) {
+      foliage.aim(camera);
+      garden.aim(camera);
+    },
     /** idle: en el menú se adelantan las mallas lejanas, una por fotograma, para que luego no den tirones. */
     update(pose, idle) {
       detail(pose.x, pose.z, false);
