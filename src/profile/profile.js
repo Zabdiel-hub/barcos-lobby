@@ -11,7 +11,7 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 /** storage: como localStorage. Si no se puede usar, el perfil dura lo que la partida. */
 export function createProfile(storage) {
-  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0, unit: UNIT }, mission: {}, guest: {}, job: {}, wins: 0, captain: captainId(), skins: [], skin: null, rods: [], rod: null };
+  const data = { species: {}, wild: {}, wallet: { coins: 0, earned: 0, fuel: TANK, bonus: 0, unit: UNIT }, mission: {}, guest: {}, job: {}, film: {}, wins: 0, captain: captainId(), skins: [], skin: null, rods: [], rod: null };
   try {
     const saved = JSON.parse(storage.getItem(KEY));
     // Se copia dato a dato: un guardado estropeado o antiguo no debe impedir jugar.
@@ -34,6 +34,7 @@ export function createProfile(storage) {
     if (data.rods.includes(saved?.rod)) data.rod = saved.rod;
     data.wins = Math.floor(count(saved?.wins));
     if (saved?.job) data.job = { step: String(saved.job.step) };
+    if (saved?.film) data.film = { step: String(saved.film.step) };
     if (guest) data.guest = { step: String(guest.step) };
   } catch { /* sin guardado previo */ }
 
@@ -149,6 +150,8 @@ export function createProfile(storage) {
     guest: data.guest,
     /** Misión de la boya: src/buoys/job.js. */
     job: data.job,
+    /** Misión de los camarógrafos: src/film/trip.js. */
+    film: data.film,
     save,
     /** Memoria de los animales salvajes: noches que faltan para la próxima visita. */
     wild: {

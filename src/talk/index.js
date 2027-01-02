@@ -2,7 +2,7 @@
 import { createActor } from './actor.js';
 import { unpack } from './pack.js';
 
-/** Modelos esculpidos en otro hilo, de uno en uno: { id: promesa }. Si no hay hilos, se hace aquí. */
+/** Mallas empaquetadas esculpidas en otro hilo, de uno en uno: { id: promesa }. Si no hay hilos, se hace aquí. */
 export function loadModels(ids) {
   const ready = Object.fromEntries(ids.map((id) => [id, Promise.withResolvers?.() ?? later()]));
   const here = async () => {

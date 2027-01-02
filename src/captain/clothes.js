@@ -47,7 +47,7 @@ export function addShirt(put, L, slim, coarse) {
   const field = (x0, y, z) => {
     const x = Math.abs(x0);
     let d = blend(torso(x0, y, z), limb(x, y, z, [0.05, 1.468, -0.022, 0.026], [0.15, 1.424, -0.014, 0.0365 - 0.009 * slim]), 0.03);
-    d = blend(d, arms(x, y, z), 0.026);
+    d = blend(d, arms(x, y, z), 0.003 + 0.023 * smooth(1.18, 1.3, y)); // más abajo la manga no se pega a la cintura
     if (z > 0) {
       d -= 0.0024 * smooth(0.0165, 0.0145, Math.abs(x0 - 0.002)) * smooth(1.44, 1.4, y); // tapeta de los botones
       d = carve(d, Math.max(x - V(y), 1.343 - y, -0.007 - trunkGap(x0, y, z)), 0.003);

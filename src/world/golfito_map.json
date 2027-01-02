@@ -51,6 +51,8 @@
         { "id": "puerto_acceso", "type": "pier", "path": [[-290, -1890], [-225, -1800]], "width": 6, "style": "concrete" },
         { "id": "ferry_01", "type": "cargo_ferry", "pos": [-40, -1590], "rot_y": 1.147 },
         { "id": "marina_bahia", "type": "pier", "path": [[-590, -1982], [-705, -1760]], "width": 3, "berths": 5 },
+        { "id": "paso_camarografos", "type": "pier", "path": [[-705, -1760], [-759, -1738]], "width": 2.6 },
+        { "id": "muelle_camarografos", "type": "pier", "path": [[-759, -1744], [-762, -1640]], "width": 2.6 },
         { "id": "dock_marina_01", "type": "pier", "path": [[-368, -1880], [-355, -1720]], "width": 2.6 },
         { "id": "samoa", "type": "pier", "path": [[665, -1000], [540, -960]], "width": 2.6, "berths": 2 },
         { "id": "bote_zancudo", "type": "pier", "path": [[885, -840], [770, -760]], "width": 2.6 },

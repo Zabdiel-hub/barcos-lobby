@@ -22,6 +22,7 @@ import { createTogether } from './together/index.js';
 import { createPelican } from './pelican/index.js';
 import { createBuoyCrew } from './buoys/index.js';
 import { createBiologist } from './biologist/index.js';
+import { createFilmCrew } from './film/index.js';
 import { createLogbook } from './profile/logbook.js';
 import { createProfile } from './profile/profile.js';
 import { createTrialStorage } from './profile/trial.js';
@@ -93,6 +94,7 @@ let canPack = () => false; // hasta que la partida está lista
 let pelican = null;
 let party = null; // multijugador
 let crew = null;  // equipo de las boyas: la primera misión
+let film = null;  // los camarógrafos
 let tutorial = null;
 
 /** Apunta el pez en el perfil, lo cobra y devuelve las líneas que se añaden a su ficha. */
@@ -132,6 +134,13 @@ function openExpansions(tell) {
     if (tell) news = `Zona nueva abierta\n${exp.name}`;
   }
 }
+/** La misión de los camarógrafos pasa por la isla: su zona se abre aunque falten especies. */
+function openIsland(tell = true) {
+  const exp = world.expansions.find((e) => e.landmarks.some((l) => l.id === 'isla_pelicano'));
+  if (world.isOpen(exp.id)) return;
+  world.setExpansionUnlocked(exp.id, true);
+  if (tell) news = `Zona nueva abierta\n${exp.name}`;
+}
 let news = '';
 const start = { x: 0, z: 0 };
 
@@ -150,7 +159,7 @@ let view = null;
 let fishing = null;
 const input = createInput({
   onReset() {
-    if (party?.racing || crew?.anchored) return; // en carrera no se vuelve de golpe a la salida
+    if (party?.racing || crew?.anchored || film?.anchored) return; // en carrera no se vuelve de golpe a la salida
     Object.assign(boat, createBoat(), start);
     Object.assign(previous, boat);
     fishing?.cancel(); // aún cargando: no hay pesca que cancelar
@@ -189,6 +198,7 @@ async function run() {
   if (golfito) {
     world = Object.assign(view.world, { expansions: golfito.map.expansions });
     openExpansions(false);
+    if (!['offer', undefined].includes(profile.film.step)) openIsland(false);
     rig.ground = world.ground;
     rig.blocked = world.area.blocked;
     await stage('la costa');
@@ -277,22 +287,31 @@ async function run() {
   }
   if (world) {
     if (query.has('mision')) Object.assign(profile.job, { step: 'offer' }); // ?mision: la primera misión desde el principio
+    if (query.get('mision') === 'fotos') { // ?mision=fotos: la de los camarógrafos, con las otras ya hechas
+      for (const other of [profile.job, profile.guest]) other.step = 'done';
+      profile.film.step = 'offer';
+    }
     const calm = () => !party?.racing && !menu.open && !logbook.open && !chart?.isOpen && !party?.isOpen && !rig.firstPerson;
     crew = createBuoyCrew({
       view, camera: rig.camera, map: golfito.map, world, boat, previous, profile, sound, pelican, rig,
       chart: () => chart,
-      canTalk: () => calm() && !biologist?.anchored,
+      canTalk: () => calm() && !biologist?.anchored && !film?.anchored,
     });
     biologist = createBiologist({
       view, camera: rig.camera, map: golfito.map, world, profile, sound, pelican, wildlife,
-      canTalk: () => !crew.anchored && !party?.racing && !menu.open && !logbook.open && !chart?.isOpen && !rig.firstPerson,
+      canTalk: () => !crew.anchored && !film?.anchored && !party?.racing && !menu.open && !logbook.open && !chart?.isOpen && !rig.firstPerson,
       announce: fishing.announce, rig,
+    });
+    film = createFilmCrew({
+      view, camera: rig.camera, canvas, map: golfito.map, world, boat, previous, profile, sound, pelican, rig, openIsland,
+      chart: () => chart,
+      canTalk: () => calm() && !crew.anchored && !biologist.anchored && !party?.together.running,
     });
     chart = createChart({
       ...chartPlace(), world, boat, storage,
       map: golfito.map,
       others: () => party?.others ?? [],
-      trail: () => crew.trailing,
+      trail: () => crew.trailing || film.trailing,
       canOpen: () => !menu.open && !logbook.open && !pelican.isOpen && !party?.isOpen,
     });
   }
@@ -445,7 +464,7 @@ async function run() {
       if (together.running) together.step(control, lobby, FIXED_DT); else stepBoat(boat, control, lobby, FIXED_DT);
       party.push(boat); // antes que la orilla: nadie acaba empujado a tierra
       area.collide(boat, FIXED_DT);
-      if (!crew?.anchored) sailed += Math.hypot(boat.x - previous.x, boat.z - previous.z);
+      if (!crew?.anchored && !film?.anchored) sailed += Math.hypot(boat.x - previous.x, boat.z - previous.z);
       accumulator -= FIXED_DT;
     }
     return sailed;
@@ -505,7 +524,7 @@ async function run() {
     const covered = menu.open || logbook.open || pelican.isOpen || party.isOpen;
     touch.merge(input, intent);
     if (together.running) together.before(dt, covered ? null : intent, !covered);
-    const control = together.running ? (covered ? IDLE : intent) : crew?.anchored || biologist?.anchored || party.held ? HELD : covered ? IDLE : pelican.drive(fishing.control(intent));
+    const control = together.running ? (covered ? IDLE : intent) : crew?.anchored || film?.anchored || biologist?.anchored || party.held ? HELD : covered ? IDLE : pelican.drive(fishing.control(intent));
 
     const sailed = sail(control, dt);
 
@@ -533,6 +552,7 @@ async function run() {
     crew?.update(dt, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson });
     if (!menu.open) tutorial?.update(dt);
     biologist?.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson, absent: together.running });
+    film?.update(dt, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson, absent: together.running });
     pelican.update(dt, pose, { playing: !menu.open && !logbook.open, firstPerson: rig.firstPerson || rig.blend > 0.25 });
     sound.ambience(forwardSpeed(boat), view.raining, wildlife.menace);
     // iOS puede parar la gráfica sin avisar: se seguiría «dibujando» sobre una pantalla vacía.

@@ -69,6 +69,8 @@ Tras unos segundos pica una de las 18 especies, cada una con su talla, peso, fue
 
 **Misión del biólogo:** Don Pelícano avisa de que Martín, un biólogo marino, busca bote en el punto (4.3, 5.3). Ningún destino sale marcado en el mapa: se dan como pares ordenados y hay que encontrarlos con los ejes; en el agua, un círculo verde que solo se ve de cerca indica que se llegó. Arrímate al muelle, para y te habla. Se sube, viaja sentado contigo y en (2, 5) se pone el neopreno y la máscara, se tira al agua y vuelve en un minuto, mientras pasa una ballena. Al subir paga ₡21 000; después se baja en (4.3, 5.3). Los puntos se cambian en `src/biologist/trip.js`. Las misiones de la batería y del biólogo se hacen una sola vez, y solo en el modo individual. Si cierras el juego a mitad del buceo, el buceo empieza de nuevo.
 
+**Misión de los camarógrafos:** Óscar y Lucía esperan en el muelle del punto (2.68, 6.42) y quieren ir al (5.6, 2.35), junto a la isla Pelícano. Antes de subir dan los datos del precio: ₡1000 de traslado por km, ₡700 el litro y 0.8 litros por km. Con la distancia redondeada a un decimal son 5 km de ida, 10 en total: ₡15 600; también vale sin redondear. En el punto toman fotos desde el bote durante un minuto, siempre con luz de mañana. Pagan al volver al muelle. Aceptarla abre la zona de la isla, aunque falten especies. Sale una sola vez. Los datos están en `src/film/trip.js`.
+
 **Botones de arriba:** pelícano, mapa, logros, música (M), calidad y pantalla completa.
 
 **Logros:** cada especie nueva es un logro. El icono del trofeo enseña las 18 con tu récord de peso y talla. El perfil se guarda en el navegador (`localStorage`): no pasa de un aparato a otro.
@@ -225,6 +227,13 @@ index.js              Los esculpe en otro hilo (worker.js) mientras se mira el i
 pelican.js, martin.js Cuerpo y ropa de cada uno (clothes.js, rig.js)
 actor.js              Respira, parpadea, gesticula y mueve la boca con el texto
 pack.js               Malla compacta para la gráfica
+
+Los camarógrafos (src/film/)
+trip.js               Datos, cuenta y pasos; sin gráficos
+index.js              Encuentro, precio, viaje, escena de las fotos y pago
+gear.js               Las dos cámaras, sus correas y su balanceo
+finder.js             Visor, tiempo y fotos sobre la pantalla
+(sus cuerpos: src/captain/body.js y kit.js; se esculpen en un hilo aparte con src/talk/worker.js)
 
 El biólogo (src/biologist/)
 body.js               Su malla con huesos: ropa de turista y traje de buceo

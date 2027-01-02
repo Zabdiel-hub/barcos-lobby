@@ -155,6 +155,11 @@ export function createEffects(audio, out) {
       tone.start(t);
       tone.stop(t + 0.12);
     },
+    /** Obturador de una cámara: el espejo sube y baja. */
+    shutter() {
+      burst({ from: 3200, to: 1500, q: 1.2, volume: 0.09, attack: 0.001, length: 0.03 });
+      burst({ from: 1900, to: 800, q: 1.4, volume: 0.07, attack: 0.001, length: 0.045, delay: 0.07 });
+    },
     /** Monedas que caen en la mano. */
     coins: () => [0, 0.07, 0.17].forEach((delay, i) => chime(1318 * [1, 1.26, 1.12][i], 0.022, delay)),
     tick: (volume, pitch) => burst({ from: pitch, to: pitch * 0.75, q: 2.5, volume, attack: 0.001, length: 0.02 }),
@@ -235,6 +240,7 @@ export function createSound(button) {
     award: () => effects?.award(),
     voice: (kind) => effects?.voice(kind),
     coins: () => effects?.coins(),
+    shutter: () => effects?.shutter(),
     whaleBlow: (strength) => effects?.whaleBlow(strength),
     whaleBreach: (strength) => effects?.whaleBreach(strength),
     predator: (croc) => effects?.predator(croc),

@@ -1,17 +1,16 @@
 // Detalle justo de los seres vivos: de lejos no se envían a la gráfica triángulos más pequeños que un píxel,
 // y lo que queda fuera de la vista no se dibuja. La malla es la misma: solo cambia qué vértices se unen.
 import * as THREE from '../three.js';
-import { thin } from './lean.js';
+import { LEVELS as CELLS, leanOf } from './lean.js';
 import { CASTERS, DRY, addOutline } from './living.js';
 
-const CELLS = [0.006, 0.012, 0.024, 0.048]; // m entre vértices en cada nivel, en medidas de la malla
 const FINE = 0.6;       // px que puede moverse un vértice sin que se note
 const ECHO = 3;         // nivel para la sombra y el reflejo, que van a baja resolución
 const SPECK = 2;        // px de alto por debajo de los que no se dibuja
 const reduced = new WeakMap(); // geometría -> [entera, nivel 1, ...]
 
 function levels(geometry) {
-  if (!reduced.has(geometry)) reduced.set(geometry, [geometry, ...CELLS.map((cell) => thin(geometry, cell))]);
+  if (!reduced.has(geometry)) reduced.set(geometry, [geometry, ...CELLS.map((cell) => leanOf(geometry, cell))]);
   return reduced.get(geometry);
 }
 

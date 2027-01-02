@@ -281,10 +281,13 @@ function addHat(put, look) {
   }, only('head'));
 }
 
-/** Cabeza entera. cap: colores de la gorra; sin ellos, el sombrero de `look`. */
-export function addPortraitHead(put, look, cap, coarse) {
+/** La misma gorra con la visera atrás, para pegar el ojo al visor; algo levantada de la frente. */
+const backwards = (put) => (geometry, options, follow) => put(geometry.translate(0, -1.69, -0.006).rotateY(Math.PI).rotateX(-0.24).translate(0, 1.69, 0.006), options, follow);
+
+/** Cabeza entera. cap: colores de la gorra (back: con la visera atrás); sin ellos, el sombrero de `look`. */
+export function addPortraitHead(put, look, cap, coarse, back = false) {
   const f = look.f > 0 ? 1 : 0;
   addFace(put, look, f, coarse);
   if (f) addLongHair(put, look); else addShortHair(put, look);
-  if (f) addHat(put, look); else addCap(put, cap);
+  if (f) addHat(put, look); else addCap(back ? backwards(put) : put, cap);
 }

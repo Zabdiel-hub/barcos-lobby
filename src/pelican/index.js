@@ -43,7 +43,8 @@ export function createPelican({ elements, view, camera, profile, world, places, 
   const goal = purse.querySelector('.goal');
   let free = false; // en una sala o en el tutorial: sin gasolina ni misiones
   const guests = []; // la boya, el biólogo: sus misiones van antes que los retos
-  const caller = () => (free ? undefined : guests.find((g) => g.calling)); // las misiones son del modo individual
+  const clash = (guest) => guest.calling && guests.some((g) => g !== guest && g.goal && (g.solo || guest.solo)); // solo: llena el bote, no se junta con otra misión
+  const caller = () => (free ? undefined : guests.find((g) => g.calling && !clash(g))); // las misiones son del modo individual
   const errand = () => (free ? '' : guests.find((g) => g.goal)?.goal ?? '');
   let last = '';
   function showPurse() {
@@ -86,7 +87,7 @@ export function createPelican({ elements, view, camera, profile, world, places, 
 
   function hello(greeting) {
     const choices = [];
-    for (const guest of free ? [] : guests) if (guest.label()) choices.push({ label: guest.label(), act: () => guest.tell(back, bye) });
+    for (const guest of free ? [] : guests) if (guest.label() && !clash(guest)) choices.push({ label: guest.label(), act: () => guest.tell(back, bye) });
     if (missions.step === 'done') choices.push({ label: 'Cumplí tu reto', act: reward });
     else if (missions.step === 'offer') choices.push({ label: '¿Tienes un reto?', act: offer });
     else if (missions.step === 'active') choices.push({ label: 'Sobre el reto…', act: follow });

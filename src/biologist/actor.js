@@ -1,4 +1,4 @@
-// Movimiento de las personas que andan por ahí (el biólogo, el equipo de las boyas): posturas de los huesos y una cola de pasos (andar, saltar, sentarse, nadar).
+// Movimiento de las personas que andan por ahí (el biólogo, el equipo de las boyas, los camarógrafos): posturas de los huesos y una cola de pasos (andar, saltar, sentarse, nadar).
 // No sabe nada de la misión. Puede ir suelto por el mundo o subido al barco.
 import * as THREE from '../three.js';
 import { addLiving } from '../visual/detail.js';
@@ -19,6 +19,10 @@ const SEATED = {
   dy: -0.45, spine: [0.1, 0, 0], chest: [0.06, 0, 0],
   legL: [-1.5, 0.13, 0], legR: [-1.5, -0.13, 0], shinL: [1.42, 0, 0], shinR: [1.42, 0, 0], footL: [0.06, 0, 0], footR: [0.06, 0, 0],
 };
+// La cámara en el ojo: la derecha agarra el cuerpo y la izquierda sostiene el objetivo desde abajo (src/film/gear.js).
+const AIM_PHOTO = { neck: [0, 0, 0], head: [0, 0, 0], armR: [-1.17, 0.6, -0.02], foreR: [-2.08, 0.11, 0], armL: [-1.13, -0.61, -0.2], foreL: [-1.71, -0.12, 0] };
+const AIM_VIDEO = { neck: [0, 0, 0], head: [0, 0, 0], armR: [-1.11, 0.63, -0.09], foreR: [-1.9, -0.11, 0], armL: [-0.99, -0.58, -0.05], foreL: [-1.83, -0.13, 0] };
+const HOLD = { armR: [0.53, 0.59, -0.15], foreR: [-1.89, 0.11, 0] }; // la derecha en la cámara colgada
 const POSES = {
   idle: (t) => ({ ...REST, spine: [0.012 * Math.sin(t * 1.7), 0, 0.02 * Math.sin(t * 0.6)], chest: [-0.02 + 0.02 * Math.sin(t * 1.7), 0.04 * Math.sin(t * 0.37), 0], hips: [0, 0, -0.02 * Math.sin(t * 0.6)] }),
   wave: (t) => ({ ...POSES.idle(t), armR: [-0.12, 0, -1.3 + 0.05 * Math.sin(t * 3.4)], foreR: [-0.1, 0, -1.35 + 0.34 * Math.sin(t * 6.8)], handR: [0, 0, -0.16 * Math.sin(t * 6.8 - 0.7)], chest: [-0.03, 0, 0.05] }),
@@ -78,6 +82,48 @@ const POSES = {
     dy: -0.06, spine: [0.3, 0, 0], chest: [0.2, 0, 0], neck: [-0.2, 0, 0], legL: [-1.05, 0, 0], shinL: [0.75, 0, 0], legR: [0.35, 0, 0], shinR: [0.6, 0, 0], footR: [0.4, 0, 0],
     armL: [-0.75, 0, 0.75], foreL: [-0.45, 0, 0], armR: [-0.25, 0, -0.4], foreR: [-0.3, 0, 0],
   }),
+  // Conversar de pie: explicar con las dos manos, contar con los dedos, pensar con la mano en la barbilla y celebrar.
+  explain: (t) => ({
+    ...POSES.idle(t), chest: [0.01, 0.1 * Math.sin(t * 1.1), 0], armR: [-0.42 + 0.14 * Math.sin(t * 2.3), 0, -0.16], foreR: [-1.15 + 0.3 * Math.sin(t * 2.9), 0.35 * Math.sin(t * 1.7), 0], handR: [0.2 * Math.sin(t * 2.9), 0, 0],
+    armL: [-0.34 + 0.12 * Math.sin(t * 1.9 + 1), 0, 0.14], foreL: [-1.0 + 0.3 * Math.sin(t * 2.4 + 2), -0.3, 0],
+  }),
+  count: (t) => ({
+    ...POSES.idle(t), spine: [0.05, 0, 0], head: [0.16, 0, 0], armL: [-0.5, 0, 0.02], foreL: [-1.25, -0.55, 0],
+    armR: [-0.55, 0, 0.02], foreR: [-1.2 + 0.16 * Math.max(0, Math.sin(t * 3.4)), 0.6, 0],
+  }),
+  // De pie con naturalidad: el peso en una pierna, que cambia cada tanto, y una mano en la cámara que cuelga.
+  rest(t) {
+    const w = clamp(2.2 * Math.sin(t * 0.33), -1, 1);
+    const l = Math.max(0, w);
+    const r = Math.max(0, -w);
+    return {
+      ...HOLD, dy: -0.008 - 0.006 * Math.abs(w), hips: [0, 0.05 * w, -0.045 * w], spine: [0.012 * Math.sin(t * 1.7), -0.04 * w, 0.05 * w], chest: [-0.01 + 0.02 * Math.sin(t * 1.7), 0, 0.012 * w],
+      legL: [-0.16 * l, 0.1 * l, 0.045 * w + 0.03], shinL: [0.3 * l, 0, 0], footL: [-0.12 * l, 0, 0], legR: [-0.16 * r, -0.1 * r, 0.045 * w - 0.03], shinR: [0.3 * r, 0, 0], footR: [-0.12 * r, 0, 0],
+      armL: [0.03 * Math.sin(t * 0.8), 0, 0.09], foreL: [-0.22, 0, 0], head: [0.03 * Math.sin(t * 0.5), 0, 0.02 * Math.sin(t * 0.41)],
+    };
+  },
+  /** Escucha: asiente de vez en cuando. */
+  listen: (t) => ({ ...POSES.rest(t), head: [0.05 + 0.1 * Math.max(0, Math.sin(t * 1.1)) ** 4 * Math.sin(t * 7), 0, 0.05] }),
+  /** Camina con una mano en la cámara para que no golpee. */
+  carry(t, f) {
+    return { ...POSES.walk(t, f), armR: HOLD.armR, foreR: HOLD.foreR };
+  },
+  /** Señala algo con el brazo izquierdo. */
+  point: (t) => ({ ...POSES.rest(t), chest: [0, 0.16, 0], armL: [-1.42 + 0.03 * Math.sin(t * 2.3), 0, 0.12], foreL: [-0.1, 0, 0], head: [-0.03, 0, 0] }),
+  think: (t) => ({ ...POSES.idle(t), head: [0.08, 0, 0.07], armR: [-0.72, 0, 0.3], foreR: [-2.1 + 0.03 * Math.sin(t * 1.6), 0.25, 0], armL: [0.12, 0, 0.08], foreL: [-0.5, -0.2, 0] }),
+  cheer: (t) => ({ ...POSES.rest(t), dy: 0.012 * Math.abs(Math.sin(t * 7)), armR: [-2.5 + 0.12 * Math.sin(t * 9), 0, -0.25], foreR: [-0.5, 0, 0], armL: [0.05, 0, 0.08], foreL: [-0.2, 0, 0] }),
+  // Con la cámara en el ojo: grabar girando despacio, hacer fotos a pulso y mirar cómo quedaron.
+  film: (t) => ({ ...AIM_VIDEO, dy: -0.015, legL: [-0.08, 0, 0.12], legR: [0.06, 0, -0.12], hips: [0, 0.09 * Math.sin(t * 0.45), 0], spine: [0.05 + 0.008 * Math.sin(t * 1.7), 0.07 * Math.sin(t * 0.45), 0] }),
+  snap: (t) => ({
+    ...AIM_PHOTO, dy: -0.05 + 0.006 * Math.sin(t * 1.7), legL: [-0.34, 0, 0.1], shinL: [0.4, 0, 0], legR: [-0.1, 0, -0.14], shinR: [0.34, 0, 0], footR: [-0.2, 0, 0], footL: [-0.06, 0, 0],
+    spine: [0.12, 0.1 * Math.sin(t * 0.7), 0.03 * Math.sin(t * 0.9)], chest: [0.05, 0, 0],
+  }),
+  /** Fotos desde más abajo, con las rodillas dobladas y los codos pegados. */
+  low: (t) => ({
+    ...AIM_PHOTO, dy: -0.2 + 0.005 * Math.sin(t * 1.7), legL: [-0.95, 0.1, 0.1], shinL: [1.15, 0, 0], footL: [-0.2, 0, 0], legR: [-0.45, -0.1, -0.12], shinR: [1.05, 0, 0], footR: [-0.6, 0, 0],
+    spine: [0.16, 0.06 * Math.sin(t * 0.6), 0], chest: [-0.02, 0, 0],
+  }),
+  review: (t) => ({ ...POSES.rest(t), chest: [0.06, 0, 0], head: [0.36, 0, 0], armR: [0.53, 0.59, -0.15], foreR: [-1.89, 0.11, 0], armL: [0.38, -0.55, 0.08], foreL: [-1.74, -0.21, 0] }),
   climb: () => ({ dy: -0.2, spine: [0.5, 0, 0], chest: [0.25, 0, 0], neck: [-0.3, 0, 0], armL: [-1.7, 0, 0.3], armR: [-1.7, 0, -0.3], foreL: [-0.7, 0, 0], foreR: [-0.7, 0, 0], legL: [-1.4, 0, 0], shinL: [1.5, 0, 0], legR: [-0.3, 0, 0], shinR: [0.7, 0, 0], footL: [0.3, 0, 0], footR: [0.6, 0, 0] }),
 };
 /** El brazo que lleva peso cuelga a plomo aunque el cuerpo se incline; muy agachado, dobla el codo. */
@@ -101,12 +147,13 @@ export function createActor(view, { outfits: wardrobe = OUTFITS, first = 'touris
   lean.add(holder);
   holder.add(bones.hips);
   const outfits = {};
+  const living = [];
   const identity = new THREE.Matrix4();
   function sew(name) {
     const mesh = new THREE.SkinnedMesh(wardrobe[name](), material);
     mesh.bind(skeleton, identity);
     mesh.visible = name === first;
-    addLiving(mesh, { cap: 0.003, swims: wardrobe === OUTFITS });
+    living.push(addLiving(mesh, { cap: 0.003, swims: wardrobe === OUTFITS }));
     holder.add(mesh);
     outfits[name] = mesh;
   }
@@ -174,7 +221,7 @@ export function createActor(view, { outfits: wardrobe = OUTFITS, first = 'touris
   }
 
   const api = {
-    root,
+    root, bones,
     get aboard() { return aboard; },
     get busy() { return step !== null; },
     get visible() { return root.visible; },
@@ -210,7 +257,14 @@ export function createActor(view, { outfits: wardrobe = OUTFITS, first = 'touris
       next();
     },
     setPose(name) { pose = name; },
-    /** Punto del mundo al que mira, o null. */
+    /** Se va para siempre: libera su malla. */
+    dispose() {
+      root.removeFromParent();
+      for (const one of living) one.dispose();
+      for (const mesh of Object.values(outfits)) mesh.geometry.dispose();
+      material.dispose();
+    },
+    /** Punto del mundo al que mira; null: a ningún sitio en especial; false: quieta, al frente. */
     lookAt(point) { look = point; },
     /** Punto del mundo sobre su cabeza. */
     top(out) { return bones.head.localToWorld(out.set(0, 0.34, 0)); },
@@ -245,7 +299,8 @@ export function createActor(view, { outfits: wardrobe = OUTFITS, first = 'touris
 
       // Cabeza: mira a su objetivo hasta donde da el cuello, con un leve asentir al hablar.
       let want = 0.25 * Math.sin(clock * 0.31) * Math.sin(clock * 0.17);
-      if (look) {
+      if (look === false) want = 0;
+      else if (look) {
         const p = api.position;
         const facing = yaw + ground(aboard).rotation.y;
         const a = wrap(Math.atan2(look.x - p.x, look.z - p.z) - facing);

@@ -67,13 +67,13 @@ export class CameraController {
     this.bow = bow;
   }
 
-  /** Plano fijo en el mundo: desde eye mirando a at. Sin argumentos, vuelve al barco. */
-  frame(eye, at) {
+  /** Plano fijo en el mundo: desde eye mirando a at. cut: cambia de golpe, como en el cine. Sin argumentos, vuelve al barco. */
+  frame(eye, at, cut = false) {
     if (eye) {
       eye = new THREE.Vector3(...eye);
       at = new THREE.Vector3(...at);
       if (this.camera.aspect < 0.9) eye.lerp(at, -0.4); // en vertical, de más lejos
-      if (this.film < 0.02) {
+      if (cut || this.film < 0.02) {
         this.shotEye.copy(eye);
         this.shotAt.copy(at);
       }

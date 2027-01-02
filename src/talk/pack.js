@@ -15,7 +15,8 @@ function short(attribute, signed) {
   return [out, 4, true];
 }
 
-export function pack(geometry) {
+/** cells: versiones ligeras que se dejan hechas. */
+export function pack(geometry, cells = [SHADE_CELL, LINE_CELL]) {
   const g = geometry.attributes;
   const n = g.position.count;
   const kind = new Int8Array(n * 4);
@@ -40,7 +41,7 @@ export function pack(geometry) {
       skinWeight: [weight, 4, true],
     },
     index: geometry.index.array,
-    lean: [SHADE_CELL, LINE_CELL].map((cell) => [cell, thin(geometry, cell).index.array]),
+    lean: cells.map((cell) => [cell, thin(geometry, cell).index.array]),
   };
 }
 

@@ -3,6 +3,9 @@
 import * as THREE from '../three.js';
 import { reorder } from './reorder.js';
 
+/** m entre vértices en cada nivel de detalle de los seres vivos (detail.js). */
+export const LEVELS = [0.006, 0.012, 0.024, 0.048];
+
 /** Une los vértices de cada celda que miran al mismo lado y mueve el mismo hueso. Comparte los datos de la original. */
 export function thin(geometry, cell) {
   const { position, normal, aKind, skinIndex, skinWeight } = geometry.attributes;

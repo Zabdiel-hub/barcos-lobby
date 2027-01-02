@@ -222,14 +222,31 @@ body:has(#talkbox:not([hidden])) :is(#help, #touch) { visibility: hidden; }
 @keyframes calling { from { box-shadow: 0 0 0 2px #ffd45e, 0 0 6px 1px rgb(255 205 80 / .5); } }
 
 /* Misión de la boya */
-#job {
+:is(#job, #film) {
   position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: min(86vw, 420px); min-height: 48px; padding: 10px 24px;
   border: 0; border-radius: 26px; font: 18px/1.25 Georgia, 'Times New Roman', serif; color: #0c1a24; background: #efd197; box-shadow: 0 3px 16px rgb(8 18 25 / .5); cursor: pointer;
 }
-#job[hidden], .menu #job { display: none; }
-#job:hover { background: #f8dfae; }
-#job:focus-visible { outline: 3px solid #f1e6cb; outline-offset: 2px; }
-.touch #job { bottom: calc(190px + env(safe-area-inset-bottom)); }
+:is(#job, #film)[hidden], .menu :is(#job, #film) { display: none; }
+:is(#job, #film):hover { background: #f8dfae; }
+:is(#job, #film):focus-visible { outline: 3px solid #f1e6cb; outline-offset: 2px; }
+.touch :is(#job, #film) { bottom: calc(190px + env(safe-area-inset-bottom)); }
+#finder { position: fixed; inset: 0; z-index: 1; pointer-events: none; color: #fdf8ea; font: 600 16px system-ui, sans-serif; text-shadow: 0 1px 3px rgb(0 0 0 / .8); }
+#finder[hidden] { display: none; }
+#finder .time { position: absolute; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); padding: 7px 16px; border-radius: 18px; background: rgb(12 26 36 / .78); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#finder .view { position: absolute; inset: 9vh 7vw; opacity: 0; --c: rgb(255 255 255 / .9); background:
+  linear-gradient(var(--c) 0 0) 0 0 / 42px 2px, linear-gradient(var(--c) 0 0) 0 0 / 2px 42px, linear-gradient(var(--c) 0 0) 100% 0 / 42px 2px, linear-gradient(var(--c) 0 0) 100% 0 / 2px 42px,
+  linear-gradient(var(--c) 0 0) 0 100% / 42px 2px, linear-gradient(var(--c) 0 0) 0 100% / 2px 42px, linear-gradient(var(--c) 0 0) 100% 100% / 42px 2px, linear-gradient(var(--c) 0 0) 100% 100% / 2px 42px; background-repeat: no-repeat; }
+#finder.looking .view { opacity: 1; }
+#finder .rec { position: absolute; left: 18px; top: 14px; display: none; }
+#finder.video .rec { display: block; }
+#finder .rec::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 50%; background: #ff3b2e; animation: rec 1s steps(2, jump-none) infinite; }
+@keyframes rec { to { opacity: .15; } }
+#finder .flash { position: absolute; inset: 0; background: #05090c; opacity: 0; }
+#finder .prints { position: absolute; right: calc(18px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; }
+#finder .prints canvas { width: min(168px, 27vw); margin-left: -34px; border: 6px solid #fbf8ef; border-bottom-width: 18px; box-shadow: 0 4px 14px rgb(0 0 0 / .45); animation: print .5s ease-out; }
+#finder .prints canvas:nth-child(odd) { rotate: -4deg; }
+#finder .prints canvas:nth-child(even) { rotate: 3deg; }
+@keyframes print { from { opacity: 0; transform: translateY(-60px) scale(1.5); } }
 .scene :is(#stats, #purse, #tools, #help, #touch, #social, #notice, #board) { visibility: hidden; }
 #talkbox.scene { background: linear-gradient(rgb(8 18 25 / 0) 45%, rgb(8 18 25 / .6)); }
 #talkbox.scene .actor, #talkbox.scene .cloud::before, #talkbox.scene .cloud::after { display: none; }
@@ -522,7 +539,7 @@ body:not(.menu) #whale { visibility: hidden; }
 }
 
 /* Elegir personaje: los cuerpos se dibujan en el lienzo del juego, detrás de esta capa */
-:is(.choosing, .packing) :is(#menu, #whale, #whale *, #party, #stats, #purse, #bubble, #tools, #help, #touch, #social, #board, #labels, #count, #tension, #notice, #deck, #job) { visibility: hidden !important; }
+:is(.choosing, .packing) :is(#menu, #whale, #whale *, #party, #stats, #purse, #bubble, #tools, #help, #touch, #social, #board, #labels, #count, #tension, #notice, #deck, :is(#job, #film)) { visibility: hidden !important; }
 #choose {
   position: fixed; inset: 0; z-index: 3; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px;
   padding: calc(3vh + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) calc(3vh + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
